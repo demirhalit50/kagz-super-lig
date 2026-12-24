@@ -269,7 +269,7 @@ export function createGoalScene(
   const turf = createTurf(GROUND, {
     lowPower: !!opts.lowPower,
     maxTexture: renderer.capabilities.maxTextureSize,
-    blades: opts.lowPower ? 16000 : 110000,
+    blades: opts.lowPower ? 16000 : 160000,
   });
   const { ground } = turf;
   scene.add(ground);

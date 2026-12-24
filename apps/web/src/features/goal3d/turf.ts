@@ -427,7 +427,7 @@ const groundColour = (mean: number) => /* glsl */ `
   vec4 field=turfField(p);
   float outside=max(abs(p.x)-${HALF_L.toFixed(1)},abs(p.y)-${HALF_W.toFixed(1)});
   // Tekrar eden kareyi kırmak için ikinci okuma döndürülmüş ve büyük.
-  vec4 tuft=texture2D(uTuft,p/${TUFT_TILE}.,.25);
+  vec4 tuft=texture2D(uTuft,p/${TUFT_TILE}.,.6);
   vec4 wide=texture2D(uTuft,mat2(.83,.56,-.56,.83)*p/19.7);
   float real=1.-smoothstep(5.7,5.9,outside);
   vec2 slope=((tuft.gb-.5)+.45*(wide.gb-.5)*mat2(.83,.56,-.56,.83))*real;
@@ -439,10 +439,10 @@ const groundColour = (mean: number) => /* glsl */ `
   float shade=leaf.r/${mean.toFixed(4)};
   vec3 grass=turfColour(p,field,lane,turfCross(wavy,soft),toCam);
   // Kabartma: öbeğin tepesi ışıkta, arası gölgede; kameraya dönük yüzü biraz koyu.
-  float relief=(tuft.r-.5)*.62+(wide.r-.5)*.40-dot(slope,toCam.xz)*.42;
+  float relief=(tuft.r-.5)*.62+(wide.r-.5)*.26-dot(slope,toCam.xz)*.42;
   grass*=1.+relief*mix(1.,.62,close);
   // Uzun çimen tepede sarıya, dipte koyu yeşile döner.
-  grass*=1.+vec3(.20,.02,-.10)*(tuft.r+wide.r-1.);
+  grass*=1.+vec3(.20,.02,-.10)*(.9*tuft.r+.6*wide.r-.75);
   #ifndef TURF_LOW
     // Biçme makinesinin yan yana geçişleri: şeridin içinde yer yer seçilen ince hatlar.
     float pass=abs(fract(wavy.x/1.1)-.5)*1.1;
@@ -476,7 +476,7 @@ const groundColour = (mean: number) => /* glsl */ `
   // Toprağın çevresinde ezilip samana dönmüş, seyrek çim halkası.
   float thin=smoothstep(-.42-detail,.12+detail,field.g-cover);
   grass=mix(grass,vec3(.150,.150,.066)*(.55+.9*crumb)*mix(1.,shade,close),thin*real*.55);
-  vec3 soil=mix(vec3(.082,.062,.036),vec3(.235,.195,.122),clamp(.55*wide.r+.45*crumb+.9*(leaf.b-.35)*close,0.,1.));
+  vec3 soil=mix(vec3(.108,.084,.050),vec3(.235,.195,.122),clamp(.55*wide.r+.45*crumb+.9*(leaf.b-.35)*close,0.,1.));
   grass=mix(grass,soil*mix(1.,.62+.38*shade,close)*(1.+.5*relief),bare*real*.86);
   // Saha dışı bandı biraz koyu biçilmiş, 5,8 m'den sonra yapay çim.
   grass*=mix(1.,.84,smoothstep(-.1,.1,outside));
@@ -740,7 +740,7 @@ const BLADE_VERTEX = /* glsl */ `
   colour=mix(colour,vec3(.70,.74,.68),paint*.9);
   float tip=step(1.5,corner);
   // Dip gölgede, uç ışıkta; uzaklaştıkça zeminin düz rengine iner.
-  float strong=grown*(1.-.6*smoothstep(6.,20.,away));
+  float strong=grown*(1.-.6*smoothstep(10.,26.,away));
   // Uç incedir, karşı projektörün ışığı içinden sarı-yeşil geçer.
   vec3 glow=mix(vec3(1.),vec3(1.38,1.12,.72),tip*(.35+.65*traits.y)*(1.-paint));
   vTurf=colour*mix(vec3(1.),mix(vec3(.40,.46,.42),(1.30+.62*traits.y)*glow,tip),strong);
