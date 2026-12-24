@@ -88,6 +88,7 @@ import {
   ClubAnalystSchema,
   SignAnalystBodySchema,
 } from "./analyst";
+import { PlanReviewSchema } from "./plan-review";
 import { SeasonLeadersSchema } from "./leaders";
 import { PlayerValuesPageSchema, PlayerValuesQuerySchema, SquadValuesSchema } from "./squad-values";
 import {
@@ -1173,6 +1174,17 @@ export const contractPart1 = {
     path: "/clubs/:clubId/analyst/reports/:fixtureId",
     params: z.object({ clubId: IdSchema, fixtureId: IdSchema }).strict(),
     response: AnalystMatchReportSchema.nullable(),
+    access: "user",
+  }),
+  /**
+   * "Planın tuttu mu?" kartı (bitmiş maç; `plan-review.ts`). Yalnızca sahibi, aksi 403. Analisti
+   * olmayan kulübe kısa hâli; maç kulübün değilse, bitmediyse ya da eski kayıtta veri yoksa null.
+   */
+  getPlanReview: endpoint({
+    method: "GET",
+    path: "/clubs/:clubId/plan-review/:fixtureId",
+    params: z.object({ clubId: IdSchema, fixtureId: IdSchema }).strict(),
+    response: PlanReviewSchema.nullable(),
     access: "user",
   }),
   /** Sıradaki rakip için analist raporu; yalnızca sahibi. Analist ya da sıradaki maç yoksa null. */

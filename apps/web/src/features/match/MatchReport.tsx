@@ -69,6 +69,8 @@ interface Props {
   fullMatchHref?: string;
   /** "Analiz" sekmesinde ısı haritasının altında gösterilecek bölümler (analist, adillik …). */
   analysis?: ReactNode;
+  /** "Özet" sekmesinde istatistiğin altındaki bölüm (kendi maçında plan kartı). */
+  plan?: ReactNode;
 }
 
 /**
@@ -92,6 +94,7 @@ export function MatchReport({
   story,
   fullMatchHref,
   analysis,
+  plan,
 }: Props) {
   const goals = useMemo(() => reportGoals(match), [match]);
   const shots = useMemo(() => reportShots(match), [match]);
@@ -186,6 +189,7 @@ export function MatchReport({
               <StatBar label="Korner" home={stats.corners.home} away={stats.corners.away} />
             </div>
           )}
+          {plan}
           {timeline.length > 0 && (
             <KeyMoments
               moments={timeline}

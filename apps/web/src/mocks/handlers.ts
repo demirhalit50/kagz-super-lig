@@ -133,6 +133,7 @@ import {
   analystShortlist,
   analystsPublic,
   clubAnalyst,
+  clubPlanReview,
   fireAnalyst,
   signAnalyst,
 } from "./analyst";
@@ -1897,6 +1898,13 @@ export const handlers = [
       return error(404, "not_found", "Maç bulunamadı");
     }
     return analystMatchReport(params.clubId!, f);
+  }),
+  handle(contract.getPlanReview, ({ params }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Raporu yalnızca kulübün sahibi görür");
+    }
+    const f = fixturesWithScores().find((x) => x.id === params.fixtureId);
+    return f ? clubPlanReview(params.clubId!, f) : null;
   }),
   handle(contract.getAnalystOpponentReport, ({ params }) => {
     if (session.user()?.clubId !== params.clubId) {

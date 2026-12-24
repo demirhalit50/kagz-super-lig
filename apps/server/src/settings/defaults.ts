@@ -5,6 +5,7 @@ import {
   DecorRightsTableSchema,
   DEFAULT_LIVE_TACTIC_LEAD_SECONDS,
   DEFAULT_LIVE_TACTIC_WINDOWS,
+  DEFAULT_PLAN_RULES,
   FACILITY_MAX_LEVEL,
   FORMATIONS,
   FormationSchema,
@@ -12,6 +13,7 @@ import {
   LIVE_SPEEDS,
   LiveAdviceRulesSchema,
   LiveSpeedSchema,
+  PlanRulesSchema,
   TRADE_MAX_VALUE_GAP,
   type CommentatorSettings,
   type Formation,
@@ -1816,6 +1818,13 @@ export const SETTINGS = {
     },
     description:
       "Rakibin gizli bilgileri: Gözlem her perInstruction puanda bir takım talimatı açar (sabit sırayla); roles eşiklerinde o kadar oyuncunun (kaleci hariç) rolü açılır",
+  },
+  // TODO(design): "Planın tuttu mu?" kartının sayım sınırları (Burak isteği, 2026-12-24).
+  "analyst.planReview": {
+    schema: PlanRulesSchema,
+    default: DEFAULT_PLAN_RULES,
+    description:
+      "Planın tuttu mu? kartı: analistsiz kulübün satır sayısı, ortalaması alınan maç, artı / eksi eşiği, ağır yenilgi farkı ve sayım süreleri (sn)",
   },
   // GAME_DESIGN › Analist › Maça küçük etki (Hamıbıra onayı, 2026-12-09).
   "analyst.counterBonusMax": {

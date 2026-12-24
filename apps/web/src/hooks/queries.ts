@@ -1555,6 +1555,14 @@ export const useAnalystMatchReport = (clubId: string | undefined, fixtureId: str
     enabled: !!clubId && !!fixtureId && isFeatureReady("analyst"),
   });
 
+/** "Planın tuttu mu?" kartı (yalnızca kendi kulübünün bitmiş maçı; analistsiz de kısa hâli). */
+export const usePlanReview = (clubId: string | undefined, fixtureId: string | undefined) =>
+  useQuery({
+    queryKey: ["analyst-report", "plan", clubId, fixtureId],
+    queryFn: () => api.getPlanReview({ params: { clubId: clubId!, fixtureId: fixtureId! } }),
+    enabled: !!clubId && !!fixtureId && isFeatureReady("analyst"),
+  });
+
 /** Sıradaki rakip için analist raporu. */
 export const useAnalystOpponentReport = (clubId: string | undefined) =>
   useQuery({

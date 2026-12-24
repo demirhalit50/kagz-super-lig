@@ -36,6 +36,16 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+function Lines({ list }: { list: string[] }) {
+  return (
+    <ul className="flex flex-col gap-1">
+      {list.map((x) => (
+        <li key={x}>{x}</li>
+      ))}
+    </ul>
+  );
+}
+
 function ReportCard({
   title,
   level,
@@ -116,8 +126,16 @@ export function AnalystMatchReportView({ report: r }: { report: AnalystMatchRepo
           </ul>
         </Row>
       )}
-      {r.worked && <Row label="İşe yarayan">{r.worked.join(" · ")}</Row>}
-      {r.didntWork && <Row label="İşe yaramayan">{r.didntWork.join(" · ")}</Row>}
+      {r.worked && r.worked.length > 0 && (
+        <Row label="Lehimize">
+          <Lines list={r.worked} />
+        </Row>
+      )}
+      {r.didntWork && r.didntWork.length > 0 && (
+        <Row label="Aleyhimize">
+          <Lines list={r.didntWork} />
+        </Row>
+      )}
       {r.suggestion && <Row label="Öneri">{r.suggestion}</Row>}
       {r.level < 3 && (
         <p className="text-xs text-muted">Maç okuması daha iyi bir analist daha derin yazar.</p>

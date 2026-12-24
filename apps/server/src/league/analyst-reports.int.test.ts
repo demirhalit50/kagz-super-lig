@@ -1,10 +1,14 @@
-import { AnalystMatchReportSchema, AnalystOpponentReportSchema } from "@kagz/shared";
+import {
+  AnalystMatchReportSchema,
+  AnalystOpponentReportSchema,
+  PlanReviewSchema,
+} from "@kagz/shared";
 import { eq, inArray, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../app";
 import type { Db } from "../db/client";
-import { analysts, matchInputs, tactics } from "../db/schema";
+import { analysts, matchEvents, matches, matchInputs, tactics } from "../db/schema";
 import { runMatchday } from "../jobs/matchday";
 import { SETTINGS } from "../settings/defaults";
 import { analystCounterBonus } from "./analyst-effects";
@@ -92,6 +96,56 @@ describe.runIf(HAS_TEST_DB)("analist raporları (gerçek veritabanı)", () => {
     expect(high.worked).not.toBeNull();
     expect(high.didntWork).not.toBeNull();
     expect(typeof high.suggestion).toBe("string");
+  });
+
+  it("plan kartı: sahibine; analistsiz iki satır, analistle hepsi ve ortalama", async () => {
+    const get = (clubId: string, fixtureId: string, cookie: string) =>
+      app.inject({
+        method: "GET",
+        url: `/api/clubs/${clubId}/plan-review/${fixtureId}`,
+        headers: { cookie },
+      });
+    const plan = async (fixtureId = played[2]!) =>
+      PlanReviewSchema.parse((await get(A.id, fixtureId, cookieA)).json());
+    expect((await get(A.id, played[2]!, cookieB)).statusCode).toBe(403);
+    const basic = PlanReviewSchema.parse((await get(B.id, played[2]!, cookieB)).json());
+    expect(basic.rows).toHaveLength(2);
+    expect(basic.hiddenRows).toBeGreaterThan(0);
+
+    await setAnalyst(20, 5, 5);
+    const full = await plan();
+    expect(full.hiddenRows).toBe(0);
+    expect(full.rows.length).toBeGreaterThanOrEqual(5);
+    expect(full.rows[0]!.good.value).toBeGreaterThan(0);
+    expect(full.rows[0]!.good.recent).toBeGreaterThan(0);
+    expect(full.rows.every((r) => r.phases.length === 0)).toBe(true);
+
+    // Canlı emir: pres 60'ta değişti; 0-4 yenilgide artı yok.
+    const [input] = await db
+      .select()
+      .from(matchInputs)
+      .where(eq(matchInputs.fixtureId, played[2]!));
+    const own = input!.input.home.tactic.instructions;
+    const change = { instructions: { ...own, pressing: own.pressing === 5 ? 1 : 5 } };
+    await db
+      .update(matches)
+      .set({ homeScore: 0, awayScore: 4, liveOrders: [{ side: "home", minute: 60, change }] })
+      .where(eq(matches.fixtureId, played[2]!));
+    const lost = await plan();
+    expect(lost.note).toMatch(/^0-4 kaybettin/);
+    expect(lost.rows.some((r) => r.tone === "plus")).toBe(false);
+    expect(lost.rows.find((r) => r.key === "pressing")!.phases).toHaveLength(2);
+    const analystReport = AnalystMatchReportSchema.parse(
+      (await report(A.id, played[2]!, cookieA)).json(),
+    );
+    expect(analystReport.worked).toEqual([]);
+
+    // Eski kayıt: olaylarda top yeri yok.
+    await db
+      .update(matchEvents)
+      .set({ snapshot: sql`${matchEvents.snapshot} - 'ball'` })
+      .where(eq(matchEvents.fixtureId, played[2]!));
+    expect((await get(A.id, played[2]!, cookieA)).json()).toBeNull();
   });
 
   it("rakip raporu: son maçlardan dizilim; Gözlem kayıtlı taktikten bilgi açar", async () => {

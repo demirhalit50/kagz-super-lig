@@ -190,9 +190,7 @@ export function planFacts(events: readonly PlanEvent[], rules: PlanRules): PlanF
   const add = (t: number, side: Side, kind: FactKind) => facts.push({ t, side, kind });
   for (const e of events) if (e.type === "offside" && e.side) add(e.t, e.side, "caughtOffside");
 
-  const ball = events.filter(
-    (e) => e.side && e.ball && (BALL_EVENTS.has(e.type) || e.type === "halfTime"),
-  );
+  const ball = events.filter((e) => e.side && e.ball && BALL_EVENTS.has(e.type));
   interface Possession {
     side: Side;
     start: number;

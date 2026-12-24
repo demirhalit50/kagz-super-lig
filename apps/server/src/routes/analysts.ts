@@ -6,6 +6,7 @@ import { registerRoute } from "../http/route";
 import { analystMatchReport, analystOpponentReport } from "../league/analyst-reports";
 import { analystShortlist, signAnalyst } from "../league/analyst-shortlist";
 import { clubAnalyst, fireAnalyst, listAnalysts } from "../league/analysts";
+import { clubPlanReview } from "../league/plan-review";
 
 /** Analist uçları (Halit kararı, 2026-12-06; GAME_DESIGN › Analist). */
 export function analystRoutes(app: FastifyInstance, deps: AppDeps) {
@@ -52,6 +53,12 @@ export function analystRoutes(app: FastifyInstance, deps: AppDeps) {
   registerRoute(app, contract.getAnalystMatchReport, async ({ params, user }) => {
     assertOwner(user?.clubId, params.clubId);
     return analystMatchReport(db, params.clubId, params.fixtureId);
+  });
+
+  /** "Planın tuttu mu?" kartı (yalnızca sahibine; analistsiz kulübe kısa hâli). */
+  registerRoute(app, contract.getPlanReview, async ({ params, user }) => {
+    assertOwner(user?.clubId, params.clubId);
+    return clubPlanReview(db, params.clubId, params.fixtureId);
   });
 
   /** Sıradaki rakibin raporu (yalnızca sahibine; analist ya da sıradaki maç yoksa null). */
