@@ -8,6 +8,7 @@ import {
   stepOffset,
   type SideStep,
 } from "./placement";
+import type { PassPlan } from "./pass-kinds";
 import { passSpot, type GroundPass, type Crossing } from "./ground-pass";
 import { recoverHeader, markAir, planAir, reception, type AirPlay, type Delivery } from "./aerial";
 import { approachPlan, type ApproachPlan } from "./shot-steps";
@@ -399,6 +400,8 @@ export interface ClipAction {
   passTarget?: number;
   passLane?: GroundPass;
   crossing?: Crossing;
+  /** Yerden pasın türü ve gövdesi (pass-kinds.ts). */
+  pass?: PassPlan;
   /** Vuruş ayağı (+1 sol), topun çıkış yönü ve hızından güç ve temas yüksekliği (m). */
   kick?: { foot: number; power: number; height: number; pass?: "first" | "open" | "return" };
   /** Golde top kaleciyi geçtikten sonra da ağlara doğru yol alır. */

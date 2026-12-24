@@ -5,6 +5,7 @@ import type { PlayerRig } from "./players";
 import { playFrame } from "./play-track";
 import type { ClipAction } from "./clip";
 import { IMPACT } from "./strike";
+import { passDrag, passProgress } from "./pass-kinds";
 
 type Step = { side: Side; slot: number; at: number; dx: number; dz: number };
 export interface Crossing {
@@ -18,6 +19,9 @@ export interface GroundPass extends Crossing {
   dx: number;
   dz: number;
   drag: number;
+  /** Çıkıştaki kayma payı ve sert pasın ilk sekmesi (m). */
+  skid: number;
+  hop?: number;
 }
 
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
@@ -26,7 +30,7 @@ const clamp = (v: number) => Math.min(1, Math.max(0, v));
 // önüne kadar sürekli yavaşlar. Zamanlar maç saati, ölçüler metre.
 export function passSpot(p: GroundPass, t: number, sign: number): [number, number] {
   const u = clamp((t - p.start - IMPACT) / (p.end - p.start - IMPACT));
-  const s = u * (1 + p.drag * (1 - u));
+  const s = passProgress(u, p.drag, p.skid);
   return [sign * (p.x + p.dx * s), sign * (p.z + p.dz * s)];
 }
 
@@ -58,7 +62,8 @@ export function passLane(
     z: d.z,
     dx,
     dz,
-    drag: Math.max(0.04, Math.min(0.38, launch / speed - 1 + 0.09)),
+    drag: passDrag(distance, seconds, Math.min(0.38, launch / speed - 1 + 0.09)),
+    skid: 0.026,
     steps: [],
   };
   return scan(p, a, frames, interval, p) ? p : undefined;

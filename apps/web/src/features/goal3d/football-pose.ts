@@ -5,6 +5,7 @@ import type { MatchPosture } from "./match-posture";
 import type { ShotSteps } from "./shot-steps";
 import { setPlayPose } from "./set-play-pose";
 import { aerialPose } from "./aerial-pose";
+import { passPose } from "./pass-pose";
 import { IMPACT } from "./strike";
 import type { runningStyle } from "./gait";
 import { footwork } from "./footwork";
@@ -55,6 +56,7 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
   }
   const laces = { kind: "instep", opening: 0.13, pitch: 0.38, touch: -0.029 } as const;
   const feet = footwork(root, remember);
+  const passes = passPose((name, w, x, y, z) => bend(name, w, x, y, z), feet);
   function bend(name: string, weight: number, x: number, y = 0, z = 0) {
     const j = joints.get(name);
     if (!j || weight <= 0) return;
@@ -910,6 +912,7 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
       : ramp(-0.105, -0.052, phase) * (1 - ramp(0.049, 0.122, phase));
     if (!w && !a.technique) return;
     const foot = a.kick?.foot ?? -1;
+    if (a.pass && passes.leg(a, phase)) return;
     const pass = a.kind === "kick";
     const power = a.kick?.power ?? 0.78;
     const base = joints.get(foot === 1 ? "ball_r" : "ball_l")?.bone;
@@ -2012,9 +2015,22 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     bend("spine_02", w, 0.19 - 0.25 * absorb, cue.foot * (0.32 - 0.53 * absorb));
     bend("neck_01", w, 0.25 - 0.33 * absorb, -cue.foot * 0.12);
     if (w <= 0) return false;
+    if (cue.how === "sole") {
+      // Taban topun üstüne iner: burun kalkık, topuk alçak.
+      feet.step(
+        cue.foot,
+        cue.foot,
+        { x: ball.x, z: ball.z, yaw: cue.yaw },
+        { u: 0, y: 0.272 + 0.11 * ramp(0.02, 0.15, -t), z: -0.115, yaw: 0.1, pitch: -0.4 },
+        w,
+      );
+      return true;
+    }
     return feet.impact(
       cue.foot,
-      { kind: "placed", opening: 1.024, pitch: 0.18 },
+      cue.how === "outside"
+        ? { kind: "outside", opening: -0.62, pitch: 0.24 }
+        : { kind: "placed", opening: 1.024, pitch: 0.18 },
       cue.yaw,
       ball.x,
       ball.z,
@@ -2179,6 +2195,7 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     kick,
     drive,
     meetBall,
+    pass: passes,
     aerial: aerialPose(root, body, feet, bend, ground),
     setPlay: setPlayPose(root, body, bend, remember, ground),
     save,

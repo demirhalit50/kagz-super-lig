@@ -13,6 +13,8 @@ import { contactShadows, perimeter } from "./pitch-details";
 import { BALL_R, createBall } from "./ball";
 import type { Movement } from "./spacing";
 import { clearBoots, passSteps } from "./ground-pass";
+import { passHop } from "./pass-kinds";
+import { IMPACT } from "./strike";
 import { groundPlay, type planDuels } from "./duels";
 import type { PositionFrame, Side, MatchLineups, ConditionSample } from "@kagz/shared";
 import type { Mascots } from "./mascot-context";
@@ -772,7 +774,13 @@ export function createGoalScene(
         const lane = action.passLane ?? action.crossing;
         if (lane && t >= lane.start && t <= lane.end) {
           movingPass = action;
-          if (action.passLane) footInfluence = 0;
+          if (action.passLane) {
+            footInfluence = 0;
+            ballHeight = Math.max(
+              ballHeight,
+              passHop(action.passLane.hop, t - lane.start - IMPACT),
+            );
+          }
         }
         if (action.drive?.kind && t >= action.drive.release && t <= action.drive.end)
           spin = action.drive;

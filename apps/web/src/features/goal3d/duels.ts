@@ -10,6 +10,9 @@ import { eventCountAt, lineupsAt } from "../match/replay";
 import { describePlay, playFrame } from "./play-track";
 import { ACTION_LEAD, alignActions, toWorld, type ClipAction } from "./clip";
 import { passLane, recordedCrossing } from "./ground-pass";
+import { carryHandoff, firstTouch, meetStep, type TouchKind } from "./first-touch";
+import { planPasses } from "./pass-kinds";
+import { shotSeed } from "./shot-kinds";
 import { spacePlayers, type Movement } from "./spacing";
 
 type Player = { side: Side; slot: number };
@@ -29,6 +32,9 @@ type Contact = {
   cushion?: number;
   close?: number;
   foot: number;
+  how?: TouchKind;
+  open?: number;
+  meet?: number;
 };
 export interface DuelCue {
   high?: "chest" | "thigh";
@@ -47,6 +53,9 @@ export interface DuelCue {
   foot: number;
   yaw: number;
   cushion?: number;
+  /** İlk dokunuşun yüzeyi ve gövdenin çıkış yönüne açılması (first-touch.ts). */
+  how?: TouchKind;
+  open?: number;
 }
 const minus = (a: Point, b: Point): Point => [a[0] - b[0], a[1] - b[1]];
 const length = (a: Point) => Math.hypot(...a);
@@ -98,6 +107,7 @@ export function planFootwork(
     }
     if (end !== undefined) a.crossing = recordedCrossing(a, frames, interval, at, end);
   }
+  planPasses(actions, frames, interval);
   return { actions, contacts };
 }
 
@@ -234,6 +244,7 @@ export function planDuels(
     // Koşu yolunda rakip yoksa pası ilk dokunuşla önüne alır.
     // Baskı altında ve durarak karşılamada top ayağa yakın kalır.
     let lead: Point | undefined;
+    let rivalry: { space: number; nearest: Point; stride: number; exit: Point } | undefined;
     if (kind === "control") {
       let space = Infinity;
       const opponents = f[other];
@@ -300,6 +311,7 @@ export function planDuels(
         );
         distance = returnPass ? 0 : Math.max(distance, 2.6 * free) * ease(0.2, 0.68, wait);
       }
+      rivalry = { space, nearest, stride, exit: direction };
       if (distance > 0) lead = [direction[0] * distance, direction[1] * distance];
     }
     const cushion =
@@ -315,7 +327,22 @@ export function planDuels(
       (f.ballHeight ?? 0) <= 1 &&
       length(minus(before.ball, position(before, player))) > 8 &&
       at < release - 0.05;
+    const touch =
+      trap && rivalry
+        ? firstTouch({
+            facing,
+            exit: rivalry.exit,
+            rival: rivalry.nearest,
+            space: rivalry.space,
+            stride: rivalry.stride,
+            push: lead ? length(lead) : 0,
+            foot,
+            cushion: cushion ?? 0,
+            seed: shotSeed(f.ball[0], f.ball[1], at),
+          })
+        : undefined;
     if (trap && sent) {
+      const met = (touch?.meet ?? 0) * meetStep(0);
       const reach = 5 + 0.55 * (cushion ?? 0);
       sent.passLane = passLane(
         sent,
@@ -323,8 +350,8 @@ export function planDuels(
         interval,
         at,
         toWorld(
-          pos[0] + reach * facing[0] + 1.6 * foot * facing[1],
-          pos[1] + reach * facing[1] - 1.6 * foot * facing[0],
+          pos[0] + (reach + met) * facing[0] + 1.6 * foot * facing[1],
+          pos[1] + (reach + met) * facing[1] - 1.6 * foot * facing[0],
         ),
       );
     }
@@ -358,6 +385,7 @@ export function planDuels(
       high,
       lead,
       trap,
+      ...touch,
       seq: e.seq,
       // 180 ms'deki bağıl yaklaşma (dm) hızlı pası ve savunmacının
       // adımını belirler. Oyuncuyla birlikte giden topa sert tepki verme.
@@ -424,6 +452,17 @@ export function groundPlay(
         Math.min(PITCH_WIDTH, frame[side][j + 1]! + step * direction[1]),
       );
     }
+  // Alıcı topu beklemez, ona doğru bir adım atar.
+  for (const c of contacts) {
+    const step = c.meet ? mirror * c.meet * meetStep(t - c.at) : 0;
+    if (!step) continue;
+    if (shifted === frame)
+      shifted = { ...frame, home: frame.home.slice(), away: frame.away.slice() };
+    const team = shifted[c.player.side],
+      j = 2 * c.player.slot;
+    team[j] = team[j]! + step * c.facing[0];
+    team[j + 1] = team[j + 1]! + step * c.facing[1];
+  }
   // Aynı topa kapanan üç savunmacının hepsini müdahaleye sokma.
   // İlk rakibe ve yaklaşan temasa dokunmadan diğerlerini pas yoluna aç.
   if (carrier?.slot && motion?.frames.length && height < 0.4) {
@@ -497,6 +536,8 @@ export function groundPlay(
     cushion = 0,
     high,
     close = 0,
+    how,
+    open,
   } of contacts) {
     const dt = t - at;
     if (high) {
@@ -535,6 +576,8 @@ export function groundPlay(
           kind: action,
           trap: trap && action === "control",
           cushion,
+          how,
+          open,
           weight,
           foot: sign,
           elapsed: dt,
@@ -652,6 +695,10 @@ export function groundPlay(
         const drift = Math.hypot(relative[0] * mirror - delta[0], relative[1] * mirror - delta[1]);
         weight *= (1 - ease(0.8, 4, drift)) * (1 - ease(1, 3, sample.ballHeight ?? 0));
       }
+      // İlk dokunuşun topu bıraktığı yerden sürmeye sıçramadan geç.
+      for (const c of contacts)
+        if (c.trap && c.player.side === side && c.player.slot === slot && t > c.at && t < c.at + 1)
+          weight *= carryHandoff(t - c.at);
       if (weight > 0)
         cues[side][slot] = {
           kind: "carry",
