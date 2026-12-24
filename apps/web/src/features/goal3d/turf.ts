@@ -427,7 +427,7 @@ const groundColour = (mean: number) => /* glsl */ `
   vec4 field=turfField(p);
   float outside=max(abs(p.x)-${HALF_L.toFixed(1)},abs(p.y)-${HALF_W.toFixed(1)});
   // Tekrar eden kareyi kırmak için ikinci okuma döndürülmüş ve büyük.
-  vec4 tuft=texture2D(uTuft,p/${TUFT_TILE}.,.6);
+  vec4 tuft=texture2D(uTuft,p/${TUFT_TILE}.,.95);
   vec4 wide=texture2D(uTuft,mat2(.83,.56,-.56,.83)*p/19.7);
   float real=1.-smoothstep(5.7,5.9,outside);
   vec2 slope=((tuft.gb-.5)+.45*(wide.gb-.5)*mat2(.83,.56,-.56,.83))*real;
