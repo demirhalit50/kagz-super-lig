@@ -31,6 +31,20 @@ export interface Loft {
   rise: number;
   /** Yere indikten sonraki sekmelerin süreleri (sn). */
   hops: number[];
+  /** Çimde kalan yatay hız payı ve dönüşün sekmede yolu kırma payı; sekmeyen topta yoktur. */
+  keep?: number;
+  kick?: number;
+}
+
+/**
+ * Çimin topa etkisi. Kuru çim topu tutar: her değişte hız düşer, dönüş yönü sekmede yolu kırar.
+ * Islak çimde top az seker, kayar ve hızını korur. Sahne kurulurken havaya göre seçilir.
+ */
+const DRY = { keep: 0.68, kick: 0.34, hop: 0.52, first: 1 };
+const WET = { keep: 0.88, kick: 0.1, hop: 0.42, first: 0.8 };
+let turf = DRY;
+export function setWetTurf(wet: boolean) {
+  turf = wet ? WET : DRY;
 }
 
 interface Flight {
@@ -96,12 +110,35 @@ const SWINGS: Readonly<Record<CrossKind, { base: StrikeKind; style: Style }>> = 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const G = 9.81;
 
-/** Yolun `s` oranındaki yana sapma / uzunluk. İnişe kadar sabit dönüşle kavis çizer, yere
- * inince son doğrultusunda düz gider. */
-export function loftCurve(l: Pick<Loft, "bend" | "reach">, s: number) {
-  const m = (4 * l.bend) / (2 - l.reach) ** 2;
-  if (s >= l.reach) return m * (1 - s);
-  return (m * s * (2 - l.reach - s / l.reach)) / l.reach;
+/** Yolun `s` oranındaki yana sapma / uzunluk. İnişe kadar sabit dönüşle kavis çizer; yere
+ * değince dönüş onu biraz daha içeri kırar ve oradan düz gider. */
+export function loftCurve(l: Pick<Loft, "bend" | "reach" | "kick">, s: number) {
+  const kick = l.kick ?? 0;
+  const m = (4 * l.bend) / (2 - l.reach + kick * (1 - l.reach)) ** 2;
+  if (s >= l.reach) return m * (1 + kick) * (1 - s);
+  return (m * s * (2 - l.reach - s / l.reach + kick * (1 - l.reach))) / l.reach;
+}
+
+/** Havada yitirilen ve çimde yuvarlanırken yitirilen hız payı. */
+const AIR_DRAG = 0.16;
+const ROLL_DRAG = 0.35;
+
+/** İniş anı `u`daysa yolun havada geçen payı: çimdeki yol, orada kalan hız kadar kısadır. */
+function airShare(u: number, keep: number, roll: number) {
+  return ((1 + roll) * u) / ((1 + roll) * u + keep * (1 - AIR_DRAG) * (1 - u));
+}
+
+/**
+ * Topun yoldaki payı. `u`: sürenin payı. Yerde yavaşlar; havadan giderken önce hava, çime değince
+ * çim yavaşlatır, iki uçta yer ve saat aynıdır.
+ */
+export function legProgress(leg: Pick<Leg, "a" | "travel" | "drag" | "loft">, u: number) {
+  const l = leg.loft;
+  const down = l?.keep ? (l.land - leg.a.t) / leg.travel : 1;
+  if (!l || down >= 1) return u * (1 + leg.drag * (1 - u));
+  if (u < down) return (l.reach * u * (1 + AIR_DRAG * (1 - u / down))) / down;
+  const y = (u - down) / (1 - down);
+  return l.reach + (1 - l.reach) * y * (1 + Math.max(ROLL_DRAG, leg.drag) * (1 - y));
 }
 
 const arch = (u: number, dip: number) => {
@@ -296,7 +333,10 @@ function plan(
     // Yere yakın giden top alıcıya kadar yerden gelir, sekme aranmaz.
     const touch = k === "cutback" ? arrive : land;
     const u = (touch - a.t) / leg.travel;
-    const reach = clamp(u * (1 + leg.drag * (1 - u)), 0.3, 1);
+    const bounces = !air && !met && arrive - touch > 0.12 && arrive >= a.t + leg.travel - 0.01;
+    const reach = bounces
+      ? airShare(u, turf.keep, Math.max(ROLL_DRAG, leg.drag))
+      : clamp(u * (1 + leg.drag * (1 - u)), 0.3, 1);
     const seconds = touch - a.t;
     const peak = clamp(
       length * f.side * (0.86 + 0.28 * vary) * Math.min(1, reach + 0.15),
@@ -312,12 +352,12 @@ function plan(
     // Top sekerek gelir: her sekme öncekinin yarısı kadar sürer, sonuncusu alıcının önünde biter.
     let rest = arrive - touch;
     if (!to && rest > 0.05) {
-      let hop = clamp(0.3 * Math.sqrt((8 * rise) / G), 0.3, 0.8);
+      let hop = turf.first * clamp(0.34 * Math.sqrt((8 * rise) / G), 0.3, 1);
       while (rest > 0.12 && hops.length < 3) {
         if (rest < hop * 1.35) hop = rest;
         hops.push(hop);
         rest -= hop;
-        hop *= 0.52;
+        hop *= turf.hop;
       }
     }
     return {
@@ -330,6 +370,7 @@ function plan(
       to,
       rise,
       hops,
+      ...(bounces ? { keep: turf.keep, kick: turf.kick } : {}),
     };
   };
 
@@ -340,7 +381,7 @@ function plan(
     for (let i = 1; i < 24; i++) {
       const u = i / 24;
       const t = a.t + leg.travel * u;
-      const s = u * (1 + leg.drag * (1 - u));
+      const s = legProgress(lane, u);
       const c = loftCurve(l, s);
       const px = x + dx * s - dz * c,
         pz = z + dz * s + dx * c;

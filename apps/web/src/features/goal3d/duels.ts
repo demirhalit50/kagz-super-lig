@@ -7,7 +7,7 @@ import {
   type Side,
 } from "@kagz/shared";
 import { eventCountAt, lineupsAt } from "../match/replay";
-import { describePlay, playFrame } from "./play-track";
+import { describePlay, heldBetween, playFrame } from "./play-track";
 import { ACTION_LEAD, alignActions, toWorld, type ClipAction } from "./clip";
 import { passLane, recordedCrossing } from "./ground-pass";
 import { carryHandoff, firstTouch, meetStep, type TouchKind } from "./first-touch";
@@ -28,6 +28,8 @@ type Contact = {
   slide?: boolean;
   facing: Point;
   lead?: Point;
+  /** Topun kayıttaki varışından ayağın dokunacağı yere fark (dm). */
+  bring?: Point;
   trap?: boolean;
   cushion?: number;
   close?: number;
@@ -217,6 +219,9 @@ export function planDuels(
       }
     }
     if (!Number.isFinite(best) || at < start - 1 || at > end + 2) continue;
+    // Pasın yolu alıcının ayağında biter ve oradan yeniden çıkar: dokunuş aynı anlara bağlanır.
+    const kept = kind === "control" ? heldBetween(frames, interval, player, at) : undefined;
+    if (kept && kept.from <= last) at = kept.from;
     const f = playFrame(frames, at, interval)!;
     const before = playFrame(frames, at - 0.18, interval)!;
     const after = playFrame(frames, at + 0.45, interval)!;
@@ -313,6 +318,13 @@ export function planDuels(
         );
         distance = returnPass ? 0 : Math.max(distance, 2.6 * free) * ease(0.2, 0.68, wait);
       }
+      // Tek pas: top geldiği anda yeniden çıkar. Ayrı bir kontrol topu vuruş yerinden ayırırdı.
+      if (kept && kept.until - kept.from < 0.2 && (!link || release - at < 0.6)) {
+        const met = playFrame(frames, at, interval)!.ball;
+        if (sent?.passTarget === slot)
+          sent.passLane = passLane(sent, frames, interval, at, toWorld(...met));
+        continue;
+      }
       rivalry = { space, nearest, stride, exit: direction };
       if (distance > 0) lead = [direction[0] * distance, direction[1] * distance];
     }
@@ -383,9 +395,19 @@ export function planDuels(
         break;
       }
     }
+    // Sekerek ya da taşınarak gelen topta ayağın dokunacağı yerin kayda göre farkı.
+    const reach = 5.6 + 0.55 * (cushion ?? 0);
+    const bring: Point | undefined =
+      kept && !trap && Math.abs(kept.from - at) < 0.001
+        ? [
+            pos[0] + reach * facing[0] + 1.6 * foot * facing[1] - f.ball[0],
+            pos[1] + reach * facing[1] - 1.6 * foot * facing[0] - f.ball[1],
+          ]
+        : undefined;
     result.push({
       high,
       lead,
+      bring,
       trap,
       ...touch,
       settle: link?.preparation?.start ?? next - 0.25,
@@ -404,7 +426,11 @@ export function planDuels(
       kind,
       at,
       slide,
-      until: Math.min(link ? release : next, at + (slide ? 1.05 : kind === "cut" ? 5 : 0.75)),
+      until: Math.min(
+        // Olay, topun ayaktan gerçekten çıktığı andan önce yazılmış olabilir.
+        link ? release : kept ? kept.until : next,
+        at + (slide ? 1.05 : kind === "cut" ? 5 : 0.75),
+      ),
       player,
       rival,
       facing,
@@ -542,8 +568,17 @@ export function groundPlay(
     how,
     open,
     settle = Infinity,
+    bring,
   } of contacts) {
     const dt = t - at;
+    if (bring && dt < 0) {
+      // Ayağın yeri kayıttakinden farklıysa fark, gelen topun yoluna yayılır: top önce varıp
+      // beklemez, kendi hızıyla ayağa gelir.
+      const near = ease(-0.4, 0, dt) * (1 - ease(0.35, 1.5, height));
+      dx += near * mirror * bring[0];
+      dz += near * mirror * bring[1];
+      total += near;
+    }
     if (high) {
       const age = t - high.time;
       const weight = ease(-0.29, -0.035, age) * (1 - ease(0.02, 0.2, age));
@@ -641,7 +676,7 @@ export function groundPlay(
     const hold =
       trap && dt > 0 ? touch * (1 - carryHandoff(dt)) * (1 - ease(settle - 0.35, settle, t)) : 0;
     const pull = Math.max(w, hold);
-    if (!pull) continue;
+    if (!pull || (bring && dt < 0)) continue;
     const base = position(view, player);
     // İç ayak topu emer. Çalımda önce ters tarafa gösterip dışa açar, müdahalede ayak topu iter.
     const reach =
@@ -666,7 +701,7 @@ export function groundPlay(
       pull *
       Math.max(
         contact,
-        hold > 0 ? 1 : 0,
+        trap || bring ? 1 : 0,
         Math.min(1, 5 / Math.max(0.01, length(minus(goal, frame.ball)))),
       );
     dx += scale * (goal[0] - frame.ball[0]);

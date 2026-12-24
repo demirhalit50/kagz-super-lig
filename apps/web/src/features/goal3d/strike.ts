@@ -12,6 +12,8 @@ export interface Preparation {
   fromZ: number;
   x: number;
   z: number;
+  /** Hareketli topta vuruş noktasının kayda göre farkı ve bu farkın yayılmaya başladığı an. */
+  glide?: { from: number; dx: number; dz: number };
 }
 
 // Bir gösterim karesi kadar süren temasın ilk kısmı kramponun topa

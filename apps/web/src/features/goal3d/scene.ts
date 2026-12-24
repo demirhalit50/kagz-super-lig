@@ -4,7 +4,7 @@ import { setActs, setBall } from "./set-play";
 import { playingCarrier, signals } from "./intent";
 import { fieldScale, ResolutionPace } from "./resolution";
 import { daylight, kitDaylight, projectedShadows } from "./daylight";
-import type { Loft } from "./cross-kinds";
+import { setWetTurf, type Loft } from "./cross-kinds";
 import { contactClock, type DrivenShot } from "./strike";
 import { upcomingStep } from "./gait";
 import { upperTier, supporterFlags } from "./upper-tier";
@@ -12,6 +12,8 @@ import { renderPortrait } from "./portrait";
 import { ballInNet, frameKnock, goalMesh, netImpact, overRoof } from "./goal";
 import { contactShadows, perimeter } from "./pitch-details";
 import { BALL_R, createBall } from "./ball";
+import { createBallFx } from "./ball-fx";
+import { recentImpacts, squashAt } from "./ball-impacts";
 import type { Movement } from "./spacing";
 import { clearBoots, passSteps } from "./ground-pass";
 import { passHop } from "./pass-kinds";
@@ -413,7 +415,12 @@ export function createGoalScene(
   const gazePoint = new THREE.Vector3();
   const shadowPoint = new THREE.Vector3();
 
-  scene.add(ball.mesh);
+  setWetTurf(!!opts.atmosphere?.rain);
+  const ballFx = createBallFx();
+  const ballSpeed = new THREE.Vector3();
+  const ballBefore = new THREE.Vector3();
+  const ballPress = new THREE.Vector3();
+  scene.add(ball.mesh, ballFx.group);
 
   const frustum = new THREE.Frustum();
   const projection = new THREE.Matrix4();
@@ -1129,16 +1136,38 @@ export function createGoalScene(
       }
       // Dönüş ekseni ve hızı, ayağın/eldivenin değiştirdiği son yolu izlesin.
       ballHeight = Math.max(0, ball.mesh.position.y - radius);
-      // Uzaktaki top gölgede de seçilsin. Fiziksel yarıçap ve temas değişmez.
-      ball.mesh.material.emissiveIntensity = live && mode !== "close" ? 2.9 : 1;
-      ball.move(ball.mesh.position.x, ball.mesh.position.z, ballHeight, jump, spin);
-      const shadow = 0.43 + Math.min(0.19, ballHeight * 0.09);
-      shadows.put(
-        shadowCount++,
-        ball.mesh.position.x + ballHeight * 0.97,
-        ball.mesh.position.z - ballHeight * 0.67,
-        shadow,
-        shadow,
+      // Çime ve ayağa çarpma anları kayıttan: ezilme, kalkan çim ve su aynı ana denk gelir.
+      const impacts = track
+        ? recentImpacts(track.legs, record.t).map((h) =>
+            swapped ? { ...h, x: -h.x, z: -h.z, dx: -h.dx, dz: -h.dz } : h,
+          )
+        : [];
+      ballPress.set(0, 0, 0);
+      const last = impacts[0];
+      if (last) {
+        const squash = squashAt(record.t - last.t, last.force, last.kick);
+        if (last.kick) ballPress.set(last.dx, 0, last.dz).multiplyScalar(squash);
+        else ballPress.set(0, squash, 0);
+      }
+      ball.move(
+        ball.mesh.position.x,
+        ball.mesh.position.z,
+        ballHeight,
+        jump,
+        spin,
+        ballPress.lengthSq() ? ballPress : undefined,
+      );
+      if (dt > 0) ballSpeed.subVectors(ball.mesh.position, ballBefore).divideScalar(dt);
+      if (jump || ballSpeed.length() > 60) ballSpeed.set(0, 0, 0);
+      ballBefore.copy(ball.mesh.position);
+      ballFx.update(
+        ball.mesh,
+        ballHeight,
+        radius,
+        ballSpeed,
+        record.t,
+        impacts,
+        renderer.domElement.height / (2 * Math.tan((camera.fov * Math.PI) / 360)),
       );
       shadows.mesh.count = shadowCount;
       shadows.mesh.instanceMatrix.needsUpdate = true;

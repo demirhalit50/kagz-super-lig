@@ -32,7 +32,7 @@ import {
   type Side,
 } from "@kagz/shared";
 import { interpolateFrame, lineupsAt, sentOffIds } from "@/features/match/replay";
-import { playFrame, saveTime, trackOf } from "./play-track";
+import { departure, playFrame, saveTime, trackOf } from "./play-track";
 import { FOUL_LEAD } from "./staging";
 import { crossPlan, loftYaw, type Loft } from "./cross-kinds";
 
@@ -797,28 +797,29 @@ export function alignActions(
                 continue;
               }
             }
+            const left = prior === undefined ? departure(frames, interval, who, prev.t) : undefined;
+            const hit = left === undefined ? prev : at(left);
             const [x, z] = toWorld(...out.ball);
-            const aligned = { ...who, t: prev.t - lead, toward: { x, z } };
+            const aligned = { ...who, t: hit.t - lead, toward: { x, z } };
             if (a.kind === "header" || a.kind === "bicycle") return aligned;
-            const [px, pz] = spot(prev, who);
-            const dx = out.ball[0] - prev.ball[0],
-              dz = out.ball[1] - prev.ball[1];
+            const [px, pz] = spot(hit, who);
+            const dx = out.ball[0] - hit.ball[0],
+              dz = out.ball[1] - hit.ball[1];
             const across =
-              ((prev.ball[0] - px) * dz - (prev.ball[1] - pz) * dx) /
-              Math.max(1, Math.hypot(dx, dz));
+              ((hit.ball[0] - px) * dz - (hit.ball[1] - pz) * dx) / Math.max(1, Math.hypot(dx, dz));
             // İlk örnek henüz hızlanma evresinde kalabilir. Sert şutta
             // vuruştan sonraki ilk 200 ms içindeki ortalama hızı da ölç.
             const strike = !!a.target || a.kind === "strike" || a.kind === "penaltyKick";
             const launch = strike ? Math.max(speed, Math.hypot(dx, dz) / 2) : speed;
-            const [ox, oz] = toWorld(...prev.ball);
-            const [ex, ez] = toWorld(...at(prev.t + 0.4).ball);
+            const [ox, oz] = toWorld(...hit.ball);
+            const [ex, ez] = toWorld(...at(hit.t + 0.4).ball);
             return {
               ...aligned,
               launch: { x: ox, z: oz, dx: ex - ox, dz: ez - oz },
               kick: {
                 foot: across > 0.5 ? 1 : -1,
                 power: Math.min(1, Math.max(0.55, launch / (strike ? 25 : 23))),
-                height: (prev.ballHeight ?? 0) / 10,
+                height: (hit.ballHeight ?? 0) / 10,
               },
             };
           }
@@ -1224,6 +1225,11 @@ export function alignActions(
           x,
           z,
           runUp: false,
+          // Yuvarlanarak ya da sekerek gelen topa vuruluyorsa top kendi yolunda kalır.
+          glide:
+            leg && Math.hypot(fromX - x, fromZ - z) > 1.2
+              ? { from: begin, dx: 0, dz: 0 }
+              : undefined,
         };
         if (leg?.loft && a.slot) {
           // Orta da şut gibi son adımlarla, türünün duruşuyla vurulur.
@@ -1447,6 +1453,9 @@ export function alignActions(
           : Math.min(pass ? 0.065 : 0.175, (release - begin) * 0.33);
       const runUp = stationary && gap(at(release - 1.4), incoming.ball) < 0.35;
       a.preparation = { start: begin, ready: release - settle, release, fromX, fromZ, x, z, runUp };
+      // Ayakta bekleyen top son adımı bekler, hareketli top kendi yolunda gelir.
+      if (Math.hypot(fromX - ox, fromZ - oz) >= (stationary ? 1.2 : 0.5))
+        a.preparation.glide = { from: Math.max(0, release - 0.6), dx: x - ox, dz: z - oz };
       if (prior !== undefined) {
         const rebound = aligned.find((b) => b.reboundShot === a.variant)?.flight;
         if (rebound && rebound.end < release) {
@@ -1457,6 +1466,7 @@ export function alignActions(
             fromX: rebound.x + rebound.dx + rebound.extra,
             fromZ: rebound.z + rebound.dz + rebound.deflection,
             firstTime: true,
+            glide: undefined,
           };
         }
       }
@@ -1581,13 +1591,35 @@ interface ShotPath {
   extra: number;
 }
 
-/** Hava direnciyle yavaşlayan, vuruş ayağına göre yönlenen yatay uçuş (metre). */
+/**
+ * Hava direnciyle yavaşlayan, vuruş ayağına göre yönlenen yatay uçuş (metre). Topa vurulacak yer
+ * kayıttakinden biraz ötedeyse aradaki fark vuruştan önceki yola yayılır: gelen ya da sürülen top
+ * kendi hızıyla ayağa gelir, ayak değmeden öne atlamaz.
+ */
 export function shotPosition(
   actions: ClipAction[],
   t: number,
   bx: number,
   bz: number,
   swapped = false,
+): [number, number] {
+  const spot = pathPosition(actions, t, bx, bz, swapped);
+  const sign = swapped ? -1 : 1;
+  for (const { preparation: p } of actions) {
+    if (!p?.glide || t <= p.glide.from || t >= p.release) continue;
+    const u = (t - p.glide.from) / (p.release - p.glide.from);
+    const w = u * u * (3 - 2 * u);
+    return [spot[0] + sign * w * p.glide.dx, spot[1] + sign * w * p.glide.dz];
+  }
+  return spot;
+}
+
+function pathPosition(
+  actions: ClipAction[],
+  t: number,
+  bx: number,
+  bz: number,
+  swapped: boolean,
 ): [number, number] {
   const sign = swapped ? -1 : 1;
   for (const a of actions) {
@@ -1610,7 +1642,7 @@ export function shotPosition(
   }
   for (const a of actions) {
     const p = a.preparation;
-    if (p && t >= p.start && t <= p.release) return prepareBall(p, t, sign);
+    if (p && t >= (p.glide ? p.release : p.start) && t <= p.release) return prepareBall(p, t, sign);
   }
   for (const { flight: f, sideStep, kind, lineAt } of actions) {
     // Bağlantısız kendi kalesine golde seyrek kareler topu direğin
