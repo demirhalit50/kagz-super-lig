@@ -162,6 +162,7 @@ import {
   AdminRemoveFeedBodySchema,
   CreateFeedCommentBodySchema,
   FeedCommentSchema,
+  FeedHighlightSchema,
   FeedLikeSchema,
   FeedPageSchema,
   FeedPostSchema,
@@ -1874,6 +1875,13 @@ export const contractPart2 = {
     path: "/feed",
     query: FeedQuerySchema,
     response: FeedPageSchema,
+    access: "user",
+  }),
+  /** Ana sayfa "Ligde konuşulan": son konuşulan paylaşım ve son arkadaş yorumu. */
+  getFeedHighlight: endpoint({
+    method: "GET",
+    path: "/feed/highlight",
+    response: FeedHighlightSchema,
     access: "user",
   }),
   /** Tek paylaşım ve bütün yorumları (en çok `FEED_COMMENTS_MAX`). Yoksa 404. */

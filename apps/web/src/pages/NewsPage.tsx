@@ -23,6 +23,7 @@ export function NewsPage() {
   const select = (next: Tab) => {
     const p = new URLSearchParams(params);
     p.delete("tur");
+    p.delete("paylasim");
     if (next === "social") p.set("sekme", "sosyal");
     else p.delete("sekme");
     setParams(p, { replace: true });

@@ -15,6 +15,7 @@ import { PushPrompt } from "@/features/account/PushPrompt";
 import { HomeTodos, pendingRoutes, useHomePending } from "@/features/home/HomeTodos";
 import { FavoriteClubCard } from "@/features/guest/FavoriteClubCard";
 import { InterimBanner } from "@/features/league/InterimBanner";
+import { FeedHighlightCard } from "@/features/feed/FeedHighlightCard";
 import { NewsCard } from "@/features/news/NewsCard";
 import {
   PressConferenceRow,
@@ -138,6 +139,8 @@ export function HomePage() {
       )}
 
       {myClub && <MyCupCard clubId={myClub.id} clubs={byId} />}
+
+      {me.data?.user && <FeedHighlightCard clubs={byId} />}
 
       <h2 className="mt-2 font-display text-base font-semibold text-muted">Kulüp ve lig</h2>
 

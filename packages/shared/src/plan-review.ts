@@ -131,6 +131,7 @@ export const toPlanEvent = (e: MatchEvent): PlanEvent => ({
 
 type FactKind =
   | "wonHigh" // rakip yarıda kapılan top
+  | "wonPress" // rakip kaleye yakın üçte birde kapılan top (presin asıl hedefi)
   | "breakthrough" // kendi yarısından hızla ceza sahasına iniş ya da şut (karşı pres geçildi)
   | "behind" // savunma arkasına yerini bulan top
   | "caughtOffside"
@@ -226,6 +227,7 @@ export function planFacts(events: readonly PlanEvent[], rules: PlanRules): PlanF
       )
         return;
       if (x >= 0.5) add(e.t, side, "wonHigh");
+      if (x >= 2 / 3) add(e.t, side, "wonPress");
     }
     if (!p || p.side !== side) {
       close(WINS.has(e.type));
@@ -359,7 +361,7 @@ const times = (n: number, did: string, never: string) => (n === 0 ? never : `${n
 
 const VARIANTS = {
   pressing: {
-    good: { label: "önde kaptığın top", kind: "wonHigh", by: "own" },
+    good: { label: "önde kaptığın top", kind: "wonPress", by: "own" },
     bad: { label: "presin geçildi", kind: "breakthrough", by: "opponent" },
     text: (g, b) => ({
       good: g === 0 ? "önde hiç top kapamadın" : `önde ${g} top kaptın`,

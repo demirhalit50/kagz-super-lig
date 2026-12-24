@@ -1,13 +1,16 @@
-import { FeedPageSchema, FeedPostSchema } from "@kagz/shared";
+import { FeedHighlightSchema, FeedPageSchema, FeedPostSchema } from "@kagz/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/lib/api";
-import { MOCK_PASSWORD, mockUser } from "@/mocks/data";
+import { MOCK_PASSWORD, clubs, mockUser } from "@/mocks/data";
 import { handlers, resetMockSession } from "@/mocks/handlers";
+import { deleteFeedComment } from "@/mocks/feed";
 import { NewsPage } from "@/pages/NewsPage";
+import { FeedHighlightCard } from "./FeedHighlightCard";
 
 const realFetch = globalThis.fetch;
 const server = setupServer(...handlers);
@@ -30,11 +33,11 @@ beforeEach(async () => {
   await api.login({ body: { email: mockUser.email, password: MOCK_PASSWORD } });
 });
 
-function renderSocial() {
+function renderSocial(path = "/news?sekme=sosyal") {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={["/news?sekme=sosyal"]}>
+      <MemoryRouter initialEntries={[path]}>
         <NewsPage />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -142,5 +145,60 @@ describe("sosyal akış ekranı", () => {
       const list = screen.getByRole("list", { name: "Sosyal akış" });
       expect(within(list).queryByText(text)).toBeNull();
     });
+  });
+});
+
+describe("Ligde konuşulan (ana sayfa) ve paylaşım bağlantısı", () => {
+  const renderCard = () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <Routes>
+            <Route
+              path="/"
+              element={<FeedHighlightCard clubs={new Map(clubs.map((c) => [c.id, c]))} />}
+            />
+            <Route path="/news" element={<NewsPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    return qc;
+  };
+
+  it("son arkadaş yorumu görünür; dokununca o paylaşım yorumlarıyla açılır, tüm akışa dönülür", async () => {
+    const { post, comment } = FeedHighlightSchema.parse(await api.getFeedHighlight());
+    renderCard();
+    const card = await screen.findByRole("link", { name: "Ligde konuşulan paylaşımı aç" });
+    expect(card).toHaveTextContent("Halit");
+    expect(card).toHaveTextContent(comment!.text);
+    fireEvent.click(card);
+    const thread = await screen.findByRole("list", { name: "Yorumlar" });
+    expect(await within(thread).findByText(comment!.text)).toBeInTheDocument();
+    expect(screen.getAllByRole("article")).toHaveLength(1);
+    expect(screen.getByText(post!.text)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Tüm paylaşımlar" }));
+    expect(await screen.findByRole("list", { name: "Sosyal akış" })).toBeInTheDocument();
+  });
+
+  it("yorum silinince karttan kalkar; paylaşım yoksa kart çıkmaz", async () => {
+    const { comment } = await api.getFeedHighlight();
+    const qc = renderCard();
+    await screen.findByText(comment!.text);
+    deleteFeedComment(comment!.id);
+    await qc.invalidateQueries({ queryKey: ["feed"] });
+    await vi.waitFor(() => expect(screen.queryByText(comment!.text)).toBeNull());
+    expect(screen.getByText("Ligde konuşulan")).toBeInTheDocument();
+    server.use(
+      http.get("*/api/feed/highlight", () => HttpResponse.json({ post: null, comment: null })),
+    );
+    await qc.invalidateQueries({ queryKey: ["feed"] });
+    await vi.waitFor(() => expect(screen.queryByText("Ligde konuşulan")).toBeNull());
+  });
+
+  it("kaldırılmış paylaşımın bağlantısı not gösterir", async () => {
+    renderSocial("/news?sekme=sosyal&paylasim=yok");
+    expect(await screen.findByText("Bu paylaşım kaldırılmış.")).toBeInTheDocument();
   });
 });

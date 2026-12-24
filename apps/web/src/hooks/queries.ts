@@ -685,6 +685,14 @@ export const useFeed = (filter: { clubId?: string; kind?: FeedPostKind } = {}) =
     getNextPageParam: (last) => last.nextCursor,
   });
 
+/** Ana sayfa "Ligde konuşulan": son konuşulan paylaşım ve son arkadaş yorumu. */
+export const useFeedHighlight = (enabled: boolean) =>
+  useQuery({
+    queryKey: [...FEED_KEY, "highlight"],
+    queryFn: () => api.getFeedHighlight(),
+    enabled,
+  });
+
 /** Paylaşım ve bütün yorumları (yorumlar açılınca). */
 export const useFeedPost = (postId: string, enabled: boolean) =>
   useQuery({
