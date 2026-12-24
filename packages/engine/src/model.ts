@@ -139,6 +139,7 @@ export const MODEL = {
      * direkt oynayan rakibe −0,23); hattın bütün bedeli bu üç etkiydi. Derin hat (hat < 3) aynı.
      * Ölçümle ayarlandı; Hamıbıra onayı (2026-12-09).
      */
+    // 0.60.0: 0,5 → 0,36; dikine oynayan her takım yüksek hatta karşı hedefin (5–10 puan) üstünde kazanıyordu.
     highLineShare: 0.36,
     /**
      * Uzun topu atan takım geride bekliyorsa yüksek hat daha çok öne çıkmıştır: atan takımın kendi
@@ -147,6 +148,7 @@ export const MODEL = {
      * (taktik tipleri tablosunda 1,49 → 1,40; bununla 1,47). Ölçümle ayarlandı; Hamıbıra onayı
      * (2026-12-09).
      */
+    // 0.60.0: 0,15 → 0,05 (aynı neden: kontra – pres + yüksek hat 1,83).
     highLineDeep: 0.05,
   },
 
@@ -567,6 +569,7 @@ export const MODEL = {
      * Derin hattın önü: ceza sahası çevresine (bant 3) pas derin hatta kolaylaşır. 0.14 → 0,2
      * (0.43.0): derin hat neredeyse bedavaydı (hat 1 ort. +0,03, en kötü rakibe −0,02).
      */
+    // 0.60.0: 0,2 → 0,17.
     lineFront: 0.17,
     /** Uzun top derin hatta zorlaşır (koşacak boşluk yok), yüksek hatta kolaylaşır (hat başına). */
     longBallLine: 0.06,
@@ -595,6 +598,7 @@ export const MODEL = {
      * puan düşükse ×(1+k), yüksekse ÷(1+k). Sabırlı takım boşluğu bulur, aceleci takım bloğa çarpar.
      * TODO(design): öneri.
      */
+    // 0.60.0: 0,2 → 0,17.
     tempoBlock: 0.17,
     /**
      * Presi kıran tempo (kullanıcı kararı, 2026-12-18; motor 0.45.0): yüksek tempolu takım yoğun pres
@@ -602,6 +606,7 @@ export const MODEL = {
      * yakalanan rakibe karşı atağın kontraya dönme olasılığı: k × tempo fazlası × pres fazlası
      * (ikisi de dengeden puan; pres yorgunlukla azalır). TODO(design): öneri.
      */
+    // 0.60.0: 0,03 → 0,02.
     tempoBreak: 0.02,
     /** Presin yorgunlukla zayıflaması: takım ort. kondisyonu bu aralıkta 1'den 0'a iner. */
     pressFreshAt: 80,
@@ -634,11 +639,13 @@ export const MODEL = {
      */
     counterSetupLine: 0.1,
     /** Kontraya açıklık: topu kaybeden takımın yüksek hattı (kademe başına). */
+    // 0.60.0: 0,3 → 0,18; kontranın yüksek hatta karşı üç ayrı artısı üst üste biniyordu.
     counterExposure: 0.18,
     /**
      * Kontraya açıklık: topu kaybeden takımın hücumcu anlayışı (puan başına). 0.3 → 0,45 (0.43.0):
      * hücumcu anlayışın son üçte birdeki artısıyla (`defence.support`) birlikte bedeli de büyüdü.
      */
+    // 0.60.0: 0,45 → 0,32; hücumcu anlayış tiplerin en zayıfıydı.
     counterExposureMentality: 0.32,
     counterPace: 0.05,
     counterActions: 2,
@@ -884,6 +891,7 @@ export const MODEL = {
     /** Araya pas: son banda atılan pasın başarısı; rakip hattı dengeden her puan yüksekse ×(1+k), derinse ÷(1+k). */
     throughLine: 0.12,
     /** Araya pas riskli pastır: başarı oranı ÷(1+k). */
+    // 0.60.0: 0,08 → 0,16; araya pas nötr rakibe de kazandırıyordu, artısı artık yüksek hatta (`throughChanceLine`).
     throughRisk: 0.16,
     /** Araya pas tutarsa forvetin savunmanın arkasında kalma olasılığı (taban; hatla ölçeklenir). */
     throughChance: 0.072,
