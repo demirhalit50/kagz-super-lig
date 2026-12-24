@@ -16,7 +16,7 @@ import { careScenes, type Care } from "./care";
 import { planFinale, type Finale } from "./finale";
 import { planSwaps, type Swap } from "./swaps";
 import { freeKickWalls, type Wall } from "./wall";
-import { loftCurve, loftHeight, planLofts, type Loft } from "./cross-kinds";
+import { legProgress, loftCurve, loftHeight, planLofts, type Loft } from "./cross-kinds";
 import {
   applyHolds,
   foulScenes,
@@ -646,10 +646,22 @@ export function heldBetween(
   return { from: legs[k]!.b.t, until: legs[k + 1]?.a.t ?? Infinity };
 }
 
+/** Topun bu oyuncunun ayağından `t` yakınında çıktığı an; vuruş örnekleme adımına takılmasın. */
+export function departure(frames: PositionFrame[], interval: number, who: Who, t: number) {
+  if (!plays.has(frames)) return;
+  let best: number | undefined;
+  for (const { a } of trackOf(frames, interval).legs) {
+    if (a.t > t + 0.25) break;
+    if (a.who?.side !== who.side || a.who.slot !== who.slot) continue;
+    if (Math.abs(a.t - t) < Math.min(0.25, Math.abs((best ?? Infinity) - t))) best = a.t;
+  }
+  return best;
+}
+
 /** Uçuştaki top: çıkışta hızlı, varışta yavaş, geri dönmez. Havadan giden top kavis çizer. */
 export function legSpot(leg: Leg, t: number): Point {
   const u = clamp((t - leg.a.t) / leg.travel, 0, 1);
-  const s = u * (1 + leg.drag * (1 - u));
+  const s = legProgress(leg, u);
   const dx = leg.b.x - leg.a.x;
   const dy = leg.b.y - leg.a.y;
   const c = leg.loft ? loftCurve(leg.loft, s) : 0;

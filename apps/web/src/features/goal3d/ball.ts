@@ -16,22 +16,38 @@ export function createBall() {
   };
   mesh.castShadow = true;
   const axis = new THREE.Vector3();
+  const undo = new THREE.Quaternion();
   let lastX = 0,
     lastZ = 0;
-  function move(x: number, z: number, height: number, snap: boolean, shot?: DrivenShot | Loft) {
+  /** `press`: temasın ezdiği yön (dünya) ve pay; top o yöne doğru basık çizilir. */
+  function move(
+    x: number,
+    z: number,
+    height: number,
+    snap: boolean,
+    shot?: DrivenShot | Loft,
+    press?: THREE.Vector3,
+  ) {
     const r = BALL_R * mesh.scale.x;
     axis.set(z - lastZ, 0, lastX - x);
     lastX = x;
     lastZ = z;
     const distance = axis.length();
+    let turned = 0;
     if (snap) mesh.quaternion.identity();
     else if (distance > 0) {
       // Havada topun dönüşü sürer, zeminle aynı açısal hızda yuvarlanmaz.
       const air = THREE.MathUtils.smoothstep(height, 0.02, 0.32);
       const spin = shot && "hops" in shot ? loftSpin(shot, air) : ballSpin(shot, air);
       axis.multiplyScalar(spin.roll).setY(distance * spin.side);
-      if (axis.lengthSq() > 0) mesh.rotateOnWorldAxis(axis.normalize(), (spin.rate * distance) / r);
+      const angle = (spin.rate * distance) / r;
+      if (axis.lengthSq() > 0) mesh.rotateOnWorldAxis(axis.normalize(), angle);
+      turned = Math.abs(angle);
     }
+    // Bir karede çeyrek turdan fazla dönen topun deseni göze karışır.
+    skin.spin.value = THREE.MathUtils.smoothstep(turned, 0.7, 2.2);
+    skin.press.value.set(0, 0, 0);
+    if (press) skin.press.value.copy(press).applyQuaternion(undo.copy(mesh.quaternion).invert());
     mesh.position.set(x, r + height, z);
   }
   return { mesh, move };

@@ -1,3 +1,4 @@
+import { legProgress } from "./cross-kinds";
 import {
   PITCH_LENGTH,
   PITCH_WIDTH,
@@ -186,7 +187,7 @@ export function freeKickWalls(
         let hi = 1;
         for (let n = 0; n < 18; n++) {
           const u = (lo + hi) / 2;
-          if (u * (1 + leg.drag * (1 - u)) < want) lo = u;
+          if (legProgress(leg, u) < want) lo = u;
           else hi = u;
         }
         const side2 = Math.abs((dx * -uy + dy * ux) * want);

@@ -28,6 +28,8 @@ type Contact = {
   slide?: boolean;
   facing: Point;
   lead?: Point;
+  /** Topun kayıttaki varışından ayağın dokunacağı yere fark (dm). */
+  bring?: Point;
   trap?: boolean;
   cushion?: number;
   close?: number;
@@ -386,9 +388,19 @@ export function planDuels(
         break;
       }
     }
+    // Sekerek ya da taşınarak gelen topta ayağın dokunacağı yerin kayda göre farkı.
+    const reach = 5.6 + 0.55 * (cushion ?? 0);
+    const bring: Point | undefined =
+      kept && !trap && Math.abs(kept.from - at) < 0.001
+        ? [
+            pos[0] + reach * facing[0] + 1.6 * foot * facing[1] - f.ball[0],
+            pos[1] + reach * facing[1] - 1.6 * foot * facing[0] - f.ball[1],
+          ]
+        : undefined;
     result.push({
       high,
       lead,
+      bring,
       trap,
       ...touch,
       settle: link?.preparation?.start ?? next - 0.25,
@@ -549,8 +561,17 @@ export function groundPlay(
     how,
     open,
     settle = Infinity,
+    bring,
   } of contacts) {
     const dt = t - at;
+    if (bring && dt < 0) {
+      // Ayağın yeri kayıttakinden farklıysa fark, gelen topun yoluna yayılır: top önce varıp
+      // beklemez, kendi hızıyla ayağa gelir.
+      const near = ease(-0.4, 0, dt) * (1 - ease(0.35, 1.5, height));
+      dx += near * mirror * bring[0];
+      dz += near * mirror * bring[1];
+      total += near;
+    }
     if (high) {
       const age = t - high.time;
       const weight = ease(-0.29, -0.035, age) * (1 - ease(0.02, 0.2, age));
@@ -648,7 +669,7 @@ export function groundPlay(
     const hold =
       trap && dt > 0 ? touch * (1 - carryHandoff(dt)) * (1 - ease(settle - 0.35, settle, t)) : 0;
     const pull = Math.max(w, hold);
-    if (!pull) continue;
+    if (!pull || (bring && dt < 0)) continue;
     const base = position(view, player);
     // İç ayak topu emer. Çalımda önce ters tarafa gösterip dışa açar, müdahalede ayak topu iter.
     const reach =
@@ -673,7 +694,7 @@ export function groundPlay(
       pull *
       Math.max(
         contact,
-        hold > 0 ? 1 : 0,
+        trap || bring ? 1 : 0,
         Math.min(1, 5 / Math.max(0.01, length(minus(goal, frame.ball)))),
       );
     dx += scale * (goal[0] - frame.ball[0]);

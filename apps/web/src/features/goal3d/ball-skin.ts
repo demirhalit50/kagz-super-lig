@@ -83,6 +83,8 @@ const RELIEF = `
 
 export function ballSkin() {
   const spin = { value: 0 };
+  // Ezilme: topun kendi ekseninde yön × pay. Artı değer o yönde kısaltır, yanlara şişirir.
+  const press = { value: new THREE.Vector3() };
   const material = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     roughness: 0.4,
@@ -92,10 +94,21 @@ export function ballSkin() {
   material.customProgramCacheKey = () => "ball-skin";
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uSpin = spin;
+    shader.uniforms.uPress = press;
     shader.uniforms.uBallWet = ATMOSPHERE.wet;
     shader.vertexShader = shader.vertexShader
-      .replace("void main() {", "varying vec3 vBall;\nvoid main() {")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvBall=normalize(position);");
+      .replace("void main() {", "varying vec3 vBall;\nuniform vec3 uPress;\nvoid main() {")
+      .replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+        vBall=normalize(position);
+        float press=length(uPress);
+        if(press>.001){
+          vec3 way=uPress/press;
+          float lie=dot(transformed,way);
+          transformed=(transformed-way*lie)*(1.+press*.42)+way*(lie*(1.-press)-length(position)*press);
+        }`,
+      );
     shader.fragmentShader = shader.fragmentShader
       .replace("void main() {", SKIN + "uniform mat3 normalMatrix;\nvoid main() {")
       .replace("#include <color_fragment>", PAINT)
@@ -108,5 +121,5 @@ export function ballSkin() {
         RELIEF.replace("ballNormal", "normalMatrix"),
       );
   };
-  return { material, spin };
+  return { material, spin, press };
 }
