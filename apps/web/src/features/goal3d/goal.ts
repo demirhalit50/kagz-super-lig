@@ -75,7 +75,7 @@ export function netImpact(
       (a.reach?.height ?? 1) + BALL,
       clamp(end * (f.z + f.dz), 0.14 - POST_Z, POST_Z - 0.14),
     ];
-    const speed: Vec = [vd, clamp(vy, -9, 6), clamp(vz, -16, 16)];
+    const speed: Vec = [vd, clamp(vy, -4.5, 5), clamp(vz, -16, 16)];
     const key = [...at, ...speed].map((n) => n.toFixed(3)).join();
     let run = runs.get(key);
     if (!run) {
@@ -202,7 +202,14 @@ function paintTexture() {
         const d = Math.hypot(i / ri, j / rj);
         const grain = 0.5 + 0.5 * hash(i * 3.1 + j * 17.3 + n);
         if (d < 1)
-          stain(Math.floor(ci + i), Math.floor(cj + j), (0.05 + 0.2 * d ** 3) * grain, 92, 100, 88);
+          stain(
+            Math.floor(ci + i),
+            Math.floor(cj + j),
+            (0.04 + 0.15 * d ** 3) * grain,
+            92,
+            100,
+            88,
+          );
       }
   }
   for (let n = 0; n < 22; n++) {
@@ -289,7 +296,7 @@ function frameGeometry(low: boolean) {
     rod([0, BAR_Y - 0.135, z], [0, BAR_Y - 0.125, z], R * 1.015, 0x8d9599, sides);
     rod([0, BAR_Y, z - s * 0.135], [0, BAR_Y, z - s * 0.125], R * 1.015, 0x8d9599, sides);
   }
-  rod([0, BAR_Y, -POST_Z], [0, BAR_Y, POST_Z], R, white, sides, [0.15, 1.9]);
+  rod([0, BAR_Y, -POST_Z], [0, BAR_Y, POST_Z], R, white, sides, [0.15, 3.1]);
   if (!low) {
     for (let i = 1; i < 25; i++)
       box([R + 0.012, BAR_Y - 0.035, ((i / 25) * 2 - 1) * POST_Z], [0.035, 0.02, 0.014], 0xc9ced0);

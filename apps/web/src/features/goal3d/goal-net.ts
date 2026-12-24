@@ -75,27 +75,38 @@ export function catchBall({ at, speed }: Entry) {
     pen[0] = p[0]! + BALL - backAt(p[1]!, p[2]!);
     pen[1] = p[1]! + BALL - roofAt(p[0]!, p[2]!);
     pen[2] = Math.abs(p[2]!) + BALL - sideAt(p[0]!, p[1]!);
-    const stiff = 1 / Math.max(0.14, looseness(p[0]!, p[1]!, p[2]!));
+    // İpin durağan yeri: top cebi derinleştirse de temas aynı ilmektedir.
+    const rest = p.map((n, i) => n - Math.max(0, pen[i]!) * (i === 2 ? side : 1));
+    const loose = looseness(rest[0]!, rest[1]!, rest[2]!);
+    const stiff = 1 / Math.max(0.3, loose);
     let held = false;
     for (let i = 0; i < 3; i++) {
       const way = i === 2 ? side : 1;
+      // Direğe ve tabana yakın ip esnemez: top düştükçe cebin eğiminde içeri kayar.
+      const spare = pen[i]! - (1.9 * loose ** 2 + 0.02);
+      if (spare > 0) {
+        p[i] = p[i]! - way * spare;
+        pen[i] = pen[i]! - spare;
+        if (v[i]! * way > 0) v[i] = 0;
+      }
       const reach = pen[i]!;
+      held ||= reach > 0;
       if (reach > 0 && reach >= net[i]! * way - 0.002) {
         const out = v[i]! * way;
         // Geri itiş zayıftır: ağ topu yakalar, sahaya geri fırlatmaz.
-        const push = (40 * reach + 210 * reach * reach) * (out > 0 ? 1 : 0.22) + 15 * out;
+        const push = (20 * reach + 480 * reach ** 3) * (out > 0 ? 1 : 0.22) + 9 * out;
         v[i] = v[i]! - way * push * stiff * STEP;
         net[i] = reach * way;
         swing[i] = v[i]!;
-        held = true;
       } else {
+        // Serbest kalan ağ sönerek sallanır.
         swing[i] = swing[i]! - (52 * net[i]! + 2 * swing[i]!) * STEP;
         net[i] = net[i]! + swing[i]! * STEP;
       }
     }
     if (held) {
       for (let i = 0; i < 3; i++) {
-        touch[i] = p[i]!;
+        touch[i] = rest[i]!;
         // İplere sürtünen top ağ boyunca da yavaşlar.
         if (pen[i]! <= 0) v[i] = v[i]! * (1 - 3.2 * STEP);
       }
@@ -128,16 +139,23 @@ export function catchBall({ at, speed }: Entry) {
       const cd = field(t, 6),
         cy = field(t, 7),
         cz = field(t, 8);
-      const far = Math.max(0, Math.hypot(q[0] - cd, q[1] - cy, q[2] - cz) - 0.24);
-      const tied = Math.min(
-        1,
-        looseness(q[0], q[1], q[2]) / Math.max(0.1, looseness(cd, cy, cz) * 0.8),
-      );
+      const gap = Math.hypot(q[0] - cd, q[1] - cy, q[2] - cz);
+      const far = Math.max(0, gap - 0.36);
+      // Bağlı ip yerinde kalır; topun hemen çevresi topla birlikte gider.
+      const slack = looseness(q[0], q[1], q[2]);
+      const share = Math.min(1, slack / Math.max(0.02, looseness(cd, cy, cz) * 0.8));
+      const tied = Math.min(1, slack / 0.12) * lerp(1, share, smoothstep(gap, 0.25, 0.8));
       const reach = tied * (0.72 / (1 + (far / 0.5) ** 2) + 0.28 * Math.exp(-((far / 2.1) ** 2)));
-      const then = t - far / WAVE;
+      // Topun açtığı cep birlikte gerilir, ötesine dalga gecikerek yayılır.
+      const then = t - Math.max(0, gap - 0.9) / WAVE;
       // Son saniyede salınım tamamen diner, ağ sıçramadan durağan hâline geçer.
       const fade = reach * (1 - smoothstep(t, SECONDS - 1.2, SECONDS - 0.2));
-      return out.set(field(then, 3) * fade, field(then, 4) * fade, field(then, 5) * fade);
+      // İçeri salınım kısadır: ağ, dibinde duran topun üstünden geçmez.
+      const sway = (i: number, way: number) => {
+        const pull = field(then, i);
+        return pull * fade * (pull * way < 0 ? 0.3 : 1);
+      };
+      return out.set(sway(3, 1), sway(4, 1), sway(5, Math.sign(cz) || 1));
     },
   };
 }
@@ -218,7 +236,10 @@ function meshTexture(width: number, anisotropy: number) {
   return tex;
 }
 
-/** Örgüyü okuyan ortak parça: `aRope` kenar halatlarını dolu çizer, uzakta tül biraz güçlenir. */
+/**
+ * Örgüyü okuyan ortak parça. `aRope`: 1 kenar halatı (dolu çizilir), 0–0,6 ipin gerginliği. Uzakta
+ * tül biraz güçlenir.
+ */
 function woven(material: THREE.Material, far: number, vertex = "") {
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
@@ -235,8 +256,10 @@ function woven(material: THREE.Material, far: number, vertex = "") {
         vec2 cell=fwidth(vMapUv);
         float veil=smoothstep(.12,.75,max(cell.x,cell.y));
         weave.a=min(1.,weave.a*mix(1.,${far.toFixed(2)},veil));
+        // Gerilen ip parlar: şişen cep önden bakınca da seçilir.
+        weave.a=min(1.,weave.a*(1.+1.6*vRope));
         diffuseColor.rgb*=mix(weave.rgb,vec3(1.),max(vRope,veil*.6));
-        diffuseColor.a*=max(weave.a,vRope);`,
+        diffuseColor.a*=max(weave.a,step(.95,vRope));`,
       );
   };
   material.customProgramCacheKey = () => `net-${far}-${vertex.length}`;
@@ -363,7 +386,10 @@ function netGeometry(fine: boolean) {
     new THREE.Float32BufferAttribute(rest, 3).setUsage(THREE.DynamicDrawUsage),
   );
   geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-  geometry.setAttribute("aRope", new THREE.Float32BufferAttribute(rope, 1));
+  geometry.setAttribute(
+    "aRope",
+    new THREE.Float32BufferAttribute(rope, 1).setUsage(THREE.DynamicDrawUsage),
+  );
   geometry.computeVertexNormals();
   geometry.computeBoundingSphere();
   // En sert golde bile ağ kadrajdan erken silinmesin.
@@ -413,6 +439,8 @@ export function createNet(sign: number, low: boolean) {
   shadow.renderOrder = 1;
 
   const positions = geometry.getAttribute("position") as THREE.BufferAttribute;
+  const tension = geometry.getAttribute("aRope") as THREE.BufferAttribute;
+  const slack = tension.array.slice();
   const shift = new THREE.Vector3();
   let moved = false;
   /** Durağan biçime topun çarpmasını ve ağa yaslananları ekler. */
@@ -441,17 +469,20 @@ export function createNet(sign: number, low: boolean) {
         shift.y += way[1] * k;
         shift.z += way[2] * k;
       }
+      const n = i / 3;
+      if (slack[n]! < 1) tension.array[n] = Math.min(0.6, 0.9 * shift.length());
       a[i] = q[0] + shift.x;
       a[i + 1] = Math.max(0.02, q[1] + shift.y);
       a[i + 2] = q[2] + shift.z;
     }
-    positions.needsUpdate = true;
+    positions.needsUpdate = tension.needsUpdate = true;
     geometry.computeVertexNormals();
     moved = true;
   }
   function settle() {
     positions.array.set(rest);
-    positions.needsUpdate = true;
+    tension.array.set(slack);
+    positions.needsUpdate = tension.needsUpdate = true;
     geometry.computeVertexNormals();
     moved = false;
   }
