@@ -793,6 +793,40 @@ Seçenekler üç pakette gelir: **paket 1**, ayrıntılı talimatların motordak
 | 3 (dengeli) | %29,1                    | 13,1         | 0,091         | %19        | 1,33 / 1,29     |
 | 5 (yoğun)   | %31,7                    | 11,8         | 0,100         | %16        | 1,38 / 1,38     |
 
+**Taktik farkları (Burak isteği, 2026-12-24, motor 0.59.0; Hamıbıra onayı bekliyor, sayılar öneridir):** Yeni taktik ayarı yok; takımın kimliği var olan talimatların birleşiminden çıkar (`packages/engine` › `identity.ts`). Önceden talimatlar takımı birkaç metre kaydırıyordu; hücumcu takım da son bölgeye dengeli takımdan bir kişi fazla götürüyor, kontra takımı topsuzken savunmacı takım gibi duruyordu.
+
+- **Hücumcu (anlayış 4–5):** Top orta sahayı geçtikçe bekler bindirir (puan başına ~9 m), orta saha ceza sahasına yaklaşır (~6 m). Son üçte birdeki başarı oranı puan başına ×1,065 (önce ×1,025). Bedeli arkada az adamdır: kontra takımı onu en çok cezalandıran rakiptir.
+- **Kontra (derin hat ve defansif anlayış + yüksek tempo, uzun pas ya da "hemen ileri"):** Topsuzken dar ve derin bekler; en hızlı iki hücumcu orta çizgide kalır. Topu kazanınca dört kişi birden koşar, kontra bir aksiyon uzun sürer. Bedeli: önde kalan ikili savunmaya gelmez (rakip ceza sahası önüne daha rahat ulaşır), kontra bitip rakip oturunca atak az adamla ağırlaşır.
+- **Topa sahip olma (kısa pas ve düşük tempo birlikte):** Bekler çizgide yükselir, orta saha topa yaklaşıp üçgen kurar.
+- **Savunmacı (defansif anlayış, acelesiz):** On kişi topun arkasındadır, bekler ve orta saha hücumda geride kalır, kendi yarısında top daha çok uzaklaştırılır. Bedeli az adamla hücumdur.
+- **Ekran:** Genişlik talimatı hücum enini ekranda daha çok açar; derin blok daha dar ve kısadır.
+- "Yerinde kal" denen bek hiçbir kimlikte bindirmez. Derin duran direkt takım (hat 2, tempo ve pas 5) biraz kontracı sayılır.
+- Bütün talimatları dengeli iki takımın maçı 0.58.0 ile birebir aynıdır (gol, şut, kurtarış ve güçlü takım farkı değişmedi). Tiplerin birbirine karşı maçlarında gol ortalaması da aynı kaldı (maç başı 2,86).
+
+Konum kaydından ölçüm (rakip dengeli, tip başına 30 maç; önce → sonra). "Son bölgede" ve "geride": top rakip üçte birdeyken oradaki ve kendi yarısında (55 m'ye kadar) kalan saha oyuncusu. "En ileri": rakip topu orta sahada oynarken en öndeki oyuncunun kendi kalesinden uzaklığı.
+
+| Tip               | Son bölgede   | Geride        | Savunma çizgisi (m) | En ileri (m) | Topla oynama | Pas (maç başı) |
+| ----------------- | ------------- | ------------- | ------------------- | ------------ | ------------ | -------------- |
+| Dengeli           | 2,5           | 4,9           | 25                  | 63           | %50          | 390            |
+| Hücumcu           | 3,4 → **4,7** | 3,7 → **2,7** | 36                  | 68           | %48 → %47    | 369            |
+| Savunmacı         | 2,1 → 2,0     | 6,4 → **7,3** | 13                  | 49 → 48      | %54 → %52    | 418 → 385      |
+| Kontra            | 2,0 → 2,1     | 6,3 → 6,5     | 13 → 14             | 54 → **60**  | %42 → %41    | 335 → 317      |
+| Topa sahip olma   | 3,0 → **4,2** | 4,2 → **3,4** | 27 → 28             | 66           | %56          | 463 → 470      |
+| Pres + yüksek hat | 3,2 → **4,0** | 3,7 → 3,0     | 38                  | 72           | %49          | 384 → 381      |
+
+Tiplerin birbirine karşı puanı (eşit kadrolar; önce hücre başına 500, sonra 400 maç, hata ±0,07; ortalamada ±0,03):
+
+| Tip               | Ortalama puan | En iyi eşleşmesi (sonra) | En kötü eşleşmesi (sonra) |
+| ----------------- | ------------- | ------------------------ | ------------------------- |
+| Kontra            | 1,45 → 1,46   | pres + yüksek hat 1,83   | savunmacı 1,15            |
+| Savunmacı         | 1,41 → 1,43   | pres + yüksek hat 1,58   | topa sahip olma 1,10      |
+| Direkt uzun top   | 1,41 → 1,41   | pres + yüksek hat 1,80   | savunmacı 1,22            |
+| Geniş + orta      | 1,41 → 1,39   | hücumcu 1,52             | direkt uzun top 1,27      |
+| Topa sahip olma   | 1,37 → 1,39   | savunmacı 1,66           | pres + yüksek hat 0,85    |
+| Dengeli           | 1,42 → 1,35   | topa sahip olma 1,40     | kontra 1,27               |
+| Hücumcu           | 1,28 → 1,31   | dengeli, pres 1,41       | kontra 1,12               |
+| Pres + yüksek hat | 1,32 → 1,31   | topa sahip olma 1,95     | kontra 0,96               |
+
 **Savunma okuması, orta ve ikili mücadele (MY denetimi, 2026-12-08, motor 0.35.0; sayılar Hamıbıra onayı, 2026-12-09):** Mevkiye göre ölçümde üç şey daha çıktı: bölge savunması yalnızca pozisyon almaya bakıyordu (müdahale stoperde bile az etkiliydi, pozisyon alma ise her mevkide en önemli özellikti), orta özelliği kanat oyuncusunda bile neredeyse etkisizdi ve ikili mücadelede beceri az sayılıyordu.
 
 - **Savunma okuması:** Rakibin pasını kesme, şuta baskı ve blok artık tek özelliğe değil bir bileşime bakar. Takımın kendi yarı sahasında pozisyon alma ve müdahale eşit, karar verme yarısı kadar sayılır. Rakip yarı sahada (önde baskı) müdahale sayılmaz: çalışkanlık iki pay, pozisyon alma, karar verme ve hız birer pay. Orta bantta ikisinin ortalaması.

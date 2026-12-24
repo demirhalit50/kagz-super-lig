@@ -100,6 +100,8 @@ describe("hücuma katılım (commitment)", () => {
     const back = slots.find((s) => s.position === "LB")!;
     expect(commitment(back, { ...B, passingStyle: 1, tempo: 2 }, 0.8)).toBeGreaterThan(0);
     expect(commitment(back, { ...B, passingStyle: 1 }, 0.8)).toBe(0);
+    // "Yerinde kal" talimatı kimlikten önce gelir.
+    expect(commitment(back, { ...ATTACKING, fullBackRuns: "stay" }, 0.8)).toBe(0);
   });
 });
 

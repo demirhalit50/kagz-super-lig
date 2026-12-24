@@ -61,6 +61,9 @@ export function commitment(
   if (lean === 0 && patient === 0) return 0;
   const ramp = clamp((ballX - I.commitFrom) / (I.commitTo - I.commitFrom), 0, 1);
   const line = lineOf(slot);
+  // "Yerinde kal" denen bek hücumcu takımda da bindirmez.
+  if (line === "fullBack" && ins.fullBackRuns === "stay")
+    return Math.min(0, lean) * I.stay[line] * ramp;
   const share = lean > 0 ? I.commit : I.stay;
   return (lean * share[line] + patient * I.patient[line]) * ramp;
 }
