@@ -271,7 +271,7 @@ export function shotView(shot: Shot, t: number, x: number, z: number, sign: numb
   if (shot.kind === "cornerKick") {
     // Köşenin arkasından: atan önde, ceza sahası karşısında.
     const end = Math.sign(x) || 1;
-    return { pos: [end * 56.6, 4.3, 43.4], look: [end * 48.6, 0.2, 14], fov: 43 };
+    return { pos: [end * 56.6, 4.3, 42.8], look: [end * 48.6, 0.2, 14], fov: 44 };
   }
   if (shot.kind === "freeKick") {
     // Vuranın arkasından: baraj ve kale aynı karede.
