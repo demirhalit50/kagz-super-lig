@@ -787,13 +787,15 @@ export function createGoalScene(
         if (action.drive?.cross && t >= action.drive.cross.start && t <= action.drive.end)
           footInfluence = 0;
         const plan = action.preparation;
-        if (!plan || t < plan.start - 0.1 || t > plan.release + 0.25) continue;
+        // Pasta top sürüşten vuruş yerine yumuşak geçer, son anda yön değiştirmez.
+        const early = action.pass ? 0.3 : 0.1;
+        if (!plan || t < plan.start - early || t > plan.release + 0.25) continue;
         const inFlight = action.drive && t >= action.drive.end;
         if (inFlight) continue;
         footInfluence = Math.min(
           footInfluence,
           1 -
-            THREE.MathUtils.smoothstep(t, plan.start - 0.1, plan.start) +
+            THREE.MathUtils.smoothstep(t, plan.start - early, plan.start) +
             THREE.MathUtils.smoothstep(t, plan.release + 0.085, plan.release + 0.25),
         );
         if (t >= plan.start && t <= plan.release && !(plan.firstTime && action.target))

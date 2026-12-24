@@ -59,6 +59,6 @@ export function meetStep(dt: number) {
 
 /** Kontrol biterken top sürmenin temasına geçiş (0–1): iki yer arasında sıçramasın. */
 export function carryHandoff(dt: number) {
-  const u = Math.min(1, Math.max(0, (dt - 0.12) / 0.5));
+  const u = Math.min(1, Math.max(0, (dt - 0.39) / 0.36));
   return u * u * (3 - 2 * u);
 }

@@ -35,6 +35,8 @@ type Contact = {
   how?: TouchKind;
   open?: number;
   meet?: number;
+  /** Sıradaki vuruşun topu kendi yerine almaya başladığı an. */
+  settle?: number;
 };
 export interface DuelCue {
   high?: "chest" | "thigh";
@@ -386,6 +388,7 @@ export function planDuels(
       lead,
       trap,
       ...touch,
+      settle: link?.preparation?.start ?? next - 0.25,
       seq: e.seq,
       // 180 ms'deki bağıl yaklaşma (dm) hızlı pası ve savunmacının
       // adımını belirler. Oyuncuyla birlikte giden topa sert tepki verme.
@@ -538,6 +541,7 @@ export function groundPlay(
     close = 0,
     how,
     open,
+    settle = Infinity,
   } of contacts) {
     const dt = t - at;
     if (high) {
@@ -633,7 +637,11 @@ export function groundPlay(
       // İlk çalımdan sonra ayak temasını koşu döngüsü belirler.
       pose(player, "carry", touch * ease(0.25, 0.58, dt), foot, dir);
     }
-    if (!w) continue;
+    // Kontrol pozu biterken top alıcının önünde kalır, sürme temasına oradan geçer.
+    const hold =
+      trap && dt > 0 ? touch * (1 - carryHandoff(dt)) * (1 - ease(settle - 0.35, settle, t)) : 0;
+    const pull = Math.max(w, hold);
+    if (!pull) continue;
     const base = position(view, player);
     // İç ayak topu emer. Çalımda önce ters tarafa gösterip dışa açar, müdahalede ayak topu iter.
     const reach =
@@ -655,10 +663,15 @@ export function groundPlay(
       goal[1] += step * lead[1];
     }
     const scale =
-      w * Math.max(contact, Math.min(1, 5 / Math.max(0.01, length(minus(goal, frame.ball)))));
+      pull *
+      Math.max(
+        contact,
+        hold > 0 ? 1 : 0,
+        Math.min(1, 5 / Math.max(0.01, length(minus(goal, frame.ball)))),
+      );
     dx += scale * (goal[0] - frame.ball[0]);
     dz += scale * (goal[1] - frame.ball[1]);
-    total += w;
+    total += pull;
   }
   // Pasın alındığı anda başlayan çalımda iki düzeltme arasında sıçrama olmasın.
   if (

@@ -149,13 +149,13 @@ export const PASS_STYLES: Readonly<Record<PassKind, PassStyle>> = {
 /** Türü durum belirler; tohum yalnız iki seçeneğin de doğal olduğu yerde ayırır. */
 export function choosePass(c: PassContext): PassKind {
   const turn = Math.abs(c.turn);
-  if (c.first) return "wall";
+  if (c.first && c.length < 18) return "wall";
   // Arkadaki arkadaşa topuk: kısa mesafe, dönmeye vakit yok. Baskı yokken seyrek.
   if (turn > 2.3 && c.length < 11 && c.pace > 0.8 && (c.nearest < 2.6 || c.seed < 0.25))
     return "heel";
   // Koşusunu bozmadan yana dış ayak.
   if (c.turn > 0.4 && c.turn < 1.5 && c.length < 13 && c.pace > 1 && c.seed < 0.7) return "outside";
-  if (c.length > 21) return "long";
+  if (c.length > 26) return "long";
   if (c.speed > 9.5 || (c.length > 11 && (c.run > 4 || c.speed > 7.6))) return "driven";
   return "inside";
 }
