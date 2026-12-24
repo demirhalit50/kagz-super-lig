@@ -35,7 +35,7 @@ export function passPose(bend: Bend, feet: ReturnType<typeof footwork>) {
       bend("lowerarm" + end, w, 0.34 + (near > 0 ? 0.12 : 0.34));
     }
     // Vururken göz topta; top çıkınca baş kalkar.
-    bend("neck_01", w, 0.27 - 0.36 * ramp(0.03, 0.16, phase), foot * -0.2 * s.coil * turn);
+    bend("neck_01", w, 0.15 - 0.26 * ramp(0.03, 0.16, phase), foot * -0.2 * s.coil * turn);
   }
 
   /** Bacak: geri açılma, topa değme ve takip. Değme anında krampon küreye tam oturur. */
