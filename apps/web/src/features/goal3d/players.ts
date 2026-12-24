@@ -9,6 +9,7 @@ import { airStep } from "./aerial";
 import { fullSwing } from "./cross-kinds";
 import { dribbleStep, runningStyle } from "./gait";
 import { stanceClip } from "./stance";
+import { PASS_STYLES, passGlance } from "./pass-kinds";
 import { dressPlayer } from "./appearance";
 import type { DuelCue } from "./duels";
 import type { KitCollar, KitPattern, Side } from "@kagz/shared";
@@ -993,11 +994,13 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
           diveSide = side ? (side > 0 ? "Left" : "Right") : diveSideOf(x, z, act.toward ?? ball);
         }
       }
-      if (cue && cue.kind !== "carry" && !act && !keeper) want = turn(want, cue.yaw, cue.weight);
+      if (cue && cue.kind !== "carry" && !act && !keeper)
+        want = turn(want, cue.yaw + (cue.open ?? 0), cue.weight);
       if (act?.stance) {
         const plant = fullSwing(act) ? -0.18 : -0.09;
         want =
           act.stance.yaw +
+          (act.pass?.body ?? 0) +
           act.stance.approach * (1 - smooth(fullSwing(act) ? -0.49 : -0.23, plant, strikePhase));
       }
       if (reset) yaw = want;
@@ -1153,7 +1156,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       mixer.update(snap ? 0 : Math.max(0, dt));
 
       const strideCue = !cue || cue.kind === "carry" || cue.kind === "press";
-      const bracing = cue?.kind === "brace" || cue?.kind === "stumble";
+      const bracing = cue?.kind === "brace" || cue?.kind === "stumble" || !!cue?.trap;
       if (reset || keeper || act || (!strideCue && !bracing)) football.releaseFoot();
       posture.update(
         t,
@@ -1227,6 +1230,30 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
               );
           }
         }
+        // Pastan önce hedefi tarar, vurduktan sonra topu izler.
+        const pass =
+          (!cue || cue.kind === "carry") &&
+          o.actions.find(
+            (a) =>
+              a.pass &&
+              a.stance &&
+              a.preparation &&
+              a.side === o.side &&
+              a.slot === o.slot &&
+              Math.abs(t - a.preparation.release - 0.2) < 1.4,
+          );
+        if (pass && pass.stance && pass.preparation) {
+          const phase = t - pass.preparation.release;
+          const { scan, follow } = passGlance(phase);
+          const show = pass.pass?.point
+            ? smooth(0.36, 0.6, phase) * (1 - smooth(1, 1.4, phase))
+            : 0;
+          football.pass.look(
+            turn(yaw, pass.stance.yaw, 1) - yaw,
+            Math.max(scan, follow) * (1 - smooth(6, 8.5, speed)),
+            show * (1 - smooth(4.5, 7, speed)),
+          );
+        }
         if (cue?.pressure) football.pressure(cue.pressure, yaw);
       }
       if (act?.kind === "wallJump") {
@@ -1249,7 +1276,10 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         football.approach(walk.action, walk.phase, walk.steps);
       } else if (act?.target || act?.stance) {
         if (fullSwing(act)) football.drive(act, strikePhase, style, fatigue);
-        else football.kick(act.kind, t - act.t, lasts(act), act.kick);
+        else {
+          football.kick(act.kind, t - act.t, lasts(act), act.kick);
+          football.pass.body(act, strikePhase);
+        }
         const stance = act.stance;
         const foot = act.kick?.foot ?? -1;
         const support = toes[foot === 1 ? 1 : 0];
@@ -1263,12 +1293,14 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
               strikePhase,
             ) *
             (1 - smooth(fullSwing(act) ? 0.14 : 0.06, fullSwing(act) ? 0.48 : 0.36, strikePhase));
-          const sin = Math.sin(stance.yaw),
-            cos = Math.cos(stance.yaw);
+          const axis = stance.yaw + (act.pass?.frame ?? 0);
+          const sin = Math.sin(axis),
+            cos = Math.cos(axis);
           support.getWorldPosition(boot);
           const inside = act.kick?.pass || act.passTarget !== undefined;
-          const back = act.technique?.plantBack ?? (inside ? 0.025 : 0.19),
-            across = foot * (act.technique?.plantWidth ?? (inside ? 0.26 : 0.29));
+          const style = act.technique ?? (act.pass && PASS_STYLES[act.pass.kind]);
+          const back = style?.plantBack ?? (inside ? 0.025 : 0.19),
+            across = foot * (style?.plantWidth ?? (inside ? 0.26 : 0.29));
           g.position.x += pin * (stance.x - back * sin - across * cos - boot.x);
           g.position.z += pin * (stance.z - back * cos + across * sin - boot.z);
           football.meetBall(act, strikePhase);

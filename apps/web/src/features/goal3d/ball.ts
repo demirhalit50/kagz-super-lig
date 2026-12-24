@@ -136,8 +136,7 @@ export function createBall() {
       const air = THREE.MathUtils.smoothstep(height, 0.02, 0.32);
       const spin = shot && "hops" in shot ? loftSpin(shot, air) : ballSpin(shot, air);
       axis.multiplyScalar(spin.roll).setY(distance * spin.side);
-      if (axis.lengthSq() > 0)
-        mesh.rotateOnWorldAxis(axis.normalize(), (spin.rate * distance) / BALL_R);
+      if (axis.lengthSq() > 0) mesh.rotateOnWorldAxis(axis.normalize(), (spin.rate * distance) / r);
     }
     mesh.position.set(x, r + height, z);
   }
