@@ -8,7 +8,7 @@ const clamp = THREE.MathUtils.clamp;
 /** Bileğin çimden yüksekliği (m; ayak düz basarken). */
 const ANKLE = 0.105;
 /** Karşılamada ayakların kalçadan yana ve öne arkaya açıklığı (m). */
-const WIDTH = 0.23;
+const WIDTH = 0.27;
 const STAGGER = 0.17;
 
 interface Foot {

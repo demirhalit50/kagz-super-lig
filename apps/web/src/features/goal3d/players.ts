@@ -849,7 +849,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       }
       const ballDist = Math.hypot(ball.x - x, ball.z - z);
       // Savunma duruşu vuruş, düşüş ve hava topuyla çakışmaz.
-      if (keeper || step || aerial) guard = undefined;
+      if (keeper || step || aerial || set) guard = undefined;
       const guarded = guard?.weight ?? 0;
       // Koşarken koştuğu yöne, dururken topa bakar. Kaleci hızlı koşmuyorsa hep topa bakar (yana
       // ve geri adım alır, sırtını dönmez); sekiz yönlü koşu varsa oyuncular da orta hıza kadar
