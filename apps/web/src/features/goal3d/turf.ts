@@ -308,12 +308,12 @@ const RULES = /* glsl */ `
     // arkası enine şeridi daha çok seçer.
     float graze=1.-.45*clamp(toCam.y,0.,1.);
     float mow=(lane*(.05+.25*toCam.z)+across*(.11+.20*toCam.x))*graze;
-    vec3 c=mix(vec3(.049,.142,.024),vec3(.082,.194,.028),field.r);
+    vec3 c=mix(vec3(.053,.150,.025),vec3(.076,.186,.027),field.r);
     // Koyu şerit mavimsi yeşile, açık şerit sarıya döner.
     c*=vec3(1.+1.25*mow,1.+mow,1.+.5*mow);
-    c=mix(c,vec3(.146,.186,.050),field.b*.42);
+    c=mix(c,vec3(.122,.186,.042),field.b*.24);
     // Yıpranan çim önce sararır ve seyrelir; toprağı zemin tane tane açar (groundColour).
-    return mix(c,vec3(.150,.168,.062),smoothstep(.10,.75,field.g)*.55);
+    return mix(c,vec3(.150,.168,.062),smoothstep(.16,.85,field.g)*.36);
   }
 `;
 
@@ -439,10 +439,10 @@ const groundColour = (mean: number) => /* glsl */ `
   float shade=leaf.r/${mean.toFixed(4)};
   vec3 grass=turfColour(p,field,lane,turfCross(wavy,soft),toCam);
   // Kabartma: öbeğin tepesi ışıkta, arası gölgede; kameraya dönük yüzü biraz koyu.
-  float relief=(tuft.r-.5)*.62+(wide.r-.5)*.26-dot(slope,toCam.xz)*.36;
+  float relief=(tuft.r-.5)*.62+(wide.r-.5)*.17-dot(slope,toCam.xz)*.36;
   grass*=1.+relief*mix(1.,.62,close);
   // Uzun çimen tepede sarıya, dipte koyu yeşile döner.
-  grass*=1.+vec3(.20,.02,-.10)*(.9*tuft.r+.6*wide.r-.75);
+  grass*=1.+vec3(.16,.02,-.08)*(.9*tuft.r+.3*wide.r-.6);
   #ifndef TURF_LOW
     // Biçme makinesinin yan yana geçişleri: şeridin içinde yer yer seçilen ince hatlar.
     float pass=abs(fract(wavy.x/1.1)-.5)*1.1;
@@ -474,8 +474,8 @@ const groundColour = (mean: number) => /* glsl */ `
   float bare=smoothstep(-.10-detail,.10+detail,field.g-cover);
   bare=max(bare,tuft.a*smoothstep(.05,.30,field.g+.12*(wide.r-.5))*.85);
   // Toprağın çevresinde ezilip samana dönmüş, seyrek çim halkası.
-  float thin=smoothstep(-.42-detail,.12+detail,field.g-cover);
-  grass=mix(grass,vec3(.150,.150,.066)*(.55+.9*crumb)*mix(1.,shade,close),thin*real*.55);
+  float thin=smoothstep(-.30-detail,.12+detail,field.g-cover);
+  grass=mix(grass,vec3(.150,.150,.066)*(.55+.9*crumb)*mix(1.,shade,close),thin*real*.42);
   vec3 soil=mix(vec3(.108,.084,.050),vec3(.235,.195,.122),clamp(.55*wide.r+.45*crumb+.9*(leaf.b-.35)*close,0.,1.));
   grass=mix(grass,soil*mix(1.,.62+.38*shade,close)*(1.+.5*relief),bare*real*.86);
   // Saha dışı bandı biraz koyu biçilmiş, 5,8 m'den sonra yapay çim.
