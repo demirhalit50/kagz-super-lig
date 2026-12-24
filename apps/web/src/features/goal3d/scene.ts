@@ -12,6 +12,7 @@ import { contactShadows, perimeter } from "./pitch-details";
 import { BALL_R, createBall } from "./ball";
 import type { Movement } from "./spacing";
 import { clearBoots, passSteps } from "./ground-pass";
+import { defenceGuards } from "./defence";
 import { groundPlay, type planDuels } from "./duels";
 import type { PositionFrame, Side, MatchLineups, ConditionSample } from "@kagz/shared";
 import type { Mascots } from "./mascot-context";
@@ -393,6 +394,7 @@ export function createGoalScene(
 
   const ball = createBall();
   daylight(ball.mesh.material);
+  const guarding = defenceGuards();
   const contactPoint = new THREE.Vector3();
   const gazePoint = new THREE.Vector3();
   const shadowPoint = new THREE.Vector3();
@@ -688,6 +690,17 @@ export function createGoalScene(
         movement,
         carrying,
       );
+      const guards = guarding(
+        opts.actions,
+        movement,
+        frame,
+        cues,
+        contacts,
+        t,
+        ballHeight,
+        carrying,
+        !!swapped,
+      );
       const dt = lastT === null || snap ? 0 : t - lastT;
       // Geri sarıldıysa (baştan oynatma) oyuncular da atlar.
       const jump = snap || lastT === null || dt < 0;
@@ -845,6 +858,9 @@ export function createGoalScene(
           if (live && (mode === "close" || mode === "broadcast"))
             nearest = Math.min(nearest, (x - bx) ** 2 + (z - bz) ** 2);
 
+          const guard = guards[side][i];
+          x += guard?.dx ?? 0;
+          z += guard?.dz ?? 0;
           const motion = step?.(side, i);
           // Maç sonunda oyuncular topa değil birbirlerine ve tribüne bakar.
           const mood = finale ? moodAt(finale, t, side, i) : undefined;
@@ -883,6 +899,7 @@ export function createGoalScene(
                     : {}),
                 }
               : gestures?.get((side === "home" ? 0 : 11) + i),
+            guard,
           );
           const c = rig.contact;
           if (c && c.weight > 0) {

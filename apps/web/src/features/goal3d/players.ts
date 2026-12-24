@@ -9,6 +9,7 @@ import { airStep } from "./aerial";
 import { dribbleStep, runningStyle } from "./gait";
 import { stanceClip } from "./stance";
 import { dressPlayer } from "./appearance";
+import type { GuardCue } from "./defence";
 import type { DuelCue } from "./duels";
 import type { KitCollar, KitPattern, Side } from "@kagz/shared";
 import * as THREE from "three";
@@ -87,6 +88,7 @@ export interface PlayerRig {
     inPossession?: boolean,
     start?: number,
     gesture?: Signal,
+    guard?: GuardCue,
   ): void;
 }
 
@@ -765,6 +767,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       inPossession = false,
       start = 0,
       gesture,
+      guard,
     ) {
       // Seken topa ikinci vuruş, önceki hava mücadelesinin dönüşünden öncelikli.
       const step = !keeper && shootingStep(o.actions, o.side, o.slot, t, x, z);
@@ -839,6 +842,9 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         gaze = 0;
       }
       const ballDist = Math.hypot(ball.x - x, ball.z - z);
+      // Savunma duruşu vuruş, düşüş ve hava topuyla çakışmaz.
+      if (keeper || step || aerial) guard = undefined;
+      const guarded = guard?.weight ?? 0;
       // Koşarken koştuğu yöne, dururken topa bakar. Kaleci hızlı koşmuyorsa hep topa bakar (yana
       // ve geri adım alır, sırtını dönmez); sekiz yönlü koşu varsa oyuncular da orta hıza kadar
       // topa bakarak koşar (geri geri, yana).
@@ -859,7 +865,8 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       } else if (dt > 0) {
         // Kısa adım döngüsünü kat edilen yola kilitle.
         jockeyPhase = (jockeyPhase + moved / (1.6 + speed * 0.24)) % 1;
-        const target = retreat ? (1 - smooth(3.4, 4.8, speed)) * (1 - smooth(13, 17, ballDist)) : 0;
+        const target =
+          retreat && !guard ? (1 - smooth(3.4, 4.8, speed)) * (1 - smooth(13, 17, ballDist)) : 0;
         jockeyWeight += (target - jockeyWeight) * (1 - Math.exp(-dt * 9));
         if (jockeyWeight > 0.56) jockeyFacing = true;
         if (jockeyWeight < 0.32) jockeyFacing = false;
@@ -975,6 +982,8 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         }
       }
       if (cue && cue.kind !== "carry" && !act && !keeper) want = turn(want, cue.yaw, cue.weight);
+      if (act) guard = undefined;
+      else if (guard) want = turn(want, guard.yaw, guarded);
       if (act?.stance) {
         const plant = act.target ? -0.18 : -0.09;
         want =
@@ -982,6 +991,9 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
           act.stance.approach * (1 - smooth(act.target ? -0.49 : -0.23, plant, strikePhase));
       }
       if (reset) yaw = want;
+      else if (guarded > 0.35 && !act && (!cue || cue.kind === "press"))
+        // Karşılayan savunmacı koştuğu yöne değil rakibe dönüktür, geri geri ve yana kapatır.
+        yaw = turn(yaw, want, 1 - Math.exp(-Math.max(0, dt) * 7));
       else if (act || (cue && cue.kind !== "carry") || keeper)
         yaw = turn(yaw, want, 1 - Math.exp(-Math.max(0, dt) * (act?.toward || cue ? 18 : 8)));
       else {
@@ -1194,6 +1206,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
               );
           }
         }
+        if (!cue || cue.kind === "press") football.guard(guard, x, z, yaw, t, dt, reset);
         if (cue?.pressure) football.pressure(cue.pressure, yaw);
       }
       if (act?.kind === "wallJump") {
