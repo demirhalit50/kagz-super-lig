@@ -273,12 +273,13 @@ function kitOfParts() {
     g.translate(...at);
     put(g, color);
   }
+  const count = () => parts.reduce((n, g) => n + g.getAttribute("position").count, 0);
   function build() {
     const merged = mergeGeometries(parts);
     for (const g of parts) g.dispose();
     return merged;
   }
-  return { put, rod, box, build };
+  return { put, rod, box, count, build };
 }
 
 /** Direkler, köşe birleşimleri ve ağın asıldığı kancalar. */
@@ -307,9 +308,12 @@ function frameGeometry(low: boolean) {
   return build();
 }
 
+/** Gergi direğinin derinliği ve |z|'si. */
+const STAY = [3.05, 5] as const;
+
 /** Kalenin çevresi: zemin yuvaları, taban çubuğu, gergi direkleri ve ipleri, ağırlıklar, havlu. */
 function yardGeometry(low: boolean) {
-  const { put, rod, box, build } = kitOfParts();
+  const { put, rod, box, count, build } = kitOfParts();
   const steel = 0xdfe3e4,
     dark = 0x20262b,
     sides = low ? 6 : 10;
@@ -320,21 +324,6 @@ function yardGeometry(low: boolean) {
     socket.translate(0, 0.018, z);
     put(socket, 0x39423f);
     rod([0, 0.03, z], [BASE_D, 0.03, z], 0.021, steel, sides);
-    // Gergi direği ağın dışında durur; ip köşeyi geriye ve yana çeker, ikinci ip yere iner.
-    const pole: Vec = [3.35, 0, s * 4.55],
-      tip: Vec = [3.35, 2.82, s * 4.55];
-    rod(pole, tip, 0.03, dark, sides);
-    const cap = new THREE.SphereGeometry(0.036, 8, 6);
-    cap.translate(...tip);
-    put(cap, dark);
-    box([3.35, 0.02, s * 4.55], [0.34, 0.04, 0.34], dark);
-    rod([CORNER[0], CORNER[1], s * CORNER[2]], [3.35, 2.76, s * 4.55], 0.011, 0xe9ecec, 5);
-    rod([3.35, 2.76, s * 4.55], [4.5, 0.03, s * 5.05], 0.009, 0xb9c0c2, 5);
-    // Direğin tabanındaki kum torbası.
-    const bag = new THREE.SphereGeometry(0.2, low ? 8 : 12, low ? 5 : 8);
-    bag.scale(1.25, 0.45, 0.8);
-    bag.translate(3.42, 0.1, s * 4.72);
-    put(bag, 0x2c3a52);
   }
   rod([BASE_D, 0.03, -POST_Z], [BASE_D, 0.03, POST_Z], 0.021, steel, sides);
   // Taban çubuğunu tutan ağırlıklar.
@@ -361,7 +350,22 @@ function yardGeometry(low: boolean) {
   };
   bottle(0.92, POST_Z + 0.42, 0x9ed4ee, 0xf4f6f7);
   bottle(0.8, POST_Z + 0.53, 0xf0f2f3, 0x2f6fd0);
-  return build();
+  // Gergi direkleri en sonda: kale arkası kamerasında yalnızca bu parçalar çizilmez.
+  const stays = count();
+  for (const s of [-1, 1]) {
+    // İnce direk ağın dışında durur; ip köşeyi geriye ve yana çeker, ikinci ip yere iner.
+    const at = (y: number): Vec => [STAY[0], y, s * STAY[1]];
+    rod(at(0), at(2.8), 0.019, dark, sides);
+    box(at(0.02), [0.26, 0.04, 0.26], dark);
+    rod([CORNER[0], CORNER[1], s * CORNER[2]], at(2.76), 0.011, 0xe9ecec, 5);
+    rod(at(2.76), [4.2, 0.03, s * (STAY[1] + 0.4)], 0.009, 0xb9c0c2, 5);
+    // Direğin tabanındaki kum torbası.
+    const bag = new THREE.SphereGeometry(0.19, low ? 8 : 12, low ? 5 : 8);
+    bag.scale(1.25, 0.45, 0.8);
+    bag.translate(STAY[0] + 0.07, 0.1, s * (STAY[1] + 0.16));
+    put(bag, 0x2c3a52);
+  }
+  return { geometry: build(), stays };
 }
 
 /** `x`: kale çizgisinin yeri. `low`: telefon (gölge haritası yok, daha az üçgen). */
@@ -381,11 +385,18 @@ export function goalMesh(x: number, low = false) {
   });
   const frame = new THREE.Mesh(frameGeometry(low), material);
   frame.name = "goal-frame";
+  const { geometry: yardParts, stays } = yardGeometry(low);
   const yard = new THREE.Mesh(
-    yardGeometry(low),
+    yardParts,
     new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide }),
   );
   yard.name = "goal-yard";
+  // Ağın arkasından bakan kamerada gergi direği görüntüyü bölmesin.
+  yard.onBeforeRender = (_renderer, _scene, camera) => {
+    const eye = camera.position;
+    const behind = side * eye.x - LINE > STAY[0] - 0.5 && Math.abs(eye.z) < 14;
+    yardParts.setDrawRange(0, behind ? stays : Infinity);
+  };
   frame.castShadow = yard.castShadow = true;
   frame.receiveShadow = yard.receiveShadow = true;
   const net = createNet(side, low);

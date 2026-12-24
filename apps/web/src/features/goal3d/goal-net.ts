@@ -416,12 +416,12 @@ export function createNet(sign: number, low: boolean) {
     map,
     roughness: 0.9,
     // İnce ip her yönden ışık alır; yüzey ışığa ters dönünce kararmaz.
-    emissive: 0x59636b,
+    emissive: 0x727c84,
     side: THREE.DoubleSide,
     transparent: true,
     depthWrite: false,
   });
-  woven(material, 1.9);
+  woven(material, 2.8);
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = "net";
   // Top ve oyuncu temas gölgelerinden sonra çizilir.
