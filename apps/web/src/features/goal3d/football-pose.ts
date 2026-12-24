@@ -10,6 +10,7 @@ import { IMPACT } from "./strike";
 import type { runningStyle } from "./gait";
 import { footwork } from "./footwork";
 import type { DuelCue } from "./duels";
+import { defencePose } from "./defence-pose";
 import * as THREE from "three";
 import { ACTION_LEAD, type ActionKind, type ClipAction } from "./clip";
 
@@ -2210,6 +2211,7 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     stopBall,
     cushionBall,
     pressure,
+    guard: defencePose(body, bend, feet).guard,
     braceFeet: (speed: number) => feet.plant(0.9, speed),
     releaseFoot: () => {
       feet.release();
