@@ -28,8 +28,7 @@ export const attackX = (
   role: RoleBias,
   ins: TeamInstructions,
   ballX: number,
-): number =>
-  slot.x + BALL_PULL * (ballX - 0.5) + 0.1 + role.advance + commitment(slot, ins.mentality, ballX);
+): number => slot.x + BALL_PULL * (ballX - 0.5) + 0.1 + role.advance + commitment(slot, ins, ballX);
 
 /**
  * Hücumdaki y: genişlik talimatı kanatları açar; "içe kat eden" roller hücumun son bölümünde

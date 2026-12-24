@@ -61,12 +61,15 @@ describe("kontra niyeti (counterIntent)", () => {
   it("dengeli takımda ve taktik gücü 0'da bütün çarpanlar 1'dir", () => {
     expect(intentCounter(0, 1)).toBe(1);
     expect(intentCounter(1, 0)).toBe(1);
-    expect(settledOdds(4, 1, 0)).toBe(1);
-    expect(settledOdds(2, 1, 1)).toBe(1);
+    expect(settledOdds(4, COUNTER, 0)).toBe(1);
+    expect(settledOdds(2, COUNTER, 1)).toBe(1);
     expect(clearFactor(0, 3, 1)).toBe(1);
     expect(clearFactor(0, 5, 1)).toBe(1);
     expect(counterLength(0)).toBe(MODEL.counters.counterActions);
-    expect(settledOdds(4, 1, 1)).toBeLessThan(1);
+    expect(settledOdds(4, B, 1)).toBe(1);
+    expect(settledOdds(4, ATTACKING, 1)).toBe(1);
+    expect(settledOdds(4, DEFENSIVE, 1)).toBeLessThan(1);
+    expect(settledOdds(4, COUNTER, 1)).toBeLessThan(settledOdds(4, DEFENSIVE, 1));
     expect(clearFactor(0, 1, 1)).toBeGreaterThan(1);
   });
 });
@@ -76,19 +79,23 @@ describe("hücuma katılım (commitment)", () => {
   const push = (line: ReturnType<typeof lineOf>, mentality: number, ballX = 0.8) =>
     commitment(
       slots.find((s) => s.position !== "GK" && lineOf(s) === line)!,
-      mentality,
+      { ...B, mentality },
       ballX,
     );
 
   it("dengede ve top kendi yarısındayken 0; hücumcuda en çok bek ve orta saha çıkar", () => {
     for (const s of slots) {
-      expect(commitment(s, 3, 0.9)).toBe(0);
-      expect(commitment(s, 5, 0.3)).toBe(0);
+      expect(commitment(s, B, 0.9)).toBe(0);
+      expect(commitment(s, ATTACKING, 0.3)).toBe(0);
     }
     expect(push("fullBack", 5)).toBeGreaterThan(push("back", 5));
     expect(push("mid", 5)).toBeGreaterThan(push("front", 5));
     expect(push("fullBack", 5)).toBeGreaterThan(push("fullBack", 4));
     expect(push("fullBack", 1)).toBeLessThan(0);
+    // Topa sahip olan takımın beki de yükselir (kısa pas + düşük tempo); yalnız kısa pasta değil.
+    const back = slots.find((s) => s.position === "LB")!;
+    expect(commitment(back, { ...B, passingStyle: 1, tempo: 2 }, 0.8)).toBeGreaterThan(0);
+    expect(commitment(back, { ...B, passingStyle: 1 }, 0.8)).toBe(0);
   });
 });
 

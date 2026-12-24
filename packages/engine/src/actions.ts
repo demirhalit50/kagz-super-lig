@@ -426,9 +426,9 @@ const counterOdds = (c: MatchContext) =>
     ? MODEL.counters.counterSuccess * onLossCover(defending(c).opt.onLoss, strength(c))
     : 1;
 
-/** Kontracı takım kontra dışında oturmuş savunmaya az adamla gider (`identity.ts`). */
+/** Kontracı ve defansif takım kontra dışında oturmuş savunmaya az adamla gider (`identity.ts`). */
 const settled = (c: MatchContext, band: number): number =>
-  c.onCounter ? 1 : settledOdds(band, counterIntent(attacking(c).ins), strength(c));
+  c.onCounter ? 1 : settledOdds(band, attacking(c).ins, strength(c));
 
 /**
  * Ayrıntılı talimatların topla yapılan aksiyona etkisi (hücum eden lehine oran çarpanı): hücum

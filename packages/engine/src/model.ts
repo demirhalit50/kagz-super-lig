@@ -651,16 +651,20 @@ export const MODEL = {
     commitFrom: 0.42,
     commitTo: 0.72,
     /** Hücumcu anlayışın her puanı: hat başına ileri kayma (göreli x; 0,01 ≈ 1 m). */
-    commit: { back: 0.02, fullBack: 0.06, mid: 0.045, front: 0.015 },
+    commit: { back: 0.025, fullBack: 0.085, mid: 0.055, front: 0.015 },
     /** Defansif anlayışın her puanı: aynı oyuncular bu kadar geride kalır. */
     stay: { back: 0.01, fullBack: 0.045, mid: 0.03, front: 0 },
+    /** Topa sahip olma (`patience` tamken): bekler ve orta saha topla birlikte yükselir. */
+    patient: { back: 0, fullBack: 0.09, mid: 0.02, front: 0 },
     /** Kontra niyeti tamken kontraya çıkma oranı ×(1+k) ve kontranın süresi (aksiyon) +1. */
-    counterChance: 0.5,
+    counterChance: 0.1,
     counterLong: 0.5,
     /** Kontra dışında, oturmuş savunmaya: son üçte birde başarı oranı ÷(1+k × niyet) (az adam). */
-    settled: 0.12,
+    settled: 0.22,
+    /** Defansif anlayış öne az adamla çıkar: kontra dışında, son üçte birde puan başına ÷(1+k). */
+    fewUp: 0.05,
     /** Defansif anlayış kendi yarısında topu uzaklaştırır: uzun top ağırlığı puan başına ×(1+k). */
-    clear: 0.25,
+    clear: 0.2,
   },
 
   /**
@@ -1206,7 +1210,7 @@ export const MODEL = {
      * hücumcu anlayış yalnızca şut ve çalım seçimini artırıyordu; hiçbir rakipte belirgin artı yoktu
      * (hücum 5 ort. −0,03), gerideyken hücuma çıkmak bile ±0'dı. Yalnızca hücumcu yönde işler.
      */
-    support: 0.025,
+    support: 0.065,
     /**
      * Bölge savunmasının okuması (pas arası, şut baskısı, blok): savunan takımın kendi bakışından
      * banda göre `defendSkill` payı; kalanı `pressSkill`. Kendi yarı sahasında (bant 0–1) klasik

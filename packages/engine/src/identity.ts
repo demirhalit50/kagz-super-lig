@@ -13,6 +13,7 @@ import { clamp } from "./modifiers";
  * | -------- | ------------------------------------------- | ---------------------------- | ------------------------------- |
  * | Hücumcu  | anlayış 4–5                                 | bekler ve orta saha önde     | arkada az adam: kontraya açık   |
  * | Kontra   | derin blok + tempo / uzun pas / hemen ileri | az pasla, kalabalık çıkış    | oturmuş savunmaya az adamla     |
+ * | Topa sahip | kısa pas + düşük tempo                    | bekler çizgide, üçgenler     | kaptırınca bekler önde kalır    |
  * | Savunmacı| derin blok, acelesiz                        | herkes topun arkasında       | topu uzaklaştırır, az adam çıkar |
  */
 
@@ -40,18 +41,28 @@ export function lineOf(
 }
 
 /**
+ * Sabır (0–1): kısa pas ve düşük tempo birlikte (topa sahip olma oyunu). Bekler çizgide yükselir,
+ * stoperler topun arkasında kalır.
+ */
+export const patience = (ins: TeamInstructions): number =>
+  ins.passingStyle < 3 && ins.tempo < 3 ? (6 - ins.passingStyle - ins.tempo) / 4 : 0;
+
+/**
  * Hücuma katılım (göreli x kayması): top orta sahayı geçtikçe hücumcu takımın bekleri bindirir, orta
- * sahası ceza sahasına yaklaşır; defansif takımda aynı oyuncular geride kalır. Dengeli anlayışta 0.
+ * sahası ceza sahasına yaklaşır; defansif takımda aynı oyuncular geride kalır. Dengede 0.
  */
 export function commitment(
   slot: Pick<FormationSlot, "x" | "y">,
-  mentality: number,
+  ins: TeamInstructions,
   ballX: number,
 ): number {
-  if (mentality === 3) return 0;
+  const lean = dev3(ins.mentality);
+  const patient = patience(ins);
+  if (lean === 0 && patient === 0) return 0;
   const ramp = clamp((ballX - I.commitFrom) / (I.commitTo - I.commitFrom), 0, 1);
-  const share = dev3(mentality) > 0 ? I.commit : I.stay;
-  return dev3(mentality) * share[lineOf(slot)] * ramp;
+  const line = lineOf(slot);
+  const share = lean > 0 ? I.commit : I.stay;
+  return (lean * share[line] + patient * I.patient[line]) * ramp;
 }
 
 /** Kontraya çıkma oranının çarpanı (topu kendi yarısında kazanan takım). */
@@ -62,9 +73,14 @@ export const intentCounter = (intent: number, s: number): number =>
 export const counterLength = (intent: number): number =>
   MODEL.counters.counterActions + (intent >= I.counterLong ? 1 : 0);
 
-/** Kontra dışında son üçte birde (bant 3–4) az adam: pas, çalım ve ortanın oran çarpanı. */
-export const settledOdds = (band: number, intent: number, s: number): number =>
-  band >= 3 ? 1 / (1 + I.settled * intent * s) : 1;
+/**
+ * Kontra dışında son üçte birde (bant 3–4) az adam: kontracı ve defansif takımın pas, çalım ve
+ * ortasının oran çarpanı (hücumcu anlayışınki `modifiers.ts` › `attackSupport`).
+ */
+export const settledOdds = (band: number, ins: TeamInstructions, s: number): number =>
+  band >= 3
+    ? 1 / (1 + (I.settled * counterIntent(ins) + I.fewUp * Math.max(0, 3 - ins.mentality)) * s)
+    : 1;
 
 /** Defansif anlayış topu kendi yarısında (bant 0–1) uzaklaştırır: uzun top ağırlığının çarpanı. */
 export const clearFactor = (band: number, mentality: number, s: number): number =>
