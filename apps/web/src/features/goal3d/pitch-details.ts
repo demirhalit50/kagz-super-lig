@@ -7,23 +7,57 @@ export function contactShadows() {
   for (let j = 0; j < size; j++)
     for (let i = 0; i < size; i++) {
       const d = (((i + 0.5) / size) * 2 - 1) ** 2 + (((j + 0.5) / size) * 2 - 1) ** 2;
-      data[(j * size + i) * 4 + 3] = Math.round(155 * Math.max(0, 1 - d) ** 2);
+      data[(j * size + i) * 4 + 3] = Math.round(
+        // Göbek koyu, kenar yumuşak: ayağın altındaki çim ışık almaz.
+        205 * Math.max(0, 1 - d) ** 1.7,
+      );
     }
   const map = new THREE.DataTexture(data, size, size);
   map.magFilter = THREE.LinearFilter;
   map.needsUpdate = true;
+  const material = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false });
+  // Gövdenin altındaki geniş gölge soluk, kramponun altındaki koyu: koyuluk örnek başına.
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      "attribute float strength;\nvarying float vStrength;\n" +
+      shader.vertexShader.replace(
+        "#include <uv_vertex>",
+        "#include <uv_vertex>\nvStrength=strength;",
+      );
+    shader.fragmentShader =
+      "varying float vStrength;\n" +
+      shader.fragmentShader.replace(
+        "#include <map_fragment>",
+        "#include <map_fragment>\ndiffuseColor.a*=vStrength;",
+      );
+  };
   const mesh = new THREE.InstancedMesh(
     new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false }),
-    22 * 3 + 4 + 2 + 11 + 2,
+    material,
+    22 * 3 + 2 * 2 + 4 + 2 + 11 + 2,
   );
   mesh.frustumCulled = false;
+  const strength = new THREE.InstancedBufferAttribute(
+    new Float32Array(mesh.instanceMatrix.count).fill(1),
+    1,
+  );
+  mesh.geometry.setAttribute("strength", strength);
   const matrix = new THREE.Matrix4();
-  function put(slot: number, x: number, z: number, width: number, depth: number, angle = 0) {
+  function put(
+    slot: number,
+    x: number,
+    z: number,
+    width: number,
+    depth: number,
+    angle = 0,
+    dark = 1,
+  ) {
     const c = Math.cos(angle),
       s = Math.sin(angle);
     matrix.set(c * width, 0, s * depth, x, 0, 1, 0, 0.012, -s * width, 0, c * depth, z, 0, 0, 0, 1);
     mesh.setMatrixAt(slot, matrix);
+    strength.setX(slot, dark);
+    strength.needsUpdate = true;
   }
   return { mesh, put };
 }

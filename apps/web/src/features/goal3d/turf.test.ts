@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { bladeTexels, nearGround, turfBlades, turfWear } from "./turf";
+import { bladeTexels, nearGround, turfBlades, tuftTexels, turfWear } from "./turf";
 
 describe("çim", () => {
   it("yaprak dokusu her açılışta aynı; ortalaması doğru, uzakta renk kaymaz", () => {
@@ -11,6 +11,20 @@ describe("çim", () => {
     expect(a.mean).toBeCloseTo(sum / (128 * 128) / 255, 5);
     // Telefondaki küçük doku da bilgisayardakiyle aynı aydınlıkta.
     expect(Math.abs(bladeTexels(512).mean - bladeTexels(1024).mean)).toBeLessThan(0.05);
+  });
+
+  it("öbek dokusunun parlaklığı ve eğimi dengeli: yayın kamerasından renk ve ışık kaymaz", () => {
+    const tuft = tuftTexels(128);
+    expect(tuftTexels(128)).toEqual(tuft);
+    const mean = (channel: number) => {
+      let sum = 0;
+      for (let i = channel; i < tuft.length; i += 4) sum += tuft[i]!;
+      return sum / (tuft.length / 4);
+    };
+    for (const channel of [0, 1, 2]) expect(Math.abs(mean(channel) - 127.5)).toBeLessThan(3);
+    // Krampon söküğü seyrektir.
+    expect(mean(3) / 255).toBeGreaterThan(0.001);
+    expect(mean(3) / 255).toBeLessThan(0.06);
   });
 
   it("en çok kale ağzı yıpranır, sahanın kanatları gür kalır", () => {
