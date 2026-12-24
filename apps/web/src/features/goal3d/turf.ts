@@ -439,7 +439,7 @@ const groundColour = (mean: number) => /* glsl */ `
   float shade=leaf.r/${mean.toFixed(4)};
   vec3 grass=turfColour(p,field,lane,turfCross(wavy,soft),toCam);
   // Kabartma: öbeğin tepesi ışıkta, arası gölgede; kameraya dönük yüzü biraz koyu.
-  float relief=(tuft.r-.5)*.62+(wide.r-.5)*.26-dot(slope,toCam.xz)*.42;
+  float relief=(tuft.r-.5)*.62+(wide.r-.5)*.26-dot(slope,toCam.xz)*.36;
   grass*=1.+relief*mix(1.,.62,close);
   // Uzun çimen tepede sarıya, dipte koyu yeşile döner.
   grass*=1.+vec3(.20,.02,-.10)*(.9*tuft.r+.6*wide.r-.75);
@@ -449,7 +449,7 @@ const groundColour = (mean: number) => /* glsl */ `
     grass*=1.-.085*(1.-smoothstep(.02,.07+detail,pass))*smoothstep(.4,.62,wide.r)*(.07/(.07+detail));
   #endif
   // Uzakta yaprak dokusu yalnızca titrer; dokuyu orada öbekler taşır.
-  grass*=mix(1.,shade,.16+.84*close);
+  grass*=mix(1.,shade,.06+.94*close);
   grass=mix(grass,grass*vec3(1.75,1.2,1.05),smoothstep(.72,.95,leaf.b)*close*.7);
   // Alçak bakışta yaprak uçları ışığı yansıtır: uzaktaki çim biraz açılır.
   float graze=pow(1.-clamp(toCam.y,0.,1.),5.);
@@ -536,7 +536,7 @@ const WET_GLOSS = /* glsl */ `
 const GROUND_BUMP = /* glsl */ `
   #include <normal_fragment_maps>
   #ifndef TURF_LOW
-    normal=normalize(normal-(viewMatrix*vec4(slope.x,0.,slope.y,0.)).xyz*.42);
+    normal=normalize(normal-(viewMatrix*vec4(slope.x,0.,slope.y,0.)).xyz*.30);
     if(close>.01){
       vec3 sx=dFdx(-vViewPosition), sy=dFdy(-vViewPosition);
       vec3 r1=cross(sy,normal), r2=cross(normal,sx);
