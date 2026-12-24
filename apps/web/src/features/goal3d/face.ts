@@ -91,7 +91,7 @@ uniform vec3 uSkin,uHair,uIris,uDetail;
 uniform vec2 uLook;
 uniform float uBeard,uJoy,uEffort;
 uniform vec4 uStructure,uTone;
-float lipMask=0.,relief=0.,softLight=0.;
+float lipMask=0.,seamShade=0.,relief=0.,softLight=0.;
 float oval(vec2 p,vec2 radius){
  vec2 q=p/radius;return exp(-dot(q,q));
 }
@@ -106,14 +106,14 @@ vec3 cornea(vec3 p){
  float w=max(.0003,fwidth(r));
  float rays=soft(vec3(atan(q.y,q.x)*9.,r*300.,3.));
  // Göz akı beyaz değil: köşelerde pembe, üst kapağın altında gri.
- vec3 white=mix(vec3(.50,.465,.44),vec3(.40,.25,.22),smoothstep(.0075,.0135,abs(p.x-sign(p.x)*EYE.x)));
+ vec3 white=mix(vec3(.45,.415,.39),vec3(.30,.17,.145),smoothstep(.0062,.0132,abs(p.x-sign(p.x)*EYE.x)));
  vec3 iris=uIris*(.75+.7*rays)*mix(1.25,.7,smoothstep(-.004,.004,q.y));
  iris=mix(iris,uIris*.16,smoothstep(.0044,.0060,r));
  vec3 c=mix(iris,white,smoothstep(.0060-w*.5,.0063+w,r));
  c=mix(vec3(.004),c,smoothstep(.0024-w*.5,.0027+w*.5,r));
  // Kapak ve kirpiğin göz küresine düşen gölgesi.
- c*=1.-.72*smoothstep(-.0008,.0062,p.y-EYE.y);
- c*=1.-.35*smoothstep(-.0035,-.0075,p.y-EYE.y);
+ c*=1.-.80*smoothstep(-.0016,.0056,p.y-EYE.y);
+ c*=1.-.45*smoothstep(-.0026,-.0066,p.y-EYE.y);
  return c+vec3(.62)*oval(q-vec2(.0017,.0019),vec2(.0008));
 }
 vec3 mouthInside(vec3 p){
@@ -175,8 +175,9 @@ vec3 portraitColor(){
  float crease=eye.y-(.0096-18.*eye.x*eye.x);
  c*=1.-.30*bell(crease,.0011)*(1.-smoothstep(.012,.018,abs(eye.x)));
  // Kirpik dibi: kapağın göz küresine değen kenarı.
- float rim=1.-smoothstep(1.045,1.115+.4*px/.0147*.3,ball);
  float upper=smoothstep(-.0012,.0022,eye.y);
+ // Üst kirpik dışa doğru gürleşir.
+ float rim=1.-smoothstep(1.045,1.115+upper*(.045+2.2*max(eye.x,0.))+.4*px/.0147*.3,ball);
  c=mix(c,mix(c*vec3(.85,.60,.56),vec3(.016,.011,.010),upper),rim*mix(.55,.9,upper));
  // Göz altı: yaşla belirginleşen torba ve morluk.
  c*=mix(vec3(1.),vec3(.84,.76,.80),(.30+.55*age)*oval(vec2(eye.x+.003,eye.y+.0105),vec2(.014,.0048)));
@@ -211,9 +212,12 @@ vec3 portraitColor(){
           *smoothstep(.080,.092,z)*(1.-smoothstep(.0225,.0275,lx));
  vec3 rosy=uSkin*mix(vec3(.88,.60,.60),mix(vec3(.60,.52,.54),vec3(.92,.64,.62),smoothstep(.001,-.004,d)),dark);
  float lines=soft(vec3(p.x*1500.,y*160.,9.));
- c=mix(c,rosy*(.90+.16*lines*close),lip*.84);
+ // Üst dudak aşağı bakar, alttakinden koyu durur.
+ rosy*=mix(1.,.80,smoothstep(-.0006,.0014,d));
+ c=mix(c,rosy*(.90+.16*lines*close),lip*.72);
  relief+=lip*.00030*lines*close;lipMask=lip;
- c*=1.-.62*stroke(d,.0007)*(1.-smoothstep(.016,.0275,lx))*smoothstep(.078,.09,z);
+ seamShade=bell(d,.0016)*(1.-smoothstep(.022,.030,lx))*smoothstep(.078,.09,z);
+ c*=1.-.80*bell(d,.0013)*(1.-smoothstep(.016,.0275,lx))*smoothstep(.078,.09,z);
  c*=1.-.30*oval(vec2(lx-.0268,d),vec2(.0035,.0026));
  c*=1.-.20*oval(vec2(x,y-.0205),vec2(.016,.0036));
  c*=1.-.10*oval(vec2(x,y-.047),vec2(.0028,.0060));
@@ -343,7 +347,7 @@ export function faceMaterial(
         .replace("#include <lights_physical_pars_fragment>", SKIN_LIGHT)
         .replace(
           "#include <lights_physical_fragment>",
-          "#include <lights_physical_fragment>\nsoftLight=vSurface.x<.16?1.:0.;\nif(softLight>0.){float open=smoothstep(.25,.75,vSurface.y);material.specularF90=.7*open;material.specularColor*=open;}\nif(vSurface.x>.5){float open=smoothstep(.2,.46,uTone.w);material.specularF90=.15*open;material.specularColor*=.35*open;}",
+          "#include <lights_physical_fragment>\nsoftLight=vSurface.x<.16?1.:0.;\nif(softLight>0.){float open=smoothstep(.25,.75,vSurface.y)*(1.-.95*seamShade);material.specularF90=.7*open;material.specularColor*=open;}\nif(vSurface.x>.5){float open=smoothstep(.2,.46,uTone.w);material.specularF90=.15*open;material.specularColor*=.35*open;}",
         )
         .replace(
           "#include <opaque_fragment>",
@@ -353,7 +357,7 @@ export function faceMaterial(
         // Işığa karşı kulak ve burun kanadı içinden kızarır; kenarda ince tüyün ışığı.
         float thin=smoothstep(.074,.082,abs(vRest.x))*smoothstep(.05,.062,vRest.y);
         float graze=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),4.);
-        outgoingLight+=diffuseColor.rgb*(vec3(.105,.078,.064)+thin*vec3(.16,.035,.02)+graze*vec3(.16,.15,.15));
+        outgoingLight+=diffuseColor.rgb*(vec3(.105,.078,.064)+thin*vec3(.16,.035,.02)+graze*(1.-seamShade)*vec3(.16,.15,.15));
       }
       // Dişler dudağın gölgesinde gri kalmasın.
       if(vSurface.x>.5)outgoingLight=outgoingLight*1.15+diffuseColor.rgb*.16;

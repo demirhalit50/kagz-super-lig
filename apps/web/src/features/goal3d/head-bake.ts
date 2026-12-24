@@ -118,11 +118,19 @@ export function bakeHead(library: HeadLibrary, head: FaceLook["head"], out: Floa
     // Ağın dudak köşeleri aşağı bakar; dinlenen yüz küskün durmasın.
     const wide = Math.abs(rest[i]!);
     shaped[i + 1]! +=
-      0.0019 *
+      0.0014 *
       step(wide, 0.009, 0.026) *
       (1 - step(wide, 0.03, 0.05)) *
       (1 - step(Math.abs(y - 0.034), 0.008, 0.022)) *
       step(z, 0.05, 0.07);
+    // Taban ağın dudakları hafif aralıktır; dinlenirken birbirine değsin. Ağzı mimik açar.
+    const seam = y - 0.034 - 0.0011 * Math.sin(Math.min(1, wide / 0.0265) * 6);
+    shaped[i + 1]! -=
+      Math.sign(seam) *
+      0.0011 *
+      (1 - step(Math.abs(seam), 0.0012, 0.006)) *
+      (1 - step(wide, 0.02, 0.028)) *
+      step(z, 0.07, 0.085);
     // Yalnızca baş kemiğini izleyen ense ucunu hareketli boynun içine göm.
     const base = 0.56 * (1 - step(y, -0.035, 0.009)) * (1 - step(z, 0.01, 0.049));
     shaped[i]! *= 1 - base;
