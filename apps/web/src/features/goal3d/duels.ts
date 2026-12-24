@@ -222,6 +222,13 @@ export function planDuels(
     // Pasın yolu alıcının ayağında biter ve oradan yeniden çıkar: dokunuş aynı anlara bağlanır.
     const kept = kind === "control" ? heldBetween(frames, interval, player, at) : undefined;
     if (kept && kept.from <= last) at = kept.from;
+    // Tek pas: top geldiği anda yeniden çıkar. Ayrı bir kontrol topu vuruş yerinden ayırırdı.
+    if (kept && kept.until - kept.from < 0.2) {
+      const met = playFrame(frames, at, interval)!.ball;
+      if (sent?.passTarget === slot)
+        sent.passLane = passLane(sent, frames, interval, at, toWorld(...met));
+      continue;
+    }
     const f = playFrame(frames, at, interval)!;
     const before = playFrame(frames, at - 0.18, interval)!;
     const after = playFrame(frames, at + 0.45, interval)!;
@@ -420,8 +427,8 @@ export function planDuels(
       at,
       slide,
       until: Math.min(
-        link ? release : next,
-        kept && kept.until > at + 0.05 ? kept.until : Infinity,
+        // Olay, topun ayaktan gerçekten çıktığı andan önce yazılmış olabilir.
+        kept ? kept.until : link ? release : next,
         at + (slide ? 1.05 : kind === "cut" ? 5 : 0.75),
       ),
       player,
