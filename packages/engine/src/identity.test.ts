@@ -1,5 +1,6 @@
 import type { MatchEvent, Side, TeamInstructions } from "@kagz/shared";
 import { describe, expect, it } from "vitest";
+import { counterChance } from "./counters";
 import { FORMATION_SLOTS } from "./formations";
 import {
   clearFactor,
@@ -10,6 +11,7 @@ import {
   lineOf,
   outletGap,
   settledOdds,
+  setupShare,
 } from "./identity";
 import { MODEL } from "./model";
 import { simulateMatch } from "./simulate";
@@ -63,7 +65,11 @@ describe("kontra niyeti (counterIntent)", () => {
     expect(intentCounter(0, 1)).toBe(1);
     expect(intentCounter(1, 0)).toBe(1);
     expect(settledOdds(4, COUNTER, 0)).toBe(1);
-    expect(settledOdds(2, COUNTER, 1)).toBe(1);
+    expect(settledOdds(1, DEFENSIVE, 1)).toBe(1);
+    // Defansif takım orta sahada topu rakibe bırakır; dengeli ve hücumcu takımda etki yok.
+    expect(settledOdds(2, DEFENSIVE, 1)).toBeLessThan(1);
+    expect(settledOdds(2, B, 1)).toBe(1);
+    expect(settledOdds(2, ATTACKING, 1)).toBe(1);
     expect(outletGap(3, B, 1)).toBe(1);
     expect(outletGap(3, DEFENSIVE, 1)).toBe(1);
     expect(outletGap(3, COUNTER, 1)).toBeGreaterThan(1);
@@ -75,6 +81,24 @@ describe("kontra niyeti (counterIntent)", () => {
     expect(settledOdds(4, DEFENSIVE, 1)).toBeLessThan(1);
     expect(settledOdds(4, COUNTER, 1)).toBeLessThan(settledOdds(4, DEFENSIVE, 1));
     expect(clearFactor(0, 1, 1)).toBeGreaterThan(1);
+  });
+});
+
+describe("kontra hazırlığı (setupShare)", () => {
+  it("geride beklemek tek başına kontracı yapmaz; topu tutan takım artıyı almaz", () => {
+    expect(setupShare(COUNTER)).toBe(1);
+    expect(setupShare({ ...DEFENSIVE, transition: "hold" })).toBe(0);
+    expect(setupShare(DEFENSIVE)).toBeLessThan(setupShare({ ...DEFENSIVE, tempo: 3 }));
+    expect(setupShare({ ...DEFENSIVE, tempo: 3 })).toBeLessThan(
+      setupShare({ ...DEFENSIVE, tempo: 5 }),
+    );
+
+    const chance = (regain: TeamInstructions, lost = B) =>
+      counterChance({ regain, lost, forwardPace: 10, defencePace: 10 }, 1);
+    expect(chance({ ...DEFENSIVE, transition: "hold" })).toBeCloseTo(chance(B));
+    expect(chance(COUNTER)).toBeGreaterThan(chance(DEFENSIVE));
+    // Öne çıkmış takımın kontra eksiği tempoyla ya da topu tutmakla kapanmaz.
+    expect(chance({ ...ATTACKING, transition: "hold" })).toBeLessThan(chance(B));
   });
 });
 
@@ -188,6 +212,9 @@ describe("kimlik konum kaydında görünür", () => {
   it("topa sahip olan çok, kontra takımı az pas yapar", () => {
     expect(possession.passes).toBeGreaterThan(balanced.passes);
     expect(balanced.passes).toBeGreaterThan(counter.passes);
+    // Alçak blok topu rakibe bırakır (0.60.0; önce %52 ile dengeliden çok sahipti).
+    expect(balanced.passes).toBeGreaterThan(defensive.passes);
+    expect(defensive.possession).toBeLessThan(51);
     expect(possession.possession).toBeGreaterThan(counter.possession + 8);
   });
 });

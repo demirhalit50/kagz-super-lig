@@ -103,9 +103,15 @@ export const standOffChoice = (
 ): number =>
   band === 3 ? scale(down(pressing) * hurry - up(pressing), P.standOff[action] * s) : 1;
 
-/** Karşılayan takımın önü kapalı: ceza sahasına pas zorlaşır (oran çarpanı). */
-export const standOffEntry = (pressing: number, s: number): number =>
-  scale(-down(pressing), P.standOff.entry * s);
+/**
+ * Karşılayan takımın önü kapalı: ceza sahasına pas zorlaşır (oran çarpanı); topu kısa pasla içeri
+ * taşımak isteyen takıma (`passingStyle` 3'ün altı) daha çok.
+ */
+export const standOffEntry = (pressing: number, passingStyle: number, s: number): number =>
+  scale(
+    -down(pressing) * (1 + P.standOff.entryShort * Math.max(0, 3 - passingStyle)),
+    P.standOff.entry * s,
+  );
 
 /** Presi kıran oyuncunun becerisi: pasta görüş ve soğukkanlılık, çalımda top sürme (ortalamadan fark). */
 export const pressEscape = (a: Attributes, by: "pass" | "dribble"): number =>

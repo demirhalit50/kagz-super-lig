@@ -375,8 +375,12 @@ export const MODEL = {
     /** Boşlukta ileri pasın başarı oranı ×(1+k); ceza sahasına girince pozisyonun netleşmesi. */
     beatenPass: 0.15,
     beatenQuality: 0.2,
-    /** Karşılama: bant 3'te şut ve orta payı artar, ceza sahasına pas zorlaşır (basamak başına). */
-    standOff: { shot: 0.18, cross: 0.08, entry: 0.02 },
+    /**
+     * Karşılama: bant 3'te şut ve orta payı artar, ceza sahasına pas zorlaşır (basamak başına);
+     * kısa pasla girmeye çalışan rakibe daha çok (pas stilinin her kısa basamağı için `entryShort`
+     * katı; 0.60.0: düşük presin topa sahip olmak isteyen rakibe karşı artısı kaybolmuştu).
+     */
+    standOff: { shot: 0.18, cross: 0.08, entry: 0.02, entryShort: 2 },
   },
 
   /**
@@ -679,7 +683,7 @@ export const MODEL = {
      */
     outletGap: 0.12,
     /** Defansif anlayış kendi yarısında topu uzaklaştırır: uzun top ağırlığı puan başına ×(1+k). */
-    clear: 0.5,
+    clear: 0.6,
   },
 
   /**
@@ -721,9 +725,9 @@ export const MODEL = {
     rushOpen: 0.5,
     /** Topu tut: pencere içinde, kendi yarısında pas başarısı; rakip pres dengeden her puan
      * düşükse ×(1+k), her puan yüksekse ÷(1+k). */
-    holdPress: 0.07,
+    holdPress: 0.075,
     /** Topu tut: kendi yarısında, rakip pres dengeden her puan düşükse pas başarısı ×(1+k). */
-    holdEase: 0.12,
+    holdEase: 0.084,
     /** Topu tut: pencere içinde güvenli pas, başarı oranı ×(1+k). */
     holdCalm: 0.1,
     /** Topu tut: kondisyon kaybı bu oranda azalır. */
@@ -880,11 +884,11 @@ export const MODEL = {
     /** Araya pas: son banda atılan pasın başarısı; rakip hattı dengeden her puan yüksekse ×(1+k), derinse ÷(1+k). */
     throughLine: 0.12,
     /** Araya pas riskli pastır: başarı oranı ÷(1+k). */
-    throughRisk: 0.08,
+    throughRisk: 0.108,
     /** Araya pas tutarsa forvetin savunmanın arkasında kalma olasılığı (taban; hatla ölçeklenir). */
-    throughChance: 0.12,
+    throughChance: 0.072,
     /** Yukarıdaki olasılığın rakip hattına duyarlılığı (hat başına oran). */
-    throughChanceLine: 0.4,
+    throughChanceLine: 1,
     /** Ceza sahasına gir: ceza sahası dışından şut ve orta ağırlığı çarpanı. */
     workShot: 0.75,
     workCross: 0.75,
@@ -978,7 +982,7 @@ export const MODEL = {
     patientLong: 0.45,
     patientBox: 0.7,
     /** Sabırlı: ceza sahasına pasla girince pozisyon kalitesinin artma olasılığı. */
-    patientQuality: 0.15,
+    patientQuality: 0.08,
     /** Sabırlı: kalabalık savunmada ceza sahasına pas zorlaşır (rakibin anlayışı puan başına k). */
     patientCrowd: 0.25,
     // --- Orta tipi ---

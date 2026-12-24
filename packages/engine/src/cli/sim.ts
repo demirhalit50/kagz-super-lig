@@ -73,7 +73,19 @@ if (values.archetypes) {
   const ARCHETYPES: [string, TeamInstructions][] = [
     ["Dengeli", B3],
     ["Pres + yüksek hat", { ...B3, pressing: 5, defensiveLine: 5, mentality: 4, tempo: 4 }],
-    ["Derin blok + kontra", { ...B3, mentality: 1, defensiveLine: 1, pressing: 2, tempo: 4 }],
+    // Kontra kimliği: derin, dikine ve acele (`identity.ts` › `counterIntent`); yalnız derin blok değil.
+    [
+      "Derin blok + kontra",
+      {
+        ...B3,
+        mentality: 2,
+        defensiveLine: 1,
+        pressing: 2,
+        tempo: 5,
+        passingStyle: 4,
+        transition: "direct",
+      },
+    ],
     ["Geniş + orta", { ...B3, width: 5, passingStyle: 4 }],
     ["Kısa pas hakimiyet", { ...B3, passingStyle: 1, tempo: 2, mentality: 4, pressing: 4 }],
     ["Direkt uzun top", { ...B3, passingStyle: 5, tempo: 5, defensiveLine: 2 }],

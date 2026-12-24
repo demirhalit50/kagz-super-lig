@@ -1028,7 +1028,7 @@ function pass(c: MatchContext, deadBall = false): void {
       (c.pressBeaten && to.band > from.band
         ? scale(1, MODEL.pressure.beatenPass * strength(c))
         : 1) *
-      (inBox(to) ? standOffEntry(D.ins.pressing, strength(c)) : 1) *
+      (inBox(to) ? standOffEntry(D.ins.pressing, A.ins.passingStyle, strength(c)) : 1) *
       lossOdds(c, A.attrs[c.holder]!.technical.passing, to.band > from.band) *
       // Son bölge: araya pas rakip hattına, ceza sahasına giriş rakibin savunma genişliğine göre.
       (from.band === 3 && to.band === 4

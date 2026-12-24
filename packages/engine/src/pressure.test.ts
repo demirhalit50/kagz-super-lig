@@ -75,7 +75,11 @@ describe("pres ve karşılama kuralları", () => {
       expect(highRegainChance(p, 1, 1)).toBe(0);
       expect(pressBeatenChance(p, "dribble", 5, 1, 1)).toBe(0);
     }
-    for (const p of [3, 4, 5]) expect(standOffEntry(p, 1)).toBe(1);
+    for (const p of [3, 4, 5]) expect(standOffEntry(p, 1, 1)).toBe(1);
+    // Alçak blok, içeri kısa pasla girmek isteyen takıma en çok kapanır.
+    expect(standOffEntry(1, 3, 1)).toBeLessThan(1);
+    expect(standOffEntry(1, 1, 1)).toBeLessThan(standOffEntry(1, 3, 1));
+    expect(standOffEntry(1, 5, 1)).toBe(standOffEntry(1, 3, 1));
     expect(standOffChoice(3, 3, "shot", 1)).toBe(1);
     expect(standOffChoice(1, 3, "shot", 1)).toBeGreaterThan(1);
     expect(standOffChoice(1, 4, "shot", 1)).toBe(1);
