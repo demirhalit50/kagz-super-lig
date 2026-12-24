@@ -19,6 +19,8 @@ vec3 emboss(vec3 n,vec3 view,float h,float amount){
  vec3 sx=dFdx(view),sy=dFdy(view);
  vec3 r1=cross(sy,n),r2=cross(n,sx);
  float det=dot(sx,r1);
+ // Üçgen kenarında türev sıfırlanabilir; bölünemeyen normal siyah nokta bırakıyordu.
+ if(abs(det)<1e-13)return n;
  vec3 g=sign(det)*(dFdx(h)*r1+dFdy(h)*r2)*amount;
  return normalize(abs(det)*n-g);
 }

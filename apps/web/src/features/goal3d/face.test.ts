@@ -8,6 +8,7 @@ import { expression } from "./face";
 import { faceLook } from "./face-look";
 import { bakeHead, headLibrary } from "./head-bake";
 import { modelRig } from "./players";
+import { clonePlayer } from "./portrait";
 
 it("kırpma sırasında açılma ve kısma devreden çıkar, geri sarınca aynı ifade gelir", () => {
   const pose = (t: number) => expression(t, 0, 7.2, 0.4, 2, "strike", 0.5);
@@ -64,6 +65,10 @@ it("yüz geometrisi ortak, mimikler ve uzaklık düzeyi oyuncuya özeldir", asyn
     right.morphTargetInfluences![smile]! + 0.2,
   );
   expect(source.morphTargetInfluences![smile]).toBe(0);
+  // Portre kopyası çene ve boyun teninin baş konumunu kendi kamerasıyla günceller.
+  const copy = clonePlayer(a.group).getObjectByName("MatchFace") as THREE.Mesh;
+  expect(Object.hasOwn(left, "onBeforeRender")).toBe(true);
+  expect(copy.onBeforeRender).toBe(left.onBeforeRender);
   const eyes = a.group.getObjectByName("Eyes")!;
   a.setDistant!(true);
   a.setIdentity!("club-5-p15", "RM");

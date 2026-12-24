@@ -129,7 +129,7 @@ export function bakeHead(library: HeadLibrary, head: FaceLook["head"], out: Floa
     shaped[i + 2]! += (-0.024 - shaped[i + 2]!) * base;
     // MakeHuman'ın kafa kalıpları tepeyi düzler; saçsız başta düz durur.
     const crown = step(y, 0.15, 0.2) * Math.max(0, 1 - (rest[i]! / 0.066) ** 2);
-    shaped[i + 1]! += FACE_OFFSET_Y + 0.007 * crown;
+    shaped[i + 1]! += FACE_OFFSET_Y + 0.0035 * crown;
   }
   const normal = new Float32Array(rest.length);
   for (let i = 0; i < index.length; i += 3) {

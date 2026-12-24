@@ -302,6 +302,11 @@ for (let i = 0; i < order.length; i += 3) {
   else if (part < 0.5 && ids.every((k) => points[k * 3 + 2] + tz > 0.081))
     eyeTriangles.push(...ids);
 }
+// Dudak birleşimi sadeleşince ağız yırtılıyor, içinden açık renk sızıyordu: dudaklar kilitli kalır.
+const lipLock = Uint8Array.from({ length: total }, (_, i) => {
+  const [x, y, z] = [0, 1, 2].map((k) => points[i * 3 + k] + node.getTranslation()[k]);
+  return Number(Math.abs(x) < 0.03 && y > 0.024 && y < 0.045 && z > 0.074);
+});
 const reduce = (list, count) =>
   MeshoptSimplifier.simplifyWithAttributes(
     new Uint32Array(list),
@@ -310,11 +315,11 @@ const reduce = (list, count) =>
     facing,
     3,
     [0.012, 0.012, 0.012],
-    null,
+    lipLock,
     Math.min(count * 3, list.length),
     1,
   )[0];
-const distant = [...reduce(skinTriangles, 1500), ...reduce(eyeTriangles, 60)];
+const distant = [...reduce(skinTriangles, 1900), ...reduce(eyeTriangles, 60)];
 const slots = new Uint16Array(total * 2);
 if (distant.length > slots.length) throw Error("uzak dizin sığmadı: " + distant.length);
 slots.set(distant);
@@ -323,5 +328,6 @@ primitive.setAttribute(
   doc.createAccessor().setType("VEC2").setArray(slots).setBuffer(buffer),
 );
 mesh.setExtras({ ...mesh.getExtras(), far: distant.length });
+console.log("kilit", lipLock.reduce((a, b) => a + b, 0));
 console.log("köşe", total, "uzak üçgen", distant.length / 3, "biçim", identities.length);
 await io.write(fileURLToPath(new URL("../public/3d/face.glb", import.meta.url)), doc);
