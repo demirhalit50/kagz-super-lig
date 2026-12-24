@@ -7,7 +7,7 @@ import {
   type Side,
 } from "@kagz/shared";
 import { eventCountAt, lineupsAt } from "../match/replay";
-import { describePlay, playFrame } from "./play-track";
+import { describePlay, heldBetween, playFrame } from "./play-track";
 import { ACTION_LEAD, alignActions, toWorld, type ClipAction } from "./clip";
 import { passLane, recordedCrossing } from "./ground-pass";
 import { carryHandoff, firstTouch, meetStep, type TouchKind } from "./first-touch";
@@ -217,6 +217,9 @@ export function planDuels(
       }
     }
     if (!Number.isFinite(best) || at < start - 1 || at > end + 2) continue;
+    // Pasın yolu alıcının ayağında biter ve oradan yeniden çıkar: dokunuş aynı anlara bağlanır.
+    const kept = kind === "control" ? heldBetween(frames, interval, player, at) : undefined;
+    if (kept && kept.from <= last) at = kept.from;
     const f = playFrame(frames, at, interval)!;
     const before = playFrame(frames, at - 0.18, interval)!;
     const after = playFrame(frames, at + 0.45, interval)!;
@@ -404,7 +407,11 @@ export function planDuels(
       kind,
       at,
       slide,
-      until: Math.min(link ? release : next, at + (slide ? 1.05 : kind === "cut" ? 5 : 0.75)),
+      until: Math.min(
+        link ? release : next,
+        kept && kept.until > at + 0.05 ? kept.until : Infinity,
+        at + (slide ? 1.05 : kind === "cut" ? 5 : 0.75),
+      ),
       player,
       rival,
       facing,

@@ -539,6 +539,17 @@ function flights(
     return { in: touch, out: touch, node };
   });
 
+  if (touches.length === 1) {
+    // Top yerinde dururken el değiştirdi (kapılan top): yeni sahibinin ayağına kısa yuvarlanır.
+    const ends = [from, to].map((m) => {
+      const k = track.holder[m]!;
+      const [x, y] = k < 0 ? at(m) : carried(frames, m, k, 0);
+      return { t: m * interval, x, y, who: k < 0 ? null : whoOf(k) };
+    });
+    const [a, b] = ends as [Touch, Touch];
+    const index = track.legs.push({ a, b, travel: b.t - a.t, drag: 0.3 }) - 1;
+    track.legOf.fill(index, from, to);
+  }
   for (let k = 0; k + 1 < touches.length; k++) {
     const a = touches[k]!.out;
     const b = touches[k + 1]!.in;
@@ -616,6 +627,25 @@ export function saveTime(frames: PositionFrame[], interval: number, seq: number 
   return trackOf(frames, interval).grips.find((g) => g.seq === seq)?.t;
 }
 
+/**
+ * Oyuncunun `t` yakınında topu aldığı an ile topun ondan sonra yeniden çıktığı an. İlk dokunuş ve
+ * vuruş bu iki saate bağlanır: ayak ile topun yolu ayrı saatlerde oynarsa top arada sıçrar.
+ */
+export function heldBetween(
+  frames: PositionFrame[],
+  interval: number,
+  { side, slot }: Who,
+  t: number,
+): { from: number; until: number } | undefined {
+  if (!plays.has(frames)) return;
+  const { legs } = trackOf(frames, interval);
+  const k = legs.findIndex(
+    (l) => Math.abs(l.b.t - t) < 0.45 && l.b.who?.side === side && l.b.who.slot === slot,
+  );
+  if (k < 0) return;
+  return { from: legs[k]!.b.t, until: legs[k + 1]?.a.t ?? Infinity };
+}
+
 /** Uçuştaki top: çıkışta hızlı, varışta yavaş, geri dönmez. Havadan giden top kavis çizer. */
 export function legSpot(leg: Leg, t: number): Point {
   const u = clamp((t - leg.a.t) / leg.travel, 0, 1);
@@ -647,8 +677,9 @@ export function playFrame(frames: PositionFrame[], t: number, interval = 0.5): P
   let leg: Leg | undefined = track.legs[index];
   // Temas anı kayıt aralığının içindeyse önceki ya da sonraki uçuşa geç.
   if (leg && t < leg.a.t) {
+    // Yalnız aynı temasta biten uçuş sayılır: arada sürme varsa top eski yerine dönmesin.
     const before = track.legs[index - 1];
-    if (before && before.b.t >= (i - 1) * interval) leg = before;
+    if (before && Math.hypot(before.b.x - leg.a.x, before.b.y - leg.a.y) < 2) leg = before;
   } else if (leg && t > leg.b.t) {
     const after = track.legs[index + 1];
     if (after && t >= after.a.t) leg = after;
