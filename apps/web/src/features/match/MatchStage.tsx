@@ -79,6 +79,7 @@ import { GoalOverlay, MomentBanner } from "./StageMoments";
 import { useStageLayout } from "./useStageLayout";
 import { ScoreBug } from "./ScoreBug";
 import { useStageMoment } from "./useStageMoment";
+import { ReportBug } from "./ReportBug";
 import { ShotStrip } from "./ShotStrip";
 import { useShotStrip } from "./useShotStrip";
 import { MatchDecorContext } from "@/features/stadium-decor/context";
@@ -133,6 +134,8 @@ export interface MatchStageProps {
   shotPowers?: ShotPowers;
   /** İki kulüp: marşları ve gol müzikleri çalar (GAME_DESIGN › Ses ve müzik). */
   homeClubId?: string;
+  /** Verilirse sahanın yanında "Hata bildir" düğmesi görünür. */
+  fixtureId?: string;
   awayClubId?: string;
   /** "Diziliş" panelinde ilk gösterilecek takım (menajere rakibi). */
   shapeSide?: Side;
@@ -170,6 +173,7 @@ export function MatchStage({
   abilities,
   shotPowers,
   homeClubId,
+  fixtureId,
   awayClubId,
   shapeSide,
   extraPanel,
@@ -351,6 +355,14 @@ export function MatchStage({
   const switchView = (
     <div className="flex shrink-0 items-center gap-1">
       <MatchSoundButton className="rounded-lg" />
+      {fixtureId && (
+        <ReportBug
+          fixtureId={fixtureId}
+          second={t}
+          minute={formatMinute(t, periods)}
+          view={show3D ? "3d" : "2d"}
+        />
+      )}
       <button
         disabled={!frame}
         type="button"

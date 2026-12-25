@@ -17,6 +17,7 @@ import type { MatchdayJobs } from "./jobs/queue";
 import { adminRoutes } from "./routes/admin";
 import { adminCorrectionRoutes } from "./routes/admin-corrections";
 import { announcementRoutes } from "./routes/announcements";
+import { bugReportRoutes } from "./routes/bug-reports";
 import { auctionRoutes } from "./routes/auction";
 import { auditRoutes } from "./routes/audit";
 import { awardRoutes } from "./routes/awards";
@@ -177,6 +178,7 @@ export async function buildApp(deps: AppDeps, options: FastifyServerOptions = {}
   adminCorrectionRoutes(app, deps);
   clubTrashRoutes(app, deps);
   announcementRoutes(app, deps);
+  bugReportRoutes(app, deps);
   matchControlRoutes(app, deps);
   matchdaySpeedRoutes(app, deps, liveRooms);
   commentatorRoutes(app, deps);

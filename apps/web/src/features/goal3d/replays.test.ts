@@ -16,7 +16,7 @@ describe("maç içi ağır çekim tekrar", () => {
     for (const g of goals) {
       const own = replays.filter((r) => r.kind === "goal" && r.from > g.t && r.from < g.t + 60);
       if (!own.length) continue;
-      expect(own.map((r) => r.angle)).toEqual(["side", "behind"]);
+      expect(own.map((r) => r.angle)).toEqual(["shooter", "behind"]);
       const next = events.find((e) => e.t > g.t && e.type === "kickoff");
       expect(own[1]!.until).toBeLessThan(next?.t ?? Infinity);
       // Topun ağlara gittiği an her iki açıda da vardır.

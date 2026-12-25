@@ -125,6 +125,7 @@ export function MatchViewer({
         condition={replay?.condition}
         homeName={homeName}
         awayName={awayName}
+        fixtureId={match.fixture.id}
         homeClubId={match.fixture.homeClubId}
         awayClubId={match.fixture.awayClubId}
         abilities={abilities}

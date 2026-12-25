@@ -11,7 +11,7 @@ import { upperTier, supporterFlags } from "./upper-tier";
 import { renderPortrait } from "./portrait";
 import { frameGoal, goalMoment } from "./goal-moment";
 import { apart, lyingFoul, ROOM } from "./apart";
-import { replayView, type ReplayAngle } from "./replays";
+import { replayView, type ReplayCamera } from "./replays";
 import { stride } from "./stride";
 import { ballInNet, frameKnock, goalMesh, netImpact, overRoof } from "./goal";
 import { contactShadows, perimeter } from "./pitch-details";
@@ -115,7 +115,7 @@ export interface RenderState {
   snap?: boolean;
   cameraCut?: boolean;
   /** Maç içi ağır çekim tekrar (replays.ts): kamera bu açıdan bakar, yönetmen planları susar. */
-  replay?: ReplayAngle;
+  replay?: ReplayCamera;
 }
 
 export interface GoalScene {

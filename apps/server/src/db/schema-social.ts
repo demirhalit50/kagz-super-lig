@@ -1,4 +1,5 @@
 import type {
+  BugKind,
   Coupon,
   CouponSelection,
   GoalCandidate,
@@ -523,3 +524,24 @@ export const leagueRecords = pgTable("league_records", {
   value: doublePrecision("value").notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** Maç ekranından gelen hata bildirimleri ("Hata bildir" düğmesi); yalnızca adminler okur. */
+export const bugReports = pgTable(
+  "bug_reports",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    fixtureId: uuid("fixture_id")
+      .notNull()
+      .references(() => fixtures.id, { onDelete: "cascade" }),
+    second: doublePrecision("second").notNull(),
+    kind: text("kind").$type<BugKind>().notNull(),
+    note: text("note").notNull().default(""),
+    view: text("view").$type<"3d" | "2d">().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+  },
+  (t) => [index("bug_reports_user_created_idx").on(t.userId, t.createdAt)],
+);

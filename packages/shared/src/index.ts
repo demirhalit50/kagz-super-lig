@@ -76,3 +76,4 @@ export * from "./live-scout";
 export * from "./live-round";
 export * from "./plan-review";
 export * from "./shot-speed";
+export * from "./bug-report";

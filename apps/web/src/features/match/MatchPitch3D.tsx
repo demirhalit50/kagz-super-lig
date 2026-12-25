@@ -27,7 +27,7 @@ import { MatchMascotsContext } from "../goal3d/mascot-context";
 import type { GoalScene, RenderState } from "../goal3d/scene";
 import { playFrame } from "../goal3d/play-track";
 import { FINALE_SECONDS } from "../goal3d/finale";
-import { planReplays, replayAt } from "../goal3d/replays";
+import { planReplays, replayAt, replayCamera } from "../goal3d/replays";
 import { useFinaleClock } from "./finale";
 import { eventCountAt, frameTime, mirrorFrame } from "./replay";
 import { KitColorsContext, KitCrestsContext, WornKitsContext, type PitchSlot } from "./Pitch";
@@ -122,6 +122,7 @@ export function MatchPitch3D({
   );
   const again = mode === "broadcast" && ready ? replayAt(replays, live) : undefined;
   const t = again?.t ?? live;
+  const replaying = again?.replay;
   const second = Math.floor(t);
   const motion = useMemo(
     () => motionWindow(events, initial, frames, interval, second, swapped),
@@ -225,12 +226,12 @@ export function MatchPitch3D({
       mode,
       snap,
       cameraCut: prev?.mode !== mode,
-      replay: again?.replay.angle,
+      replay: replaying && replayCamera(replaying, swapped),
       ballHeight: motion.height(t, frame),
       contacts: motion.contacts,
       swapped,
       movement: { frames, interval, lineups, sentOff, events },
-      live: { carrier: again ? null : carrier, lineups, sentOff, cheerT, cheerSide, condition },
+      live: { carrier: replaying ? null : carrier, lineups, sentOff, cheerT, cheerSide, condition },
     };
     try {
       scene.current.render(state);
@@ -256,7 +257,7 @@ export function MatchPitch3D({
     cheerSide,
     onFail,
     motion,
-    again?.replay.angle,
+    replaying,
   ]);
   const selectPlayer = (slot: PitchSlot) => {
     const portrait = scene.current?.portrait?.(slot.side, slot.slot);
