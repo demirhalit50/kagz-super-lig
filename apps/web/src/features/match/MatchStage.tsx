@@ -35,6 +35,7 @@ import {
 import { MascotView } from "@/components/Mascot";
 import {
   useCrowdChants,
+  useCrowdTension,
   useEventCues,
   useMatchSongs,
   useMatchSoundscape,
@@ -44,6 +45,7 @@ import { formatMinute } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { describeEvent } from "./commentary";
 import { MatchPitch3D } from "./MatchPitch3D";
+import { crowdTension } from "./crowd-tension";
 import { ConditionPanel } from "./ConditionPanel";
 import { FormationPanel } from "./FormationPanel";
 import { LiveRatingsPanel } from "./LiveRatingsPanel";
@@ -210,6 +212,7 @@ export function MatchStage({
   const songs = useMatchSongs(homeClubId, awayClubId);
   useEventCues(events, count, t, playing, songs, seekKey);
   useCrowdChants(songs, playing);
+  useCrowdTension(() => crowdTension(frames, interval, events, count, t), playing);
   const countT = count > 0 ? events[count - 1]!.t : 0;
   const live = useMemo(() => computeLiveStats(events, countT), [events, countT]);
   // Oyuncu değişikliklerinden sonra sahadaki dizilim (saha, top kimde, kondisyon).

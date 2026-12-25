@@ -187,9 +187,7 @@ describe("sözleşme ve satış (mock)", () => {
   it("kulüp uyarısı sözleşmesi biten oyuncuları listeler", async () => {
     const expiring = (await wages()).filter((x) => x.contractSeasonsLeft === 1);
     renderWith(<ExpiringContractsWarning clubId={clubId} />);
-    expect(
-      await screen.findByText(`${expiring.length} oyuncunun sözleşmesi bu sezon bitiyor`),
-    ).toBeTruthy();
+    expect(await screen.findByText(`${expiring.length} oyuncunun sözleşmesi bitiyor`)).toBeTruthy();
     expect(screen.getByRole("link", { name: expiring[0]!.name })).toBeTruthy();
   });
 });

@@ -1,5 +1,6 @@
 import type { MatchEvent } from "@kagz/shared";
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import type { CrowdTension } from "@/features/match/crowd-tension";
 import { useClubSongs } from "@/hooks/queries";
 import { clubSongSrc, songCueBetween, songUrl, type MatchSongs } from "@/lib/audio/club-songs";
 import { MAX_CUE_STEP, cuesBetween } from "@/lib/audio/cues";
@@ -19,6 +20,25 @@ export function useSoundPrefs(): SoundPrefs {
 export function useMatchSoundscape(playing: boolean): void {
   useEffect(() => soundEngine().enterMatch(), []);
   useEffect(() => (playing ? soundEngine().holdCrowd() : undefined), [playing]);
+}
+
+/** Gerilim güncelleme aralığı (ms, gerçek zaman). */
+const TENSION_MS = 100;
+
+/**
+ * Tribün uğultusu maçın gerilimini izler (GAME_DESIGN › Ses ve müzik). `sample` o anki gerilimi
+ * verir; yalnızca maç oynarken ve maç sesleri açıkken çağrılır.
+ */
+export function useCrowdTension(sample: () => CrowdTension, playing: boolean): void {
+  const latest = useRef(sample);
+  latest.current = sample;
+  const prefs = useSoundPrefs();
+  const on = playing && prefs.enabled && prefs.match && prefs.volume > 0;
+  useEffect(() => {
+    if (!on) return;
+    const timer = setInterval(() => soundEngine().setTension(latest.current()), TENSION_MS);
+    return () => clearInterval(timer);
+  }, [on]);
 }
 
 /**

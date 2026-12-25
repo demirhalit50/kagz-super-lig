@@ -1,6 +1,22 @@
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 
+/**
+ * Three, `onBeforeRender`'ı kopyalamaz. Çene ve boyun teni baş kemiğine göre konumunu her çizimden
+ * önce oradan alır; kopyada eksik kalınca maç kamerasının matrisiyle hesaplanıp ağız ve çeneye
+ * açık renkli bir bant çiziyordu.
+ */
+export function clonePlayer(group: THREE.Group) {
+  const model = cloneSkinned(group);
+  const sources: THREE.Object3D[] = [];
+  group.traverse((o) => sources.push(o));
+  let i = 0;
+  model.traverse((o) => {
+    o.onBeforeRender = sources[i++]!.onBeforeRender;
+  });
+  return model;
+}
+
 // Yalnızca kart açılırken, sahadaki formayı ve yüzü aynı WebGL bağlamında çiz.
 // Kamerayı başa göre kurarak koşu ve kaleci uçuşunda da portreyi dik tut.
 export function renderPortrait(renderer: THREE.WebGLRenderer, group: THREE.Group) {
@@ -9,7 +25,7 @@ export function renderPortrait(renderer: THREE.WebGLRenderer, group: THREE.Group
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
-  const model = cloneSkinned(group);
+  const model = clonePlayer(group);
   const head = model.getObjectByName("Head");
   if (!head) return;
   const studio = new THREE.Scene();
@@ -30,7 +46,7 @@ export function renderPortrait(renderer: THREE.WebGLRenderer, group: THREE.Group
   key.position.set(2, 3, 4);
   const rim = new THREE.DirectionalLight(0xbde4ff, 3);
   rim.position.set(-2, 2, -2);
-  lights.add(new THREE.HemisphereLight(0xe9f5ff, 0xffdbbf, 1.65), key, rim);
+  lights.add(new THREE.HemisphereLight(0xe9f5ff, 0xffdbbf, 1.2), key, rim);
   lights.quaternion.copy(q);
   studio.add(lights);
   const previous = renderer.getRenderTarget();

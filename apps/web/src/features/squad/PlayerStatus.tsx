@@ -64,14 +64,26 @@ export const moraleReasonsText = (reasons: readonly MoraleReason[]) =>
   reasons.map((r) => `${MORALE_REASON_LABELS[r.kind]} ${signed(r.delta)}`).join(" · ");
 
 /** Maça giriş kondisyonu: yüzde ve ince çubuk; %85 altı sarı. */
-export function ConditionMeter({ value, className }: { value: number; className?: string }) {
+export function ConditionMeter({
+  value,
+  className,
+  wide = false,
+}: {
+  value: number;
+  className?: string;
+  /** Çubuk kalan yeri doldurur (kadro kartı). */
+  wide?: boolean;
+}) {
   const low = value < CONDITION_WARNING_BELOW;
   return (
     <span
       className={cn("inline-flex items-center gap-1", className)}
       aria-label={`Kondisyon %${value}`}
     >
-      <span className="h-1.5 w-8 overflow-hidden rounded-full bg-surface-2" aria-hidden="true">
+      <span
+        className={cn("h-1.5 overflow-hidden rounded-full bg-surface-3", wide ? "flex-1" : "w-8")}
+        aria-hidden="true"
+      >
         <span
           className={cn("block h-full rounded-full", low ? "bg-warning" : "bg-success")}
           style={{ width: `${value}%` }}

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { MatchLineups, MatchEvent, PositionFrame } from "@kagz/shared";
 import { motionWindow } from "./motion";
-import { shotPosition } from "./clip";
+import { shotPosition, toWorld } from "./clip";
+import { playFrame } from "./play-track";
 import { groundPlay } from "./duels";
 
 const initial = {
@@ -56,12 +57,17 @@ describe("Gerçek pas zinciri", () => {
         expect(contacts.some((c) => c.player.slot === 2)).toBe(false);
         const p = a.preparation!;
         expect(p.ready).toBeCloseTo(1.5);
-        const at = (delta: number) => shotPosition(actions, 1.5 + delta, 0, 0, swap);
+        const at = (delta: number) => {
+          const [x, z] = toWorld(...playFrame(frames, 1.5 + delta, interval)!.ball);
+          return shotPosition(actions, 1.5 + delta, swap ? -x : x, swap ? -z : z, swap);
+        };
         expect(at(0)[0]).toBeCloseTo(swap ? 2.5 : -2.5);
-        // Kayıt aralığına göre geliş hızı değişebilir, son iki 40 ms boyunca frenleme yok.
+        // Top kendi yolunda yavaşlayarak gelir: ne durup bekler ne de ayağa doğru atlar.
         const delta = Math.abs(at(-0.04)[0] - at(0)[0]);
         expect(delta).toBeGreaterThan(0.32);
-        expect(delta).toBeCloseTo(Math.abs(at(-0.08)[0] - at(-0.04)[0]), 5);
+        const ratio = Math.abs(at(-0.08)[0] - at(-0.04)[0]) / delta;
+        expect(ratio).toBeGreaterThanOrEqual(1);
+        expect(ratio).toBeLessThan(1.5);
         expect(Math.abs(at(0.05)[1] - at(0)[1])).toBeGreaterThan(0.4);
         expect(a.stance?.x).toBeCloseTo(at(0)[0]);
       }

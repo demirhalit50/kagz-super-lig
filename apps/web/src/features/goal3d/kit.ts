@@ -13,6 +13,7 @@ export function fromDesign(k: KitDesign): Kit {
     collarColor: collarColorOf(k),
     numberColor: k.numberColor,
     ...(k.imageUrl ? { imageUrl: k.imageUrl } : {}),
+    ...(k.backImageUrl ? { backImageUrl: k.backImageUrl } : {}),
   };
 }
 

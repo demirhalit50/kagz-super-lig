@@ -185,16 +185,17 @@ describe("Ligde konuşulan (ana sayfa) ve paylaşım bağlantısı", () => {
   it("yorum silinince karttan kalkar; paylaşım yoksa kart çıkmaz", async () => {
     const { comment } = await api.getFeedHighlight();
     const qc = renderCard();
-    await screen.findByText(comment!.text);
+    await screen.findByText(`“${comment!.text}”`);
     deleteFeedComment(comment!.id);
     await qc.invalidateQueries({ queryKey: ["feed"] });
-    await vi.waitFor(() => expect(screen.queryByText(comment!.text)).toBeNull());
-    expect(screen.getByText("Ligde konuşulan")).toBeInTheDocument();
+    await vi.waitFor(() => expect(screen.queryByText(`“${comment!.text}”`)).toBeNull());
+    const card = { name: "Ligde konuşulan paylaşımı aç" };
+    expect(screen.getByRole("link", card)).toBeInTheDocument();
     server.use(
       http.get("*/api/feed/highlight", () => HttpResponse.json({ post: null, comment: null })),
     );
     await qc.invalidateQueries({ queryKey: ["feed"] });
-    await vi.waitFor(() => expect(screen.queryByText("Ligde konuşulan")).toBeNull());
+    await vi.waitFor(() => expect(screen.queryByRole("link", card)).toBeNull());
   });
 
   it("kaldırılmış paylaşımın bağlantısı not gösterir", async () => {

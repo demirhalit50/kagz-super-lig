@@ -1,49 +1,42 @@
 import { feedPostPath, type Club } from "@kagz/shared";
-import { ChevronRight, MessageCircle } from "lucide-react";
 import { Link } from "react-router";
-import { Card } from "@/components/ui/card";
-import { relativeTime } from "@/features/news/NewsCard";
 import { useFeedHighlight } from "@/hooks/queries";
+import { cn } from "@/lib/utils";
 import { Avatar } from "./FeedPostCard";
 
 /**
- * Ana sayfa › Ligde konuşulan (GAME_DESIGN › Sosyal akış): son konuşulan paylaşım ve altındaki son
- * arkadaş yorumu. Dokununca o paylaşım açılır; gösterecek bir şey yoksa kart çıkmaz.
+ * Ana sayfa ve gazete › Ligde konuşulan (GAME_DESIGN › Sosyal akış): son arkadaş yorumu; yorum yoksa
+ * son paylaşım. Dokununca o paylaşım açılır; gösterecek bir şey yoksa kutu çıkmaz.
  */
-export function FeedHighlightCard({ clubs }: { clubs: Map<string, Club> }) {
+export function FeedHighlightCard({
+  clubs,
+  className,
+}: {
+  clubs: Map<string, Club>;
+  className?: string;
+}) {
   const { data } = useFeedHighlight(true);
   if (!data?.post) return null;
   const { post, comment } = data;
+  const friend = comment?.author.type === "user" ? comment.author : null;
   return (
-    <Link to={feedPostPath(post.id)} aria-label="Ligde konuşulan paylaşımı aç">
-      <Card className="flex flex-col gap-2 p-4 transition-colors hover:bg-surface-2">
-        <span className="flex items-center gap-2">
-          <span className="flex-1 font-display font-semibold">Ligde konuşulan</span>
-          <span className="inline-flex items-center gap-1 text-xs text-muted tabular-nums">
-            <MessageCircle className="size-4" aria-hidden />
-            <span className="sr-only">Yorum sayısı: </span>
-            {post.commentCount}
-          </span>
-          <ChevronRight className="size-5 text-muted" aria-hidden />
+    <Link
+      to={feedPostPath(post.id)}
+      aria-label="Ligde konuşulan paylaşımı aç"
+      className={cn(
+        "flex min-h-16 items-center gap-3 rounded-2xl border border-border bg-surface p-3 hover:bg-surface-2",
+        className,
+      )}
+    >
+      <Avatar author={friend ?? post.author} clubs={clubs} />
+      <span className="min-w-0 flex-1 text-sm">
+        <b className="block truncate font-semibold">
+          {friend ? friend.displayName : post.author.name}
+        </b>
+        <span className="line-clamp-2 break-words opacity-75">
+          {friend && comment ? `“${comment.text}”` : post.text}
         </span>
-        <span className="line-clamp-2 text-sm break-words text-muted">
-          <b className="font-semibold text-foreground">{post.author.name}</b> {post.text}
-        </span>
-        {comment?.author.type === "user" && (
-          <span className="flex items-start gap-2 rounded-lg bg-surface-2 p-2">
-            <Avatar author={comment.author} clubs={clubs} small />
-            <span className="min-w-0 flex-1">
-              <span className="flex items-baseline gap-1.5 text-sm">
-                <b className="truncate font-semibold">{comment.author.displayName}</b>
-                <time dateTime={comment.createdAt} className="shrink-0 text-xs text-muted">
-                  {relativeTime(comment.createdAt)}
-                </time>
-              </span>
-              <span className="line-clamp-2 text-sm break-words">{comment.text}</span>
-            </span>
-          </span>
-        )}
-      </Card>
+      </span>
     </Link>
   );
 }

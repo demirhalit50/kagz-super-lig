@@ -1,7 +1,11 @@
 import type { ShotSteps } from "./shot-steps";
+import { STYLES } from "./shot-kinds";
 import type { StrikePlan } from "./technique";
 import { BALL_R } from "./ball";
 import * as THREE from "three";
+
+/** Topa değen yüzey: açıklık ve eğim, gerekirse türün temas noktasından farklı bir nokta. */
+type KickFace = Pick<StrikePlan, "kind" | "opening" | "pitch"> & Partial<Pick<StrikePlan, "touch">>;
 
 // Analitik iki kemik çözümü. Diz, klibin mevcut bükülme düzleminde kalır.
 // Ayak açısı çözümden sonra korunur, böylece topuk serbestçe kalkabilir.
@@ -36,7 +40,7 @@ export function footwork(root: THREE.Object3D, remember: (name: string) => void)
       bind: c.getWorldQuaternion(new THREE.Quaternion()).normalize(),
       scale: c.getWorldScale(new THREE.Vector3()),
       contact: new THREE.Vector3(),
-      face: undefined as Pick<StrikePlan, "kind" | "opening" | "pitch"> | undefined,
+      face: undefined as KickFace | undefined,
       toe: root.getObjectByName("ball" + end),
       a,
       b,
@@ -263,7 +267,7 @@ export function footwork(root: THREE.Object3D, remember: (name: string) => void)
   // Vuruşa göre tabanı çimin üzerinde tut, sonra kramponu topa doğru
   // kaydır. Kürenin ilk değdiği yüzey bileğin hedefini belirler.
   // Bir bacakta aynı teknik sürerken geometri tekrar taranmaz.
-  function calibrate(leg: Leg, foot: number, plan: Pick<StrikePlan, "kind" | "opening" | "pitch">) {
+  function calibrate(leg: Leg, foot: number, plan: KickFace) {
     if (
       leg.face?.kind === plan.kind &&
       leg.face.pitch === plan.pitch &&
@@ -283,15 +287,7 @@ export function footwork(root: THREE.Object3D, remember: (name: string) => void)
     const y = 0.012 - floor;
     // Plase ayağın iç kenarında, dış ayak küçük parmak tarafında,
     // açık bilekte ise bağcıkların iç kenarında karşılanır.
-    const x =
-      foot *
-      (plan.kind === "placed"
-        ? -0.108
-        : plan.kind === "outside"
-          ? 0.054
-          : plan.opening > 0.4
-            ? -0.057
-            : -0.029);
+    const x = foot * (plan.touch ?? STYLES[plan.kind].touch);
     let front = -Infinity;
     for (let i = 0; i < vertices.count; i++) {
       const p = vertex(i);
@@ -332,7 +328,7 @@ export function footwork(root: THREE.Object3D, remember: (name: string) => void)
 
   function impact(
     foot: number,
-    plan: Pick<StrikePlan, "kind" | "opening" | "pitch">,
+    plan: KickFace,
     yaw: number,
     x: number,
     z: number,

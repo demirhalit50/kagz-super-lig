@@ -11,12 +11,14 @@ import {
   WHISTLE_PATTERNS,
   createChantBus,
   createCrowdBed,
+  followTension,
   makeNoiseBuffer,
   playOoh,
   playRoar,
   playUproar,
   playWhistle,
   type CrowdBed,
+  type CrowdTone,
 } from "./synth";
 
 /** Menü müzikleri (public/audio/CREDITS.md); her açılışta karışık sırayla çalar. */
@@ -39,6 +41,11 @@ const VOICE_MATCH_DUCK = 0.5;
 const CROWD_LEVEL = 0.35;
 /** Golde uğultu bu kadar kabarır, birkaç saniyede iner. */
 const CROWD_GOAL_LEVEL = 0.6;
+/** Gol müziği ve marş / tribün marşı çalarken uğultu bu oranda kısılır. */
+const SONG_CROWD_DUCK = 0.5;
+const CHANT_CROWD_DUCK = 0.7;
+/** Gerilim güncellemesi arasındaki en uzun adım (sn): uzun aradan sonra ses sıçramasın. */
+const TENSION_MAX_STEP = 0.25;
 const FADE_SECONDS = 0.8;
 /** Kulüp marşı ve gol müziği maç seslerinin üstünde bu seviyede çalar. */
 const SONG_LEVEL = 0.6;
@@ -127,7 +134,10 @@ export class SoundEngine {
   private unlockArmed = false;
   /** Kulüp parçaları: adres → çözülmüş ses (en son kullanılan sonda). */
   private readonly songs = new Map<string, Promise<AudioBuffer>>();
-  private song: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
+  private song: { src: AudioBufferSourceNode; gain: GainNode; chant: boolean } | null = null;
+  /** Uğultunun yumuşatılmış gerilimi ve son güncellendiği an. */
+  private tone: CrowdTone = { home: 0, away: 0, hush: 0 };
+  private toneAt = 0;
   /** Her istekte artar: geç yüklenen eski parça yenisinin yerine çalmaz. */
   private songToken = 0;
   /** İstenen parça henüz iniyor: tribün marşı araya girip onu düşürmesin. */
@@ -259,6 +269,33 @@ export class SoundEngine {
   }
 
   /**
+   * Tribünün gerilimi (GAME_DESIGN › Ses ve müzik; `crowdTension`): saniyede ~10 kez çağrılır,
+   * uğultuya yumuşayarak yansır (yükseliş hızlı, iniş yavaş). Maç oynamıyorken etkisizdir.
+   */
+  setTension(target: { home: number; away: number; hush: boolean }): void {
+    const { ctx, crowd, tone } = this;
+    if (!ctx || !crowd || this.crowdHolds === 0 || !this.matchAudible()) return;
+    const now = ctx.currentTime;
+    const dt = Math.min(TENSION_MAX_STEP, now - this.toneAt);
+    this.toneAt = now;
+    const next: CrowdTone = {
+      home: followTension(tone.home, target.home, dt),
+      away: followTension(tone.away, target.away, dt),
+      // Nefes bir anda tutulur, sonuç belli olunca bir anda bırakılır.
+      hush: target.hush ? Math.min(1, tone.hush + dt / 0.15) : Math.max(0, tone.hush - dt / 0.25),
+    };
+    this.tone = next;
+    crowd.tone(next, now);
+  }
+
+  /** Kulüp parçası çalarken uğultu kısılır, bitince döner. */
+  private syncCrowdDuck(): void {
+    if (!this.ctx || !this.crowd) return;
+    const level = this.song ? (this.song.chant ? CHANT_CROWD_DUCK : SONG_CROWD_DUCK) : 1;
+    ramp(this.crowd.duck, level, this.ctx.currentTime, FADE_SECONDS);
+  }
+
+  /**
    * Kulüp parçası dinlenirken (kulüp sayfası, marş seçimi) menü müziği susar. Dönen fonksiyon
    * dinleme bitince çağrılır.
    */
@@ -340,13 +377,16 @@ export class SoundEngine {
           this.chantBus ??= createChantBus(ctx, bus);
           src.connect(gain).connect(this.chantBus);
         } else src.connect(gain).connect(bus);
-        const current = { src, gain };
+        const current = { src, gain, chant };
         src.onended = () => {
           gain.disconnect();
-          if (this.song === current) this.song = null;
+          if (this.song !== current) return;
+          this.song = null;
+          this.syncCrowdDuck();
         };
         src.start(ctx.currentTime + 0.02);
         this.song = current;
+        this.syncCrowdDuck();
       })
       .catch(() => undefined);
   }
@@ -435,6 +475,17 @@ export class SoundEngine {
         this.playApplause(when + 0.35, 0.8);
         this.swellCrowd(when);
         break;
+      case "sigh":
+        playOoh(ctx, this.noise, bus, when, false, 0.45);
+        break;
+      case "clap":
+        this.playApplause(when + 0.15, 0.22, 2);
+        break;
+      case "save":
+      case "bigSave":
+        playOoh(ctx, this.noise, bus, when, cue === "bigSave");
+        this.playApplause(when + 0.5, cue === "bigSave" ? 0.5 : 0.35, 4);
+        break;
       case "chance":
       case "bigChance":
         playOoh(ctx, this.noise, bus, when, cue === "bigChance");
@@ -521,7 +572,10 @@ export class SoundEngine {
     const matchLevel = voice ? VOICE_MATCH_DUCK : 1;
     ramp(this.matchBus.gain, matchOn ? matchLevel : 0, now, FADE_SECONDS / 2);
     if (matchOn) {
-      if (!this.crowd && this.noise) this.crowd = createCrowdBed(ctx, this.noise, this.matchBus);
+      if (!this.crowd && this.noise) {
+        this.crowd = createCrowdBed(ctx, this.noise, this.matchBus);
+        this.tone = { home: 0, away: 0, hush: 0 };
+      }
       if (!this.applause) this.loadApplause();
     }
     if (this.crowd) {
@@ -600,7 +654,8 @@ export class SoundEngine {
       });
   }
 
-  private playApplause(when: number, level: number): void {
+  /** Alkış; `seconds` verilirse o kadar sonra söner. */
+  private playApplause(when: number, level: number, seconds?: number): void {
     const ctx = this.ctx;
     if (!ctx || !this.applause || !this.matchBus) return;
     const src = ctx.createBufferSource();
@@ -610,6 +665,10 @@ export class SoundEngine {
     src.connect(g).connect(this.matchBus);
     src.onended = () => g.disconnect();
     src.start(when);
+    if (seconds === undefined) return;
+    g.gain.setValueAtTime(level, when + seconds * 0.5);
+    g.gain.linearRampToValueAtTime(0, when + seconds);
+    src.stop(when + seconds);
   }
 
   /** Parçanın çözülmüş hali; bellekte son `SONG_CACHE` parça tutulur. */
@@ -639,6 +698,7 @@ export class SoundEngine {
     const ctx = this.ctx;
     if (!s || !ctx) return;
     this.song = null;
+    this.syncCrowdDuck();
     const now = ctx.currentTime;
     ramp(s.gain.gain, 0, now, SONG_FADE);
     s.src.stop(now + SONG_FADE + 0.05);

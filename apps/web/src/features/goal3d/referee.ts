@@ -1,3 +1,4 @@
+import { kitWithImageNow } from "./kit-image";
 import { PITCH_LENGTH, PITCH_WIDTH, type PositionFrame, type Side } from "@kagz/shared";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import * as THREE from "three";
@@ -113,8 +114,10 @@ function pathOf(
       let [tx, ty] = trail(frames, interval, t);
       if (foul && t > foul.t + WHISTLE && t < foul.resume - 4) {
         const away = Math.max(1, Math.hypot(x - foul.x, y - foul.y));
-        tx = foul.x + ((x - foul.x) / away) * NEAR_FOUL;
-        ty = foul.y + ((y - foul.y) / away) * NEAR_FOUL;
+        // Sakatlıkta sağlık ekibine yer açar.
+        const near = foul.resume - foul.t > 80 && t > foul.t + 9 ? NEAR_FOUL * 2.6 : NEAR_FOUL;
+        tx = foul.x + ((x - foul.x) / away) * near;
+        ty = foul.y + ((y - foul.y) / away) * near;
       }
       while (row < walls.length && walls[row]!.kick + 1.8 <= t) row++;
       const wall = walls[row];
@@ -235,6 +238,8 @@ export function refereeAt(
 /** Hakem forması: siyah; takımlardan biri koyu giyiyorsa ikisine de benzemeyen parlak renk. */
 const REFEREE_COLORS = ["#15171c", "#e8ff3a", "#22d3ee", "#ff7a59"];
 export function refereeKit(home: Kit, away: Kit): Kit {
+  home = kitWithImageNow(home);
+  away = kitWithImageNow(away);
   const rgb = (v: string) => new THREE.Color(v).convertLinearToSRGB();
   const far = (c: string) =>
     Math.min(

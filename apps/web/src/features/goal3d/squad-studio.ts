@@ -3,12 +3,14 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { loadCrestTexture } from "./crest-texture";
 import { kitWithImage } from "./kit-image";
+import { loadKitCloth } from "./kit-cloth";
 import { modelRig, type Kit, type PlayerRig } from "./players";
 
 /** Tek karelik çizimden önce forma görselinin renklerini ve armayı yükle. */
 async function prepared(subject: Subject): Promise<Subject> {
   const kit = await kitWithImage(subject.kit);
   if (kit.crest) await loadCrestTexture(kit.crest);
+  await loadKitCloth(kit);
   return { ...subject, kit };
 }
 

@@ -1,6 +1,6 @@
 import type { PlayerPublic } from "@kagz/shared";
 import { useCallback, useState, type ReactNode } from "react";
-import { PlayerCard } from "./PlayerCard";
+import { PlayerTile } from "./PlayerTile";
 import { PlayerSheet } from "./PlayerSheet";
 import type { StatusMap } from "./PlayerStatus";
 import { SquadTable } from "./SquadTable";
@@ -15,7 +15,7 @@ export interface SquadSection {
 }
 
 /**
- * Kadro: mobilde kart listesi, masaüstünde (md+) tablo. Bölüm verilirse (ilk 11, yedekler, kadro
+ * Kadro: mobilde yüzlü kartlar (üç sütun), masaüstünde (md+) tablo. Bölüm verilirse (ilk 11, yedekler, kadro
  * dışı) her biri ayrı başlıkla gösterilir. Bir oyuncuya dokununca oyuncu kartı açılır.
  */
 export function SquadView({
@@ -46,14 +46,13 @@ export function SquadView({
 
   return (
     <>
-      {status && <StatusLegend className="mb-3" />}
       <div className="flex flex-col gap-5 md:hidden" data-testid="squad-cards">
         {list.map((s) => (
           <Section key={s.key} section={s}>
-            <ul className="flex flex-col gap-2">
+            <ul className="grid grid-cols-3 gap-2">
               {s.players.map((p) => (
                 <li key={p.id}>
-                  <PlayerCard
+                  <PlayerTile
                     player={p}
                     note={notes?.[p.id]}
                     status={status?.[p.id]}
@@ -79,6 +78,8 @@ export function SquadView({
           </Section>
         ))}
       </div>
+
+      {status && <StatusLegend className="mt-4" />}
 
       {open && (
         <PlayerSheet
