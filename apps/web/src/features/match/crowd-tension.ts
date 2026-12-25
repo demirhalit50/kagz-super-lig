@@ -146,6 +146,8 @@ export function crowdTension(
     else if (last.type === "shot" && age < HUSH_SECONDS) level = Math.max(level, 0.85);
     else if (RELIEF_EVENTS.has(last.type)) level *= 0.2;
     else if (last.type === "foul") level *= 0.7;
+    // Oyun durdu (sakatlık, uzayan duran top): kalabalık uzun süre yüksekte takılı kalmaz.
+    if (last.type !== "penalty") level *= 1 - 0.75 * smooth(12, 40, age);
   }
 
   // Son çeyrekte, skor yakınsa her atak daha gergin.

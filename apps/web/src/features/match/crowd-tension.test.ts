@@ -57,6 +57,10 @@ describe("tribün gerilimi", () => {
     expect(at([800, 340], pass, 1, clear).home).toBeGreaterThan(at([800, 340], pass).home + 0.2);
     expect(at([940, 340], [event("penalty", "home")]).home).toBeGreaterThanOrEqual(0.9);
     expect(at([1050, 0], [event("corner", "home")]).home).toBeGreaterThanOrEqual(0.55);
+    // Uzayan duraklamada beklenti söner.
+    const corner = [event("corner", "home")];
+    const waiting = crowdTension([frame(0, [1050, 0])], 0.5, corner, 1, 60).home;
+    expect(waiting).toBeLessThan(0.2);
     const late = (goals: number) => {
       const events = Array.from({ length: goals }, () => event("goal", "home"));
       events.push(event("halfTime", null, 2700), event("pass", "home", 5300));
