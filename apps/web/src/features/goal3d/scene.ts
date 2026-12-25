@@ -10,6 +10,7 @@ import { upcomingStep } from "./gait";
 import { upperTier, supporterFlags } from "./upper-tier";
 import { renderPortrait } from "./portrait";
 import { frameGoal, goalMoment } from "./goal-moment";
+import { apart, lyingFoul, ROOM } from "./apart";
 import { stride } from "./stride";
 import { ballInNet, frameKnock, goalMesh, netImpact, overRoof } from "./goal";
 import { contactShadows, perimeter } from "./pitch-details";
@@ -848,7 +849,13 @@ export function createGoalScene(
       // Yakında bütün kameralarda çap 22 cm. Uzakta görünürlük için
       // yapılan büyütme kramponla temas ölçüsünü değiştirmesin.
       if (opts.continuous) {
-        const extra = mode === "wide" ? 0.5 : mode === "close" ? 0 : 0.4;
+        // Uzaktan seçilsin diye büyür; kamera topa yaklaştıkça (şut, faul, sevinç) gerçek boyuna iner.
+        const apart =
+          camera.position.distanceTo(ball.mesh.position) * Math.tan((camera.fov * Math.PI) / 360);
+        const extra =
+          mode === "close"
+            ? 0
+            : (mode === "wide" ? 0.5 : 0.4) * THREE.MathUtils.smoothstep(apart, 7, 17);
         ball.mesh.scale.setScalar(1 + extra * footInfluence);
       }
       // Köşe yayındaki, elde tutulan ve kavisli uçan top (corner-scene.ts, throw-in.ts).
@@ -866,6 +873,18 @@ export function createGoalScene(
       const roof = knock && overRoof(knock, t, ballHeight);
       if (roof) ballHeight = roof.height;
       if (hit) [bx, ballHeight, bz] = ballInNet(hit, bx, ballHeight, bz);
+      // Yatanın üstüne top düşmez, faulü yapan basmaz (apart.ts).
+      const lying = live && track ? lyingFoul(track.fouls, t) : undefined;
+      let bed: { x: number; z: number } | undefined;
+      if (lying) {
+        const { side, slot } = lying.foul.victim;
+        // Düşüş gövdeyi ayak yerinden ileri taşır: boşluk kalçanın çevresindedir.
+        const { x, z } =
+          teams[side][slot]!.pelvis?.getWorldPosition(shadowPoint) ??
+          teams[side][slot]!.group.position;
+        bed = { x, z };
+        if (ballHeight < 0.6 && !held) [bx, bz] = apart(bx, bz, bed, ROOM.ball, lying.weight);
+      }
       const radius = BALL_R * ball.mesh.scale.x;
       // Oyun durmuşken top kendiliğinden yerine kaymaz: yeni top duran topun yerine konur.
       ball.mesh.visible = !(record as PlayFrame).hidden || (held?.weight ?? 0) > 0.99;
@@ -903,6 +922,8 @@ export function createGoalScene(
           const guard = guards[side][i];
           x += guard?.dx ?? 0;
           z += guard?.dz ?? 0;
+          if (bed && lying && side === lying.foul.fouler.side && i === lying.foul.fouler.slot)
+            [x, z] = apart(x, z, bed, ROOM.fouler, lying.weight);
           // Kaleci uçarken sınırlanmaz.
           if (live && i > 0) {
             const at = strides[side][i];
