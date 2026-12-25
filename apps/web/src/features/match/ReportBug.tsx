@@ -79,7 +79,7 @@ export function ReportBug({
               )
             }
           >
-            <div role="group" aria-label="Neyde hata var?" className="grid grid-cols-2 gap-2">
+            <div role="group" aria-label="Neyde hata var?" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {BUG_KINDS.map((k) => (
                 <button
                   key={k}
@@ -98,7 +98,7 @@ export function ReportBug({
             <textarea
               aria-label="Ne gördün? (isteğe bağlı)"
               placeholder="Ne gördün? (isteğe bağlı)"
-              className={cn(fieldClass, "min-h-20")}
+              className={cn(fieldClass, "min-h-16 sm:min-h-11")}
               maxLength={BUG_NOTE_MAX}
               value={note}
               onChange={(e) => setNote(e.target.value)}
