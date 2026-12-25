@@ -96,9 +96,10 @@ it.each([false, true])("top ağın içinde kalır, durur ve yere iner (telefon %
   ] as const)
     for (const pace of [9, 20, 34])
       for (const across of [-12, 0, 12]) {
-        const run = catchBall({ at: [0.02, y, z], speed: [pace, -1, across] });
+        const force = pace > 30 ? 1 : pace > 15 ? 0.5 : 0;
+        const run = catchBall({ at: [0.02, y, z], speed: [pace, -1, across], force });
         for (let t = 0.05; t < NET_SECONDS; t += t < 1 ? 0.05 : 0.5) {
-          goal.update({ side: 1, age: t, run }, undefined, t);
+          goal.update({ side: 1, age: t, run, force }, undefined, t);
           mesh.geometry.boundingBox = null;
           const ball = run.ball(t);
           if (outside(mesh, ball))
@@ -132,4 +133,18 @@ it("sert şut önce daha çabuk yol alır ve aynı anda aynı hedefe ulaşır", 
   expect(x(hard, 9)).toBe(x(shot, 9));
   expect(x(hard, 9.35)).toBeGreaterThan(x(shot, 9.35));
   expect(x(hard, 10)).toBeCloseTo(x(shot, 10));
+});
+
+it("vuruş sertleştikçe ağ derine gerilir ve top arka ağda yukarı sarar", () => {
+  const depth = (force: number) => {
+    const run = catchBall({ at: [0, 1, 1], speed: [30, 0, 0], force });
+    const seen = Array.from({ length: 100 }, (_, n) => run.ball(n / 100));
+    return {
+      deep: Math.max(...seen.map((b) => b[0] - backAt(b[1], b[2]))),
+      high: Math.max(...seen.map((b) => b[1])),
+    };
+  };
+  const [soft, hard] = [depth(0), depth(1)];
+  expect(hard.deep).toBeGreaterThan(soft.deep + 0.15);
+  expect(hard.high).toBeGreaterThan(soft.high + 0.4);
 });

@@ -388,6 +388,30 @@ export function flightLift(kind: StrikeKind | undefined, rise: number, u: number
   return rise * u * (1 - u);
 }
 
+const FORCE: Record<string, number> = {
+  rocket: 1,
+  bicycle: 0.95,
+  knuckle: 0.92,
+  instep: 0.88,
+  volley: 0.88,
+  dip: 0.82,
+  low: 0.78,
+  toe: 0.7,
+  penaltyKick: 0.7,
+  curl: 0.62,
+  outside: 0.6,
+  finesse: 0.5,
+  header: 0.45,
+  placed: 0.42,
+  tap: 0.25,
+  chip: 0,
+  panenka: 0,
+};
+/** Vuruşun ağdaki şiddeti, 0–1: füze ağı sonuna kadar gerer, aşırtma yalnızca okşar. */
+export function strikeForce(kind: string | undefined, power: number) {
+  return (FORCE[kind ?? ""] ?? 0.55) * Math.min(1, 0.45 + 0.6 * power);
+}
+
 /** Yayın büyüklüğü (m): tür, yol ve uçuş süresi. */
 export function flightRise(
   kind: StrikeKind | undefined,

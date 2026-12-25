@@ -44,10 +44,15 @@ function looseness(d: number, y: number, z: number) {
   );
 }
 
+/** Direğe yakın ip gergindir: sert golün fazladan esnemesi orada söner. */
+const inner = (z: number) => 1 - smoothstep(Math.abs(z), 2.5, 3.35);
+
 /** Topun çizgiyi geçtiği andaki yeri ve hızı (m, m/sn). */
 export interface Entry {
   at: Vec;
   speed: Vec;
+  /** Şutun şiddeti, 0–1: sert vuruşta ağ daha derin gerilir ve top ağa tırmanır. */
+  force?: number;
 }
 const STEP = 1 / 240;
 const SECONDS = 5;
@@ -60,13 +65,15 @@ const WAVE = 8.5;
  * Topun ağla karşılaşması: ağ yumuşak bir yay gibi topu durdurur, top düşer, sekip yuvarlanarak
  * durur. Ağ, top bırakınca sönen salınımla yerine döner. Sabit adımla hesaplanır (belirlenimci).
  */
-export function catchBall({ at, speed }: Entry) {
+export function catchBall({ at, speed, force = 0 }: Entry) {
   const p = [...at],
     v = [...speed];
   const net = [0, 0, 0],
     swing = [0, 0, 0],
     pen = [0, 0, 0],
     touch = [...at];
+  // Sert top arka ağa saplanınca eğimi boyunca yukarı sarar; bir kez, ilk temasta.
+  let climb = force > 0 ? 5.2 * force * smoothstep(speed[0], 12, 26) : 0;
   const count = SECONDS / STEP;
   const track = new Float32Array((count + 1) * FIELDS);
   for (let n = 0; n <= count; n++) {
@@ -79,30 +86,45 @@ export function catchBall({ at, speed }: Entry) {
     const rest = p.map((n, i) => n - Math.max(0, pen[i]!) * (i === 2 ? side : 1));
     const loose = looseness(rest[0]!, rest[1]!, rest[2]!);
     const stiff = 1 / Math.max(0.3, loose);
+    // Direğe yakın ip sert golde de aynı gerginliktedir.
+    const soft = 1 - 0.28 * force * loose * inner(rest[2]!);
     let held = false;
     for (let i = 0; i < 3; i++) {
       const way = i === 2 ? side : 1;
       // Direğe ve tabana yakın ip esnemez: top düştükçe cebin eğiminde içeri kayar.
-      const spare = pen[i]! - (1.9 * loose ** 2 + 0.02);
+      // Arkada gergi direğine varmadan durur.
+      const spare = Math.max(pen[i]! - (1.9 * loose ** 2 + 0.02), i === 0 ? p[0]! - 3.45 : 0);
       if (spare > 0) {
         p[i] = p[i]! - way * spare;
         pen[i] = pen[i]! - spare;
         if (v[i]! * way > 0) v[i] = 0;
+        // İp de topla birlikte durur: serbest kalıp topun ötesine savrulmaz.
+        swing[i] = 0;
+        net[i] = Math.sign(net[i]!) * Math.min(Math.abs(net[i]!), pen[i]! + 0.1);
       }
       const reach = pen[i]!;
       held ||= reach > 0;
       if (reach > 0 && reach >= net[i]! * way - 0.002) {
         const out = v[i]! * way;
         // Geri itiş zayıftır: ağ topu yakalar, sahaya geri fırlatmaz.
-        const push = (20 * reach + 480 * reach ** 3) * (out > 0 ? 1 : 0.22) + 9 * out;
+        const deep = i === 2 ? 0 : force * smoothstep(reach, 0.12, 0.4);
+        const spring = 20 * reach + 480 * reach ** 3;
+        const push =
+          out > 0
+            ? (i === 0 ? soft : 1) * (spring + 9 * out)
+            : (0.22 - 0.16 * deep) * spring + (9 + 5 * deep) * out;
         v[i] = v[i]! - way * push * stiff * STEP;
         net[i] = reach * way;
         swing[i] = v[i]!;
       } else {
-        // Serbest kalan ağ sönerek sallanır.
-        swing[i] = swing[i]! - (52 * net[i]! + 2 * swing[i]!) * STEP;
+        // Serbest kalan ağ sönerek sallanır; sert golde daha uzun.
+        swing[i] = swing[i]! - (52 * net[i]! + (2 - 0.8 * force) * swing[i]!) * STEP;
         net[i] = net[i]! + swing[i]! * STEP;
       }
+    }
+    if (climb && pen[0]! > 0.05) {
+      v[1] = v[1]! + climb * loose * inner(p[2]!) * (1 - smoothstep(p[1]!, 1, 1.9));
+      climb = 0;
     }
     if (held) {
       for (let i = 0; i < 3; i++) {
@@ -139,7 +161,8 @@ export function catchBall({ at, speed }: Entry) {
       const cd = field(t, 6),
         cy = field(t, 7),
         cz = field(t, 8);
-      const gap = Math.hypot(q[0] - cd, q[1] - cy, q[2] - cz);
+      // Sert şutta cep dikey uzar: ağ dipten tavana kadar topa sarılır.
+      const gap = Math.hypot(q[0] - cd, (q[1] - cy) * (1 - 0.6 * force * inner(cz)), q[2] - cz);
       const far = Math.max(0, gap - 0.36);
       // Bağlı ip yerinde kalır; topun hemen çevresi topla birlikte gider.
       const slack = looseness(q[0], q[1], q[2]);
@@ -155,7 +178,10 @@ export function catchBall({ at, speed }: Entry) {
         const pull = field(then, i);
         return pull * fade * (pull * way < 0 ? 0.3 : 1);
       };
-      return out.set(sway(3, 1), sway(4, 1), sway(5, Math.sign(cz) || 1));
+      out.set(sway(3, 1), sway(4, 1), sway(5, Math.sign(cz) || 1));
+      // Geriye çekilen arka ağ tavanı da kaldırıp indirir.
+      out.y += 0.22 * force * out.x * smoothstep(q[1], cy + 0.35, 2.5);
+      return out;
     },
   };
 }

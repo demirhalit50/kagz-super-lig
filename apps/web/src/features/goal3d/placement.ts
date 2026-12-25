@@ -102,11 +102,19 @@ export function stepOffset(step: SideStep, t: number) {
 
 // Alçak, bel hizası ve üst köşe. Yanal tercihten bağımsız örnekle.
 // Çok kısa uçuşta ve zaten yükselmiş hava topunda mevcut yayı koru.
-export function finishHeight(a: Aim, original: number) {
+// Sert şutta üst köşenin payı büyür: jenerik gol topun çatala gitmesidir.
+export function finishHeight(a: Aim, original: number, power = 0.75) {
   if (a.duration < 0.32 || Math.abs(a.tz) >= 2.75) return original;
   const r = (variation(a) * 31.7) % 1;
+  const far = Math.hypot(a.tx - a.x, a.tz - a.z) >= 9;
+  const top = power >= 0.85 && far ? 0.42 : 0.7;
+  const low = top - 0.26;
   const height =
-    r < 0.44 ? 0.15 + 0.8 * r : r < 0.7 ? 0.68 + 2.2 * (r - 0.44) : 1.69 + 1.35 * (r - 0.7);
+    r < low
+      ? 0.15 + (0.35 * r) / low
+      : r < top
+        ? 0.68 + 2.2 * (r - low)
+        : 1.69 + (0.41 * (r - top)) / (1 - top);
   return 0.88 * height + 0.12 * original;
 }
 

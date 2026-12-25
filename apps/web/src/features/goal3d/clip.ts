@@ -8,6 +8,7 @@ import {
   stepOffset,
   type SideStep,
 } from "./placement";
+import { inOffFrame, type FramePart } from "./off-frame";
 import type { PassPlan } from "./pass-kinds";
 import { passSpot, type GroundPass, type Crossing } from "./ground-pass";
 import { recoverHeader, markAir, planAir, reception, type AirPlay, type Delivery } from "./aerial";
@@ -407,6 +408,8 @@ export interface ClipAction {
   kick?: { foot: number; power: number; height: number; pass?: "first" | "open" | "return" };
   /** Golde top kaleciyi geçtikten sonra da ağlara doğru yol alır. */
   lineAt?: number;
+  /** Gol direkten girdi (off-frame.ts). */
+  frame?: FramePart;
   /** Vuruş anında top kaleciyi zaten geçmiş. Çizgiyi izle, dalış üretme. */
   passedKeeper?: boolean;
   /** Temasta kaleciye göre yanal mesafe ve topun yerden yüksekliği (m). */
@@ -996,6 +999,12 @@ export function alignActions(
     const seed = variation(aim);
     if (goal && kick.kind === "strike" && tz !== rawZ)
       tz = openFinish(tz, x, z, tx, keeperX, keeperZ, seed);
+    const frame =
+      goal && kick.target && kick.kind !== "header" ? inOffFrame(save.shotSeq, aim, tz) : undefined;
+    if (frame) {
+      tz = frame.z;
+      save.frame = frame.part;
+    }
     if (kick.kind === "penaltyKick") {
       save.penaltySet = { release };
     }
@@ -1046,7 +1055,8 @@ export function alignActions(
     }
     if (length < 2 || end <= release || length / (end - release) > 48) continue;
     if (goal && tz !== rawZ && kick.target) {
-      const height = finishHeight(aim, kick.target.height);
+      const height =
+        frame?.height ?? finishHeight(aim, kick.target.height, kick.kick?.power ?? 0.75);
       kick.target = { ...kick.target, height };
       save.reach = { ...save.reach, height };
     }
