@@ -51,7 +51,7 @@ it("topun panelleri dışa dönük ve dikişlerde kapalı", () => {
 it.each([-52.5, 52.5])("file kale ağzını kapatmaz ve sahanın dışında kalır (x=%s)", (x) => {
   const goal = goalMesh(x);
   goal.updateMatrixWorld();
-  const net = goal.children.find((o) => o instanceof THREE.LineSegments) as THREE.LineSegments;
+  const net = goal.getObjectByName("net") as THREE.Mesh;
   const pos = net.geometry.getAttribute("position");
   const p = new THREE.Vector3();
   let minDepth = Infinity,
@@ -64,7 +64,8 @@ it.each([-52.5, 52.5])("file kale ağzını kapatmaz ve sahanın dışında kal�
     back = Math.max(back, depth);
     if (depth < 1.5 && p.y < 2.44 && Math.abs(p.z) < 3.66) obstructed = true;
   }
-  expect(minDepth).toBeGreaterThanOrEqual(-1e-6);
+  // Ağın ipi direğe sarılır: çizginin en çok 1 cm önüne taşabilir.
+  expect(minDepth).toBeGreaterThanOrEqual(-0.01);
   expect(back).toBeGreaterThan(2);
   expect(obstructed).toBe(false);
 });
