@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { SHOT_KMH_MAX, shotReadings, toShotSpeedEvent } from "@kagz/shared";
+import { pickHardest, SHOT_KMH_MAX, shotReadings, toShotSpeedEvent } from "@kagz/shared";
 import { setupServer } from "msw/node";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -48,19 +48,18 @@ function closeCurrentWeek(from: string) {
 }
 
 describe("haftanın en sert şutu (mock)", () => {
-  it("bitmiş haftanın lig maçından; maç kaydındaki okumayla aynı ve ondan hızlısı yok", async () => {
+  it("bitmiş haftanın lig maçından; değerler o maçın kendi ekranındakiyle aynı", async () => {
     const { current, hardestShot } = await api.getGoalOfWeek();
     expect(hardestShot).toMatchObject({ season: current!.season, week: current!.week });
-    const week = fixtures.filter(
-      (f) => f.status === "played" && weekStart(f.scheduledAt) === current!.from,
-    );
-    expect(week.map((f) => f.id)).toContain(hardestShot!.fixtureId);
-    const all = [];
-    for (const f of week) {
-      const m = await api.getMatch({ params: { fixtureId: f.id } });
-      all.push(...shotReadings(m.events.map(toShotSpeedEvent), m.shotPowers));
-    }
-    expect(Math.max(...all.map((r) => r.kmh ?? 0))).toBe(hardestShot!.kmh);
+    const m = await api.getMatch({ params: { fixtureId: hardestShot!.fixtureId } });
+    expect(weekStart(m.fixture.scheduledAt)).toBe(current!.from);
+    const all = shotReadings(m.events.map(toShotSpeedEvent), m.shotPowers);
+    expect(pickHardest(all)).toMatchObject({
+      t: hardestShot!.t,
+      kmh: hardestShot!.kmh,
+      meters: hardestShot!.meters,
+      playerId: hardestShot!.playerId,
+    });
     expect(hardestShot!.kmh).toBeLessThanOrEqual(SHOT_KMH_MAX);
   });
 

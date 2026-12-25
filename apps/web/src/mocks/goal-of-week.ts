@@ -5,11 +5,12 @@ import type {
   GoalCandidate,
   GoalOfWeek,
   GoalOfWeekOverview,
+  MatchEvent,
   User,
   VoteGoalOfWeekBody,
 } from "@kagz/shared";
 import { findPlayer } from "./admin-corrections";
-import { quickResult, shotPowersOf } from "./data";
+import { matchDetail, quickResult, shotPowersOf } from "./data";
 
 /** İstanbul UTC+3 (yaz saati yok). */
 const IST = 3 * 3600_000;
@@ -157,20 +158,27 @@ export function goalOfWeek(all: Fixture[], user: User | null, limit: number): Go
   };
 }
 
-/** Haftanın lig maçlarındaki en sert isabetli şut (sunucuyla aynı seçim). */
-export function hardestShot(w: Pick<Week, "season" | "week" | "fixtures">): HardestShot | null {
-  const list = w.fixtures
-    .filter((f) => f.status === "played" && !f.forfeit && (f.competition ?? "league") === "league")
-    .sort((a, b) => Date.parse(a.scheduledAt) - Date.parse(b.scheduledAt))
-    .flatMap((f) => {
-      const events = quickResult(f).events;
-      return shotReadings(events.map(toShotSpeedEvent), shotPowersOf(f)).map((r) => ({
+/**
+ * Haftanın lig maçlarındaki en sert isabetli şut (sunucuyla aynı seçim). Mock'ta maç, konumsuz hızlı
+ * kayıttan bulunur (altı maçı konumlu oynatmak ana sayfayı yavaşlatır); konumsuz kayıtta top yeri
+ * kabadır, bu yüzden şut o maçın ekrandakiyle aynı konumlu kaydından okunur.
+ */
+function hardestShot(w: Week): HardestShot | null {
+  const read = (f: Fixture, events: MatchEvent[]) =>
+    pickHardest(
+      shotReadings(events.map(toShotSpeedEvent), shotPowersOf(f)).map((r) => ({
         ...r,
         f,
         event: events.find((e) => e.seq === r.outcomeSeq)!,
-      }));
-    });
-  const best = pickHardest(list);
+      })),
+    );
+  const rough = pickHardest(
+    w.fixtures
+      .filter((f) => !f.forfeit && (f.competition ?? "league") === "league")
+      .sort((a, b) => Date.parse(a.scheduledAt) - Date.parse(b.scheduledAt))
+      .flatMap((f) => read(f, quickResult(f).events) ?? []),
+  );
+  const best = rough && read(rough.f, matchDetail(rough.f).events);
   if (!best) return null;
   const home = best.side === "home";
   return {
