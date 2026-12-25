@@ -499,7 +499,9 @@ export function planCover(
         const x = f[side][j]!,
           y = f[side][j + 1]!;
         if (!(x > 0 && x < L && y > 0 && y < W)) continue;
-        const bound = 1 - staged(scenes, side, j / 2, t);
+        // Çizginin dışından giren (taç atan) oyuncu şekle yavaşça katılır.
+        const edge = clamp(Math.min(x, L - x, y, W - y) / 25, 0, 1);
+        const bound = edge * (1 - staged(scenes, side, j / 2, t));
         const shift = (index: number) =>
           bound *
           ((1 - k) * samples[i]![side][index]! + k * samples[i + 1]![side][index]!) *

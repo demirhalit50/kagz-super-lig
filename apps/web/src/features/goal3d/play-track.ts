@@ -655,6 +655,26 @@ export function heldBetween(
   return { from: legs[k]!.b.t, until: legs[k + 1]?.a.t ?? Infinity };
 }
 
+/** Topun ayakta kaldığı sürenin iki ucu; top o an kimsenin ayağında değilse `undefined`. */
+export function possession(frames: PositionFrame[], interval: number, t: number) {
+  if (!plays.has(frames)) return;
+  const { holder, legs, legOf } = trackOf(frames, interval);
+  const i = clamp(Math.floor(t / interval + 1e-6), 0, frames.length - 1);
+  const k = holder[i]!;
+  if (k < 0) return;
+  let from = i;
+  let until = i;
+  while (from > 0 && i - from < 4 && holder[from - 1] === k) from--;
+  while (until + 1 < holder.length && until - i < 4 && holder[until + 1] === k) until++;
+  const out = legs[legOf[until]!]?.a.t;
+  return {
+    who: whoOf(k),
+    from: from * interval,
+    until:
+      out !== undefined && Math.abs(out - until * interval) < interval ? out : until * interval,
+  };
+}
+
 /** Topun bu oyuncunun ayağından `t` yakınında çıktığı an; vuruş örnekleme adımına takılmasın. */
 export function departure(frames: PositionFrame[], interval: number, who: Who, t: number) {
   if (!plays.has(frames)) return;

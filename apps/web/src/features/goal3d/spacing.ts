@@ -42,6 +42,44 @@ function separationAngle(motion: Movement, t: number, a: Slot, b: Slot) {
   return from.angle + arc * clamp((t - from.t) / (to.t - from.t), 1);
 }
 
+/**
+ * İkilinin kayıttaki en yakın geçişi: bağıl koşunun ekseni (birim) ve hangi yandan geçtikleri.
+ * Karşılaşma boyunca sabittir. Bağıl hız azsa (yan yana koşu) ağırlığı söner.
+ */
+function crossing({ frames, interval }: Movement, t: number, a: Slot, b: Slot) {
+  const rel = (i: number) => {
+    const f = frames[i];
+    return f && [f[a.side][a.j]! - f[b.side][b.j]!, f[a.side][a.j + 1]! - f[b.side][b.j + 1]!];
+  };
+  /** `i`–`i+1` aralığındaki en yakın an. */
+  const nearest = (i: number) => {
+    const p = rel(i);
+    const q = rel(i + 1);
+    if (!p || !q) return;
+    const vx = q[0]! - p[0]!;
+    const vz = q[1]! - p[1]!;
+    const n = vx * vx + vz * vz;
+    const u = n ? clamp(-(p[0]! * vx + p[1]! * vz) / n, 1) : 0;
+    return { d: Math.hypot(p[0]! + u * vx, p[1]! + u * vz), p, vx, vz };
+  };
+  let i = Math.min(frames.length - 2, Math.max(0, Math.floor(t / interval)));
+  let best = nearest(i);
+  if (!best) return;
+  const step = (nearest(i + 1)?.d ?? Infinity) < best.d ? 1 : -1;
+  for (let n = 0; n < 4; n++) {
+    const next = nearest(i + step);
+    if (!next || next.d >= best.d) break;
+    best = next;
+    i += step;
+  }
+  const speed = Math.hypot(best.vx, best.vz);
+  const weight = clamp((speed / interval - 14) / 14, 1);
+  if (!weight) return;
+  const vx = best.vx / speed;
+  const vz = best.vz / speed;
+  return { vx, vz, weight, sign: best.p[0]! * vz - best.p[1]! * vx < -0.15 ? -1 : 1 };
+}
+
 /** Görüntü karesinde omuz mesafesini koru. Hızları önceki çizimden değil maç
  * saatinin iki yanından ölç ki geri sarma ve ağır çekim aynı yolu izlesin. */
 export function spacePlayers(frame: PositionFrame, t: number, mirror: number, motion?: Movement) {
@@ -120,16 +158,24 @@ export function spacePlayers(frame: PositionFrame, t: number, mirror: number, mo
                 push = width - dx * nx - dz * nz;
               }
             }
-            if (speed > 5 && speed < 55) {
-              const across = (dx * vz - dz * vx) / speed;
-              const along = (dx * vx + dz * vz) / speed;
-              // Tam karşılaşmada eşitliği sabit yuva sırasıyla boz.
-              const sign = across < -0.15 ? -1 : 1;
-              const room = width * Math.max(0, 1 - (along / 18) ** 2) ** 2;
-              if (Math.abs(across) < room) {
-                nx = (sign * vz) / speed;
-                nz = (-sign * vx) / speed;
-                push = room - across * sign;
+            // Yan yana geçişin yönü ve ekseni karşılaşmanın kendisinden gelir: anlık hızdan
+            // çıkarılırsa ikili tam kesişirken yan bir karede ters dönüp oyuncuyu sıçratıyordu.
+            const pass = crossing(motion, t, a, b);
+            if (pass) {
+              const { vx, vz, sign } = pass;
+              const across = mirror * (dx * vz - dz * vx);
+              const along = mirror * (dx * vx + dz * vz);
+              const reach =
+                Math.max(0, 1 - (along / 18) ** 2) ** 2 *
+                (1 - clamp((Math.abs(across) - width) / (18 - width), 1)) *
+                pass.weight *
+                // Yerleşim ikiliyi öteki yana aldıysa oradan geçer, geri çekilmez.
+                (1 - clamp((-across * sign - 2) / 6, 1));
+              const room = reach * (width - across * sign);
+              if (room > 0) {
+                nx = mirror * sign * vz;
+                nz = -mirror * sign * vx;
+                push = room;
               }
             }
           }

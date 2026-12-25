@@ -7,7 +7,7 @@ import {
   type Side,
 } from "@kagz/shared";
 import { eventCountAt, lineupsAt } from "../match/replay";
-import { describePlay, heldBetween, playFrame, trackOf } from "./play-track";
+import { describePlay, heldBetween, playFrame, possession, trackOf } from "./play-track";
 import type { Encounter } from "./encounter";
 import { ACTION_LEAD, alignActions, toWorld, type ClipAction } from "./clip";
 import { passLane, recordedCrossing } from "./ground-pass";
@@ -155,8 +155,14 @@ export function planDuels(
     if (!slot) continue;
     const player = { side, slot };
     const opp = list[other].find((p) => p.playerId === e.targetPlayerId)?.slot;
+    const scene =
+      kind === "control" ? undefined : encounters.find((v) => v.seq === e.seq && v.kind === e.type);
     const rival: Player | undefined =
-      kind !== "control" && opp ? { side: other, slot: opp } : undefined;
+      scene?.kind === "dribble"
+        ? scene.defender
+        : kind !== "control" && opp
+          ? { side: other, slot: opp }
+          : undefined;
     if (kind === "poke" && !rival) continue;
     // Takımın gerçek pas zinciri. Araya çalım, top kaybı, oyuncu değişikliği
     // veya düdük girerse sonraki vuruştan yön ya da tempo çıkarma.
@@ -212,8 +218,6 @@ export function planDuels(
         best = score;
       }
     };
-    const scene =
-      kind === "control" ? undefined : encounters.find((v) => v.seq === e.seq && v.kind === e.type);
     if (scene) {
       at = scene.t;
       best = 0;
@@ -510,7 +514,14 @@ export function groundPlay(
   if (carrier?.slot && motion?.frames.length && height < 0.4) {
     const side = carrier.side === "home" ? "away" : "home";
     const [cx, cz] = position(frame, carrier);
-    if (Math.hypot(cx - frame.ball[0], cz - frame.ball[1]) < 13) {
+    // Açılma topla birlikte başlar ve biter: top ayaktan çıkınca bir anda sönüp sıçratmasın.
+    const held = possession(motion.frames, motion.interval, t);
+    const span = held
+      ? held.who.side === carrier.side && held.who.slot === carrier.slot
+        ? ease(held.from, held.from + 0.8, t) * (1 - ease(held.until - 0.8, held.until, t))
+        : 0
+      : 1;
+    if (span && Math.hypot(cx - frame.ball[0], cz - frame.ball[1]) < 13) {
       for (let j = 2; j < frame[side].length; j += 2) {
         const x = frame[side][j]!,
           z = frame[side][j + 1]!,
@@ -537,6 +548,7 @@ export function groundPlay(
             nearer = Math.min(nearer, Math.hypot(frame[side][k]! - cx, frame[side][k + 1]! - cz));
           }
         const room =
+          span *
           free *
           ease(3, 8, d) *
           ease(0, 9, d - nearer) *
