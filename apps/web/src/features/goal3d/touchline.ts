@@ -68,6 +68,23 @@ function flagMesh() {
   return group;
 }
 
+/** İlk yardım çantası: omuz askısıyla taşınır, çalışırken yanda yerdedir. */
+function bagMesh() {
+  const group = new THREE.Group();
+  const cloth = new THREE.MeshStandardMaterial({ color: 0xc62828, roughness: 0.75 });
+  const pale = new THREE.MeshStandardMaterial({ color: 0xf4f6f7, roughness: 0.7 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x20262c, roughness: 0.8 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.26, 0.2), cloth);
+  body.position.y = 0.13;
+  const band = new THREE.Mesh(new THREE.BoxGeometry(0.43, 0.05, 0.21), pale);
+  band.position.y = 0.15;
+  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.013, 6, 14, Math.PI), dark);
+  handle.position.y = 0.26;
+  group.add(body, band, handle);
+  for (const o of group.children) o.castShadow = true;
+  return group;
+}
+
 /** Tabela: solda çıkan (kırmızı), sağda giren (yeşil) numara. */
 function boardMesh() {
   const canvas = document.createElement("canvas");
@@ -147,10 +164,14 @@ export function touchline(
   const medicKit: Kit = {
     primary: "#c8f53c",
     secondary: "#1d2a33",
-    sleeve: "#c8f53c",
-    collarColor: "#1d2a33",
+    wear: "track",
   };
   const medics = [0, 1].map((i) => person(`medic-${i}`, "home", medicKit));
+  // Çantayı birinci görevli taşır.
+  const bag = bagMesh();
+  bag.visible = false;
+  scene.add(bag);
+  const carry = medics[0]!.group.getObjectByName("hand_r");
   const look = new THREE.Vector3();
   const aim = new THREE.Vector3();
   const hand = new THREE.Vector3();
@@ -258,7 +279,20 @@ export function touchline(
           dt,
           snap,
         );
+        if (i === 0 && rig.group.visible && carry) {
+          // Koşarken elinde sallanır, diz çökünce yanına, yere konur.
+          const down = p.gesture?.weight ?? 0;
+          const facing = rig.group.rotation.y;
+          carry.getWorldPosition(hand);
+          bag.position.set(
+            hand.x + (rig.group.position.x + 0.62 * Math.cos(facing) - hand.x) * down,
+            Math.max(0, hand.y - 0.36) * (1 - down),
+            hand.z + (rig.group.position.z - 0.62 * Math.sin(facing) - hand.z) * down,
+          );
+          bag.rotation.y = facing + Math.PI / 2 - 1.2 * down;
+        }
       });
+      bag.visible = !!care && medics[0]!.group.visible;
 
       for (const { who, rig, flag, arm } of lines) {
         arm.restore();
@@ -322,6 +356,7 @@ export function touchline(
           seen.delete(w.rig);
           w.rig.setIdentity?.(e.player.playerId, e.player.position);
           w.rig.setNumber?.(e.player.shirtNumber ?? undefined);
+          w.rig.setWear?.(undefined);
         }
         place(w.rig, e, m, t, dt, snap);
       }
@@ -351,6 +386,8 @@ export function touchline(
             w.key = key;
             w.rig.setIdentity?.(player.playerId, player.position);
             w.rig.setNumber?.(player.shirtNumber ?? undefined);
+            // Isınırken eşofman ve yelek; oyuna girerken forması.
+            w.rig.setWear?.("bib");
             stand(w.rig, warmupAt(side, i, t), t, dt, snap);
           });
       }

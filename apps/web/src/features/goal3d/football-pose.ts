@@ -1,3 +1,4 @@
+import { cheerPose, type CheerPose } from "./cheer";
 import type { Signal } from "./intent";
 import type { MatchPosture } from "./match-posture";
 import type { ShotSteps } from "./shot-steps";
@@ -248,10 +249,66 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     ground(true);
     body.position.y = THREE.MathUtils.lerp(y, body.position.y, w);
   }
-  function signal({ kind, weight: w, hand, beat = 0 }: Signal, gaze: number, speed: number) {
+  /** Sevinç ve baraj duruşu (cheer.ts): kollar, gövde, dizler ve sıçrama. */
+  function cheer(p: CheerPose, w: number) {
+    const group = body.parent;
+    const [left, right] = armBones;
+    if (!group || !left || !right || w <= 0) return;
+    bend("spine_01", w * 0.7, p.spine[0] * 0.6, p.spine[1] * 0.4);
+    bend("spine_02", w, p.spine[0] * 0.7, p.spine[1] * 0.7);
+    bend("neck_01", w, p.neck[0], p.neck[1]);
+    // Havadayken bacaklar hafif toplanır, biri ötekinden geride.
+    const air = Math.min(1, p.hop / 0.12);
+    for (const sign of [1, -1]) {
+      const end = sign === 1 ? "_l" : "_r";
+      const tuck = air * (sign === 1 ? 0.62 : 0.24);
+      const fold = Math.max(p.crouch * 0.62, tuck * 0.5);
+      bend(
+        "thigh" + end,
+        w * (1 - p.kneel) * Math.max(air, p.crouch > 0 ? 1 : 0),
+        -fold,
+        0,
+        -sign * 0.12,
+      );
+      bend(
+        "calf" + end,
+        w * (1 - p.kneel) * Math.max(air, p.crouch > 0 ? 1 : 0),
+        fold * 1.55 + tuck,
+      );
+      bend(
+        "foot" + end,
+        w * (1 - p.kneel) * Math.max(air, p.crouch > 0 ? 1 : 0),
+        air ? 0.5 * air : -fold * 0.55,
+      );
+      if (p.kneel > 0) {
+        bend("thigh" + end, w * p.kneel, -0.1, 0, -sign * 0.2);
+        bend("calf" + end, w * p.kneel, 1.68);
+        bend("foot" + end, w * p.kneel, 0.62);
+      }
+    }
+    for (const [arm, side] of [
+      [left, p.left],
+      [right, p.right],
+    ] as const) {
+      aimArm(arm.shoulder, arm.elbow, group, ...side.upper, w);
+      aimArm(arm.elbow, arm.hand, group, ...side.fore, w);
+    }
+    if (p.crouch > 0 || p.kneel > 0 || air > 0) {
+      const y = body.position.y;
+      ground(true);
+      body.position.y = THREE.MathUtils.lerp(y, body.position.y, w);
+    }
+    body.position.y += p.hop * w;
+  }
+  function signal(
+    { kind, weight: w, hand, beat = 0, cheer: joy }: Signal,
+    gaze: number,
+    speed: number,
+  ) {
     const group = body.parent;
     if (!group) return;
     const still = w * (1 - ramp(0.8, 2.4, speed));
+    if (joy) return cheer(cheerPose(joy.kind, joy.time, joy.seed), still);
     if (kind === "slam") return slam(still, beat);
     // Çöken oyuncu: yumruğu çimde, başı önde.
     if (kind === "kneel") return slam(still, 0.56);
@@ -2103,6 +2160,7 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     offBall,
     checkRun,
     signal,
+    cheer,
     holdShirt,
     setKeeper,
     detail(enabled: boolean) {

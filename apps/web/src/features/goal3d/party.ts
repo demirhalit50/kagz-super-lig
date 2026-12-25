@@ -8,6 +8,7 @@ import {
   type Side,
 } from "@kagz/shared";
 import { interpolateFrame, lineupsAt, sidesSwapped } from "../match/replay";
+import { mateCheer, scorerCheer } from "./cheer";
 import type { ClipAction } from "./clip";
 import { toWorld } from "./clip";
 import type { Hold } from "./staging";
@@ -45,7 +46,7 @@ export interface Party {
   /** Golcünün sevindiği yer. */
   x: number;
   y: number;
-  members: { slot: number; at: number }[];
+  members: { slot: number; at: number; /** Golcüye sarılacak kadar yakın. */ near: boolean }[];
   seq: number;
   /** Kameranın durduğu yan (`y` yönünün işareti): ikinci yarıda saha çevrilir. */
   front: 1 | -1;
@@ -152,11 +153,13 @@ export function goalParties(
       const count = front ? Math.min(4, mates.length) : mates.length - 4;
       const place = count > 1 ? (front ? n : n - 4) / (count - 1) : 0.5;
       const angle = Math.PI * (front ? -0.08 + 1.16 * place : 0.12 + 0.76 * place);
-      const r = front ? 11.5 : 21;
+      // Ortadaki iki arkadaşı golcüye sarılır, yanlardakiler bir adım açıkta.
+      const near = front && (n === 1 || n === 2) && count === 4;
+      const r = near ? 6.4 : front ? 13 : 21;
       const px = clamp(x + Math.cos(angle) * r, 6, PITCH_LENGTH - 6);
       const py = clamp(y - toward * Math.sin(angle) * r, 6, PITCH_WIDTH - 6);
       const at = join(k, px, py, 0.9 + 0.25 * (k % 3));
-      return at === null ? [] : [{ slot: k, at }];
+      return at === null ? [] : [{ slot: k, at, near }];
     });
     parties.push({
       t: e.t,
@@ -181,7 +184,7 @@ export function partyActions(parties: readonly Party[], start: number, end: numb
   for (const p of parties) {
     if (p.until < start || p.t > end) continue;
     const [cx, cz] = toWorld(p.x, p.y);
-    const all = [{ slot: p.slot, at: p.t }, ...p.members];
+    const all = [{ slot: p.slot, at: p.t, near: false }, ...p.members];
     const arrived = Math.min(...p.members.map((m) => m.at), p.gathered);
     all.forEach((m, n) => {
       const first = n ? m.at - 0.4 : arrived - 0.2;
@@ -192,6 +195,7 @@ export function partyActions(parties: readonly Party[], start: number, end: numb
           slot: m.slot,
           kind: "celebrate",
           variant: p.seq + n + k,
+          cheer: n ? mateCheer(p.seq + 2 * n + k, m.near && k === 0) : scorerCheer(p.seq + k),
           duration: Math.min(duration, p.until - t),
           // Golcü kameraya, arkadaşları golcüye bakar.
           toward: n ? { x: cx, z: cz } : { x: cx, z: cz + 12 * p.front },

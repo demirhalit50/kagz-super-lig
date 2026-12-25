@@ -8,6 +8,7 @@ import {
   type Side,
 } from "@kagz/shared";
 import { sidesSwapped } from "../match/replay";
+import { fansCheer } from "./cheer";
 import type { ClipAction } from "./clip";
 import { toWorld } from "./clip";
 import type { Signal } from "./intent";
@@ -305,6 +306,7 @@ export function finaleActions(finale: Finale | null, start: number, end: number)
           slot: s.slot,
           kind: "celebrate",
           variant: s.slot + k,
+          cheer: fansCheer(s.slot + 2 * k),
           duration,
           toward: { x: far[0], z: far[1] },
         });

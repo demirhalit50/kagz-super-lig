@@ -90,7 +90,12 @@ export function dugouts(home: Kit, away: Kit): THREE.Group {
 /** Teknik direktör: koyu takım elbise, takımlar karışmasın diye yakası kulüp renginde. */
 export const coachKit = (kit: Kit, side: Side): Kit => {
   const primary = side === "home" ? "#1c222c" : "#3b424c";
-  return { primary, secondary: "#14181f", sleeve: primary, collarColor: kit.primary };
+  return {
+    primary,
+    secondary: side === "home" ? "#171c25" : "#2c323b",
+    collarColor: kit.primary,
+    wear: "suit",
+  };
 };
 
 export interface Person {
@@ -120,7 +125,13 @@ export function coachAt(
     const mine = e.side === side;
     if (e.type === "goal") {
       gesture = mine
-        ? { kind: "raise", weight: pulse(age - 0.4, 22), hand: 1 }
+        ? {
+            kind: "raise",
+            weight: pulse(age - 0.4, 22),
+            hand: 1,
+            // Yumruklarını sıkar, sonra alkışlar.
+            cheer: { kind: age < 10 ? "fists" : "clap", time: (age / 2.6) % 4.6, seed: 0.4 },
+          }
         : { kind: "regret", weight: pulse(age - 1, 22), hand: 1 };
       break;
     }

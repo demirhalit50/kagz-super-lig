@@ -1,3 +1,4 @@
+import type { Cheer } from "./cheer";
 import type { MatchEvent, PositionFrame, Side } from "@kagz/shared";
 import { ballCarrier, eventCountAt } from "../match/replay";
 import type { Movement } from "./spacing";
@@ -19,6 +20,8 @@ export type Signal = {
   hand: number;
   /** `slam`: yere vuruşun evresi (0–1; 0,5 yerde). */
   beat?: number;
+  /** `raise` yerine oynayan sevinç ve saniyesi (cheer.ts). */
+  cheer?: { kind: Cheer; time: number; seed: number };
 };
 const ease = (x: number) => {
   const u = Math.max(0, Math.min(1, x));

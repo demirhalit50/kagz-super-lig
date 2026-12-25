@@ -1,3 +1,4 @@
+import { CHEER_SECONDS, cheerPose, scorerCheer, wallPose } from "./cheer";
 import type { Signal } from "./intent";
 import { stepOffset } from "./placement";
 import { MatchPosture } from "./match-posture";
@@ -38,17 +39,23 @@ export interface Kit {
   collarColor?: string;
   /** Sırt numarasının rengi; yoksa numara çizilmez. */
   numberColor?: string;
-  /** Yüklenen ön yüz görseli: varsa renkler görselden okunur (`kit-image.ts`). */
+  /** Yüklenen ön ve arka yüz: varsa forma birebir bunlardan giydirilir (`kit-cloth.ts`). */
   imageUrl?: string;
+  backImageUrl?: string;
+  /** Forma dışındaki kıyafet (kenardakiler): takım elbise, eşofman, eşofman üstüne yelek. */
+  wear?: Wear;
   /** Göğüsteki arma: kulübün arması ya da kısa adlı kalkan (`crest-texture.tsx`). */
   crest?: KitCrest;
 }
+
+export type Wear = "suit" | "track" | "bib";
 
 export interface PlayerRig {
   group: THREE.Group;
   setIdentity?(id: string, position?: string): void;
   setDistant?(distant: boolean): void;
   setNumber?(number: number | undefined): void;
+  setWear?(wear: Wear | undefined): void;
   /** Vuruş veya kurtarış anında kramponun ya da eldivenin dünya konumu. */
   contact?: {
     point: THREE.Vector3;
@@ -171,9 +178,8 @@ const DIVE: ShotDef = {
   duration: 1.4,
 };
 
-/** Baraj zıplaması: süre ve ayakların yerden kesildiği yükseklik (m). */
+/** Baraj zıplamasının süresi. */
 const WALL_JUMP_SECONDS = 0.9;
-const WALL_JUMP_HEIGHT = 0.42;
 
 /**
  * Harekete karşılık gelen animasyon ve süresi (sn); süre `build-3d-mixamo.mjs`'teki kırpmayla
@@ -235,8 +241,8 @@ export const ONE_SHOT: Record<ActionKind, ShotDef & { fallback?: ShotDef }> = {
     },
   },
   fall: { clip: "fall", duration: 0.83 },
-  // Sevinç: golün sırasına göre üç çeşit (`celebrationSegments`), takım arkadaşları da katılır.
-  celebrate: { clip: "celebrate", duration: 4.6 },
+  // Sevinç ve barajda sıçrama animasyonsuz: duruşlar cheer.ts'de.
+  celebrate: { clip: null, duration: CHEER_SECONDS },
   // Kavgada itme: animasyonsuz, kollar ve gövde elle (`shovePose`).
   shove: { clip: null, duration: 0.7 },
   // Kavgada yumruk (yalnızca doğrudan kırmızı gören başlatan) ve yumruğu yiyenin yere yığılması.
@@ -246,7 +252,7 @@ export const ONE_SHOT: Record<ActionKind, ShotDef & { fallback?: ShotDef }> = {
     duration: KNOCKDOWN_SECONDS,
     then: [{ clip: "getup", at: KNOCKDOWN.fall + KNOCKDOWN.lie }],
   },
-  wallJump: { clip: "jump", duration: WALL_JUMP_SECONDS },
+  wallJump: { clip: null, duration: WALL_JUMP_SECONDS },
   injured: {
     clip: "trip",
     duration: LYING + 2.6,
@@ -276,43 +282,17 @@ const SEGMENT_FADE = 0.25;
  * Hareketin `el` saniyesinde hangi animasyon hangi ağırlık ve zamanda oynar. Başta ve sonda
  * `FADE` ile koşuya karışır; `then` varsa animasyonlar arasında `SEGMENT_FADE` ile geçilir.
  */
-/**
- * Sevinç çeşitleri (Burak, 2026-12-21): modeldeki üç hareketten kurulur, golün sırasından seçilir.
- * 0: kollar havada sevinç, ardından dans. 1: iki kez yumrukla zıplama, ardından sevinç.
- * 2: baştan sona dans (döngü). Aynı klip arka arkaya gelirse döngü gibi yeniden başlar.
- */
-export function celebrationSegments(variant: number): { clip: string; at: number }[] {
-  const kind = ((variant % 3) + 3) % 3;
-  if (kind === 0)
-    return [
-      { clip: "celebrate", at: 0 },
-      { clip: "dance", at: 2.4 },
-      { clip: "dance", at: 3.4 },
-    ];
-  if (kind === 1)
-    return [
-      { clip: "jump", at: 0 },
-      { clip: "jump", at: 1.25 },
-      { clip: "celebrate", at: 2.5 },
-    ];
-  return [0, 1, 2, 3, 4].map((at) => ({ clip: "dance", at }));
-}
-
 export function shotWeights(
   kind: ActionKind,
   el: number,
   pick: (clip: string) => string = (c) => c,
   def: ShotDef = ONE_SHOT[kind],
-  variant = 0,
 ): { clip: string; weight: number; time: number }[] {
   const s = def;
   if (!s.clip) return [];
   const edge = Math.max(0, Math.min(1, el / FADE, (s.duration - el) / FADE));
   if (edge <= 0) return [];
-  const segs =
-    kind === "celebrate" && s.clip === "celebrate"
-      ? celebrationSegments(variant)
-      : [{ clip: pick(s.clip), at: 0 }, ...(s.then ?? [])];
+  const segs = [{ clip: pick(s.clip), at: 0 }, ...(s.then ?? [])];
   let i = 0;
   while (i + 1 < segs.length && el >= segs[i + 1]!.at) i++;
   const cur = segs[i]!;
@@ -760,6 +740,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       appearance.setIdentity(id, position);
     },
     setNumber: appearance.setNumber,
+    setWear: appearance.setWear,
     group: g,
     update(
       x,
@@ -1070,7 +1051,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       }
       const playing =
         act && def && !proceduralSave && !act.target && !act.air?.striker && !manual(act.kind)
-          ? shotWeights(act.kind, el, pick(act), def, act.variant)
+          ? shotWeights(act.kind, el, pick(act), def)
           : [];
       const shotW = playing.reduce((sum, w) => sum + w.weight, 0);
       if (readyAction) {
@@ -1202,7 +1183,17 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       }
       if (act?.kind === "wallJump") {
         const p = THREE.MathUtils.clamp((el - 0.12) / (WALL_JUMP_SECONDS - 0.24), 0, 1);
-        body.position.y += WALL_JUMP_HEIGHT * 4 * p * (1 - p);
+        const pose = wallPose(act.variant ?? o.slot);
+        football.cheer(
+          { ...pose, hop: pose.hop * 4 * p * (1 - p) },
+          smooth(0, 0.1, el) * (1 - smooth(dur - 0.16, dur, el)),
+        );
+      } else if (act?.kind === "celebrate") {
+        const cheer = act.cheer ?? scorerCheer(act.variant ?? 0);
+        // Koşarak gelen oyuncu durunca sevinir.
+        const w =
+          smooth(0, 0.3, el) * (1 - smooth(dur - 0.35, dur, el)) * (1 - smooth(1.2, 3, speed));
+        football.cheer(cheerPose(cheer, el, (variant * 0.29) % 1), w);
       }
       if (aerial?.weight) football.aerial(aerial);
       else if (walk) {

@@ -26,7 +26,38 @@ uniform vec3 uShape;
 uniform vec4 uFrame;
 uniform float uNeck;
 uniform vec4 uFeatures;
+uniform int uWear;
+// Pantolon paçasının ve uzun kolun ekseni ile yarıçapı: kaslar kumaşın altında kalır.
+vec4 trouser(float y){
+  vec2 axis=vec2(mix(.126,.106,smoothstep(.45,.85,y)),mix(-.083,-.026,smoothstep(.32,.8,y)));
+  float r=mix(mix(.062,.076,smoothstep(.08,.4,y)),.094,smoothstep(.45,.74,y));
+  return vec4(axis,r,r+.012);
+}
+vec3 garb(vec3 p,vec3 rest){
+  float x=abs(rest.x),y=rest.y;
+  if(y<.93 && y>.075 && x<.3){
+    vec4 t=trouser(y);
+    vec2 d=vec2(abs(p.x)-t.x,p.z-t.y);
+    float len=max(.012,length(d));
+    float want=length(vec2(t.z,t.w)*d/len);
+    float fold=.0035*sin(38.*y+7.*sin(9.*y)+5.*rest.x)*(1.-smoothstep(.6,.8,y));
+    float w=(1.-smoothstep(.76,.93,y))*.88;
+    vec2 q=d/len*mix(len,want+fold,w);
+    // Paçalar kasıkta birbirine geçmesin.
+    p.x=sign(rest.x)*max(.004,t.x+q.x);
+    p.z=t.y+q.y;
+  }
+  if(x>.33 && x<.712){
+    vec2 c=vec2(1.432,mix(-.074,-.058,smoothstep(.5,.7,x)));
+    vec2 d=vec2(p.y,p.z)-c;
+    float len=max(.01,length(d));
+    float want=mix(.071,.049,smoothstep(.36,.7,x))+.003*sin(60.*x+4.*sin(21.*x));
+    p.yz=c+d/len*max(len+.003,want);
+  }
+  return p;
+}
 vec3 sculpt(vec3 p){
+ vec3 rest=p;
  float x=abs(p.x),y=p.y;
  if(y>1.57){
    float front=smoothstep(.014,.07,p.z);
@@ -65,7 +96,7 @@ vec3 sculpt(vec3 p){
    // İskelet, ayaklar ve yaka değişmeden omuz-bel oranını belirginleştir.
    float back=1.-smoothstep(-.09,.02,p.z);
    float lat=trunk*smoothstep(1.04,1.29,y)*(1.-smoothstep(1.37,1.49,y));
-   p.x+=p.x*(trunk*shoulder*1.42+lat*(.035+.04*back));
+   p.x+=p.x*(trunk*shoulder*1.42+lat*(.004+.008*back));
    p.z+=lat*(.005-.012*back);
    p.z+=(p.z+.021)*trunk*(.12+uShape.z+taper*.045);
    // Omuz eğimini yumuşatırken yaka ve kol uzunluğunu koru.
@@ -73,20 +104,20 @@ vec3 sculpt(vec3 p){
    float chest=smoothstep(1.20,1.36,y)*(1.-smoothstep(1.46,1.519,y));
    p.y+=.013*deltoid*smoothstep(1.405,1.518,y);
    p.x+=sign(p.x)*.006*deltoid*taper;
-   p.z+=(p.z+.056)*(.075*deltoid*taper+.058*chest*(1.-smoothstep(.147,.217,x)));
+   p.z+=(p.z+.056)*(.03*deltoid*taper+.04*chest*(1.-smoothstep(.147,.217,x)));
    p.y+=.005*smoothstep(1.48,1.54,y)*smoothstep(.065,.104,x)*(1.-smoothstep(.108,.212,x));
    // Göğüs kafesinden bele daralma, bel bandının üstünde formaya pay.
    float waist=smoothstep(.93,1.07,y)*(1.-smoothstep(1.1,1.35,y));
    p.x*=1.-.045*waist;
    float blouse=smoothstep(.975,1.028,y)*(1.-smoothstep(1.04,1.12,y));
    vec2 radial=vec2(p.x,p.z+.03);
-   if(y>.98 && y<1.43)p.xz+=radial/max(.045,length(radial))*(blouse*.012+clothHeight(p));
+   if(y>.98 && y<1.43)p.xz+=radial/max(.045,length(radial))*(blouse*.012+.4*clothHeight(p));
    float hem=smoothstep(.58,.66,y)*(1.-smoothstep(.985,1.045,y));
    // Şortun iki paçası bacakla ayrı hareket eder. Kenarlar ve dizler sabit.
    float cuff=smoothstep(.58,.62,y)*(1.-smoothstep(.65,.86,y));
    float fold=sin(x*69.+y*11.+sign(p.x)*uDrape.x);
-   p.x+=sign(p.x)*cuff*.009*smoothstep(.13,.2,x);
-   p.z+=(.01*hem+.008*cuff+.004*fold*hem)*sign(p.z+.032);
+   p.x+=sign(p.x)*cuff*.003*smoothstep(.13,.2,x);
+   p.z+=(.006*hem+.003*cuff+.003*fold*hem)*sign(p.z+.032);
  }
  if(y<.96){
    float thigh=smoothstep(.49,.67,y)*(1.-smoothstep(.74,.96,y));
@@ -105,9 +136,9 @@ vec3 sculpt(vec3 p){
  }
  // Şortun arkası: modelin kalçası çok şişkindi, şort ve forma eteği balon gibi duruyordu
  // (2026-12-21). Arkadaki çıkıntı yarıya iner, şort düz kumaş gibi düşer.
- float seat=smoothstep(.72,.84,y)*(1.-smoothstep(1.03,1.12,y));
+ float seat=smoothstep(.64,.82,y)*(1.-smoothstep(1.03,1.12,y));
  float behind=1.-smoothstep(-.112,-.084,p.z);
- p.z=mix(p.z,-.084+(p.z+.084)*.45,seat*behind);
+ p.z=mix(p.z,-.084+(p.z+.084)*.24,seat*behind);
  // Futbolcu oranı ve bol forma (Burak, 2026-12-21: "gerçekçi vücut"). Model süper kahraman
  // kalıbında: göğüs ve kanat sırtı iri, bel ince, şort ve kol bisiklet taytı gibi dar.
  if(x<.24 && y>1.16 && y<1.47){
@@ -120,12 +151,12 @@ vec3 sculpt(vec3 p){
    // Forma belden aşağı dökülür: V kalıbı dolar, etek hafif açılır.
    float drop=(1.-smoothstep(1.12,1.32,y));
    vec2 r=vec2(p.x,p.z+.012);
-   p.xz+=r/max(.05,length(r))*(.011*drop+.008*(1.-smoothstep(.97,1.05,y)));
+   p.xz+=r/max(.05,length(r))*(.019*drop+.006*(1.-smoothstep(.97,1.05,y)));
  }
  if(y>.56 && y<.99 && x<.3){
    // Şort bacakları bacağa yapışmaz, paçaya doğru açılır.
    vec2 d=vec2(x-.115,p.z+.045);
-   float flare=(.010+.026*(1.-smoothstep(.6,.8,y)))*smoothstep(.56,.6,y)*(1.-smoothstep(.93,.99,y));
+   float flare=(.007+.012*(1.-smoothstep(.6,.8,y)))*smoothstep(.56,.6,y)*(1.-smoothstep(.93,.99,y));
    vec2 dir=d/max(.03,length(d));
    if(dir.x<0.)dir.x*=.45;
    p.x+=sign(p.x)*dir.x*flare;
@@ -134,11 +165,11 @@ vec3 sculpt(vec3 p){
  if(x>.19 && x<.352 && y>1.3){
    // Kol ağzı bol: kumaş kola yapışmaz, dirseğe doğru açılır.
    vec2 a=vec2(y-1.44,p.z+.075);
-   float sleeve=.017*smoothstep(.2,.32,x)*(1.-smoothstep(.334,.351,x));
+   float sleeve=.012*smoothstep(.24,.33,x)*(1.-smoothstep(.334,.351,x));
    p.y+=a.x/max(.03,length(a))*sleeve;
    p.z+=a.y/max(.03,length(a))*sleeve;
  }
- return p;
+ return uWear>0 ? garb(p,rest) : p;
 }
 `;
 
