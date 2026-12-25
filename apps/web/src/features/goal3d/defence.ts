@@ -201,6 +201,59 @@ export function defenceGuards() {
       }
     }
 
+    // Karşılama anından önce kale tarafındaki en yakın savunmacı
+    // gövdesini pas çizgisi ile alıcı arasına açar. Yeni bir top kapma yok.
+    if (height < 0.65 && lineups)
+      for (const c of contacts) {
+        const left = c.at - t;
+        if (c.kind !== "control" || left < 0.04 || left > 1.15 || c.high) continue;
+        const { side: team, slot } = c.player;
+        const side = other(team),
+          rx = frame[team][2 * slot]!,
+          ry = frame[team][2 * slot + 1]!;
+        const [bx, by] = frame.ball;
+        const gap = Math.hypot(rx - bx, ry - by);
+        if (!(gap > 12 && gap < 175)) continue;
+        const goal = frame[side][0]! < PITCH_LENGTH / 2 ? -1 : 1;
+        let best = 80,
+          guard = 0;
+        for (const p of lineups[side]) {
+          if (!p.slot || sentOff?.has(p.playerId) || cues[side][p.slot]) continue;
+          const dx = frame[side][2 * p.slot]! - rx,
+            dy = frame[side][2 * p.slot + 1]! - ry;
+          if (dx * goal < 0) continue;
+          const d = Math.hypot(dx, dy);
+          if (d < best) {
+            guard = p.slot;
+            best = d;
+          }
+        }
+        if (!guard || best < 12) continue;
+        const x = frame[side][2 * guard]!,
+          y = frame[side][2 * guard + 1]!;
+        const prev = playFrame(frames, t - 0.2, interval);
+        if (!prev) continue;
+        const speed =
+          Math.hypot(
+            x - mirrored(prev[side][2 * guard]!, PITCH_LENGTH, mirror),
+            y - mirrored(prev[side][2 * guard + 1]!, PITCH_WIDTH, mirror),
+          ) / 2;
+        const weight =
+          0.78 *
+          ease(0.04, 0.26, left) *
+          (1 - ease(0.61, 1.15, left)) *
+          (1 - ease(40, 80, best)) *
+          (1 - ease(2.5, 4.8, speed)) *
+          ease(12, 25, gap);
+        const turn = clamp((by - ry) / 40, -1, 1) * goal;
+        put(side, guard, {
+          kind: "jockey",
+          weight,
+          yaw: Math.atan2(rx - x, ry - y) - turn * 0.48,
+          side: turn,
+          low: 0.72,
+        });
+      }
     for (const a of actions) {
       if (!a.target || Math.abs(t - a.t - ACTION_LEAD[a.kind]) > 2.4) continue;
       let blocks = cache.get(a);

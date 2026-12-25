@@ -1,3 +1,4 @@
+import type { MotionRoster } from "../goal3d/player-motion";
 import { liveRatings } from "@kagz/engine/ratings";
 import {
   PITCH_WIDTH,
@@ -129,6 +130,7 @@ export interface MatchStageProps {
   /** Yapay zeka spiker anlatımı (olay seq → metin). Yoksa yalnızca kısa anlatım. */
   aiCommentary?: AiCommentary | null;
   /** Oyuncuların gücü (MY; oyuncu id → değer). Kadrolar panelinde adın yanında gösterilir. */
+  profiles?: MotionRoster;
   abilities?: ReadonlyMap<string, number>;
   /** Oyuncuların vuruş gücü (`MatchDetail.shotPowers`): golden sonraki şut hızı şeridi. */
   shotPowers?: ShotPowers;
@@ -170,6 +172,7 @@ export function MatchStage({
   controls,
   badge,
   aiCommentary,
+  profiles,
   abilities,
   shotPowers,
   homeClubId,
@@ -382,6 +385,7 @@ export function MatchStage({
     <div className="relative flex min-h-0 items-center justify-center match-wide:flex-1">
       {show3D && frame ? (
         <MatchPitch3D
+          profiles={profiles}
           homeName={homeName}
           awayName={awayName}
           frame={frame}

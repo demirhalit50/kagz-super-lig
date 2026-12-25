@@ -1,3 +1,4 @@
+import type { MotionRoster } from "../goal3d/player-motion";
 import {
   matchPeriods,
   PITCH_LENGTH,
@@ -36,6 +37,7 @@ const angles = { broadcast: "Yayın", wide: "Geniş", close: "Yakın" };
 type Angle = keyof typeof angles;
 
 interface Props {
+  profiles?: MotionRoster;
   homeName?: string;
   awayName?: string;
   frame: PositionFrame;
@@ -60,6 +62,7 @@ interface Props {
 }
 
 export function MatchPitch3D({
+  profiles,
   frame: recorded,
   homeName,
   awayName,
@@ -230,7 +233,7 @@ export function MatchPitch3D({
       ballHeight: motion.height(t, frame),
       contacts: motion.contacts,
       swapped,
-      movement: { frames, interval, lineups, sentOff, events },
+      movement: { profiles, frames, interval, lineups, sentOff, events },
       live: { carrier: replaying ? null : carrier, lineups, sentOff, cheerT, cheerSide, condition },
     };
     try {
@@ -241,6 +244,7 @@ export function MatchPitch3D({
     }
   }, [
     ready,
+    profiles,
     sizeVersion,
     events,
     frames,

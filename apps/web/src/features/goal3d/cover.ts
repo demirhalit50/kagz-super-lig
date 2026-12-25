@@ -405,6 +405,16 @@ export function planCover(
         }
       }
     }
+    // Diziliş düzeltmesi pası bekleyen oyuncuyu kayıtlı koşu koridorundan
+    // uzaklaştırmasın. Ağırlık 2 Hz örneklerde aşağıdaki süzgeçten geçer.
+    if (event.type === "pass" && event.targetPlayerId) {
+      const receiver = players[team].find((p) => p.playerId === event.targetPlayerId);
+      if (receiver?.slot && !removed.has(receiver.playerId)) {
+        const j = receiver.slot * 2;
+        shape[team][j] = 0;
+        shape[team][j + 1] = 0;
+      }
+    }
     path.set(i, shape);
   }
   if (!path.size) return unchanged;

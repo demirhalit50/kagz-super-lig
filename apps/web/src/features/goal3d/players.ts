@@ -1,3 +1,5 @@
+import { playingStyle, type MotionTraits } from "./player-motion";
+import { runningStyle } from "./gait";
 import { refereeKit } from "./referee-kit";
 import { CHEER_SECONDS, cheerPose, scorerCheer, wallPose } from "./cheer";
 import type { Signal } from "./intent";
@@ -9,7 +11,7 @@ import { kitWithImageNow } from "./kit-image";
 import { shotSteps } from "./shot-steps";
 import { airStep } from "./aerial";
 import { fullSwing } from "./cross-kinds";
-import { carryCycle, locomotionPhase, runningStyle } from "./gait";
+import { carryCycle, locomotionPhase } from "./gait";
 import { stanceClip } from "./stance";
 import { PASS_STYLES, passGlance } from "./pass-kinds";
 import { dressPlayer } from "./appearance";
@@ -59,7 +61,7 @@ export type Wear = "suit" | "track" | "bib";
 
 export interface PlayerRig {
   group: THREE.Group;
-  setIdentity?(id: string, position?: string): void;
+  setIdentity?(id: string, position?: string, profile?: MotionTraits): void;
   setDistant?(distant: boolean): void;
   setNumber?(number: number | undefined): void;
   setWear?(wear: Wear | undefined): void;
@@ -710,7 +712,10 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
   let stride = initialStride;
   let cycleLength = strideLength(0);
   let identity = o.playerId;
-  let style = identity ? runningStyle(identity) : undefined;
+  let strikeStyle = identity ? runningStyle(identity) : undefined;
+  let role = o.position;
+  let traits: MotionTraits | undefined;
+  let style = identity ? playingStyle(identity, role) : undefined;
   let anticipation = 0;
   let braking = 0;
   let launch = 0;
@@ -752,11 +757,17 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       football.detail(!distant);
       appearance.setDistant(distant);
     },
-    setIdentity(id, position) {
+    setIdentity(id, position, profile) {
+      if (identity !== id || role !== position || traits !== profile) {
+        traits = profile;
+        role = position;
+        style = playingStyle(id, position, profile);
+      }
       if (identity !== id) {
         identity = id;
         posture.identify(id);
-        style = runningStyle(id);
+        strikeStyle = runningStyle(id);
+
         football.releaseFoot();
       }
       appearance.setIdentity(id, position);
@@ -1296,7 +1307,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
           );
         }
         if (!cue || cue.kind === "press") football.guard(guard, x, z, yaw, t, dt, reset);
-        if (cue?.pressure) football.pressure(cue.pressure, yaw, stride);
+        if (cue?.pressure) football.pressure(cue.pressure, yaw, stride, style?.power, style?.brace);
       }
       if (act?.kind === "wallJump") {
         const p = THREE.MathUtils.clamp((el - 0.12) / (WALL_JUMP_SECONDS - 0.24), 0, 1);
@@ -1314,10 +1325,10 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       }
       if (aerial?.weight) football.aerial(aerial);
       else if (walk) {
-        football.drive(walk.action, walk.phase, style, fatigue);
+        football.drive(walk.action, walk.phase, strikeStyle, fatigue);
         football.approach(walk.action, walk.phase, walk.steps);
       } else if (act?.target || act?.stance) {
-        if (fullSwing(act)) football.drive(act, strikePhase, style, fatigue);
+        if (fullSwing(act)) football.drive(act, strikePhase, strikeStyle, fatigue);
         else {
           football.kick(act.kind, t - act.t, lasts(act), act.kick);
           football.pass.body(act, strikePhase);
@@ -1551,7 +1562,11 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
           );
           contact.carrying = true;
         }
-      } else if (cue?.trap && !act && !keeper && football.receive(cue, ball)) {
+      } else if (cue?.flair && !act && !keeper && !aerial && !walk) {
+        // Topu tekrar tek ayağa çekme. Seçili krampon planlanmış ize gider.
+        const switchFoot = cue.flair === "double" && cue.elapsed < -0.15;
+        football.tapBall(ball, yaw, switchFoot ? -cue.foot : cue.foot, cue.weight, 1);
+      } else if (cue?.trap && !act && !keeper && football.receive(cue, ball, style?.control)) {
         // Alıcı ayağını topa götürdü. Eski burun düzeltmesi ikinci kez çekmesin.
         contact.weight = 0;
       } else if (

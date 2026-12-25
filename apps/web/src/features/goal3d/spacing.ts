@@ -1,3 +1,4 @@
+import type { MotionRoster } from "./player-motion";
 import {
   PITCH_LENGTH,
   PITCH_WIDTH,
@@ -10,6 +11,7 @@ import {
 import { ongoing, playFrame, trackOf } from "./play-track";
 
 export interface Movement {
+  profiles?: MotionRoster;
   events?: MatchEvent[];
   frames: PositionFrame[];
   interval: number;

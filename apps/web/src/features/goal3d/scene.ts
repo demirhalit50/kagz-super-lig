@@ -908,7 +908,12 @@ export function createGoalScene(
               (track && shownPlayer(track.swaps, t, side, i)) ?? live.lineups?.[side][i];
             rig.group.visible = !player || !live.sentOff.has(player.playerId);
             if (!rig.group.visible) return;
-            if (player) rig.setIdentity?.(player.playerId, player.position);
+            if (player)
+              rig.setIdentity?.(
+                player.playerId,
+                player.position,
+                movement?.profiles?.get(player.playerId),
+              );
             // Yerine geçen oyuncu kenardan başlar: eski yerinden kayarak gelmesin.
             entered = !!player && shown.get(rig) !== player.playerId;
             if (player) shown.set(rig, player.playerId);

@@ -291,3 +291,24 @@ it("omuzdan ayrılma iki oyuncuda aynı anda başlar, müdahale uydurmaz", () =>
   expect(cues.away[1]?.kind).toBe("press");
   expect(run).toEqual(copy);
 });
+
+it("pası alanın sonraki vuruşu geçse de gelişi yakalar, kayıp ve faulde uzatmaz", () => {
+  const pass = { ...action("pass", 0), playerId: "sender", targetPlayerId: "h" };
+  const out = { ...action("pass", 1.3), seq: 1, playerId: "h", targetPlayerId: null };
+  const run = frames.map((f) => ({
+    ...f,
+    ball: [505 + Math.max(0, 2 - f.t) * 38, 340] as [number, number],
+  }));
+  const kick = {
+    kind: "kick",
+    slot: 1,
+    side: "home",
+    t: 2,
+    drive: { release: 2.5 },
+  } as import("./clip").ClipAction;
+  const find = (e: typeof out) =>
+    planDuels([pass, e], initial, run, 0.5, 0, 5, new Map([[1, kick]])).find((c) => c.seq === 0);
+  expect(find(out)?.at).toBeCloseTo(2);
+  expect(find({ ...out, type: "foul" })).toBeUndefined();
+  expect(find({ ...out, side: "away" })).toBeUndefined();
+});

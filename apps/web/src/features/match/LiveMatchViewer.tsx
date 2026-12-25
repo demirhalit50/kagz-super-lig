@@ -1,3 +1,4 @@
+import { motionRoster } from "../goal3d/player-motion";
 import {
   ApiRequestError,
   type LiveSpeedAction,
@@ -59,6 +60,10 @@ export function LiveMatchViewer({
   // Kadrolar panelinde güç: iki kulübün herkese açık kadrosundan.
   const home = useClub(homeClubId);
   const away = useClub(awayClubId);
+  const profiles = useMemo(
+    () => motionRoster(home.data?.players, away.data?.players),
+    [home.data, away.data],
+  );
   const abilities = useMemo(
     () =>
       new Map(
@@ -96,6 +101,7 @@ export function LiveMatchViewer({
         frames={store.frames}
         condition={store.condition}
         abilities={abilities}
+        profiles={profiles}
         shotPowers={shotPowers}
         fixtureId={fixtureId}
         homeClubId={homeClubId}

@@ -1,3 +1,4 @@
+import { flairPath } from "./player-motion";
 import * as THREE from "three";
 import type { DuelCue } from "./duels";
 
@@ -19,10 +20,45 @@ export function duelPose(
   bend: (name: string, weight: number, x: number, y?: number, z?: number) => void,
   ground: (planted: boolean) => void,
 ) {
-  return ({ kind, weight: w, elapsed: t, foot }: DuelCue) => {
+  return ({ kind, flair, weight: w, elapsed: t, foot }: DuelCue) => {
     const near = foot > 0 ? "_l" : "_r";
     const far = foot > 0 ? "_r" : "_l";
-    if (kind === "scissors") {
+    if (flair) {
+      // Aynı temas eğrisiyle omuz aldatması, destek dizi ve iç/dış ayak.
+      const path = flairPath(flair, t);
+      const swing = path.side / 5.65,
+        chop = path.back / 3.7;
+      const feint = flairPath(flair, t + 0.065).side / 5.65;
+      const lift = flair === "double" ? Math.sin(Math.PI * ramp(t, -0.28, -0.04)) : chop;
+      const plant =
+        flair === "double" && t < -0.04 ? ramp(t, -0.3, -0.2) * (1 - ramp(t, -0.17, -0.04)) : 0;
+      for (const [end, q] of [
+        [near, 1 - plant],
+        [far, plant],
+      ] as const) {
+        const sign = end === near ? foot : -foot;
+        bend(
+          "thigh" + end,
+          w,
+          -0.58 - q * (0.18 + 0.24 * lift),
+          0,
+          -sign * 0.18 - foot * q * (0.58 * swing - 0.27 * chop),
+        );
+        bend("calf" + end, w, 1.06 + q * (0.85 * chop + 0.38 * lift - 0.51));
+        bend(
+          "foot" + end,
+          w,
+          -0.46 + q * (0.53 - 0.43 * chop),
+          foot * q * (0.65 * swing - 0.5 * chop),
+        );
+        bend("upperarm" + end, w, sign * foot * 0.54 * feint, 0, -sign * (0.83 + 0.34 * lift));
+        bend("lowerarm" + end, w, 0.68);
+      }
+      bend("spine_01", w, 0.26 + 0.15 * chop, -foot * 0.51 * feint, foot * 0.27 * feint);
+      bend("neck_01", w, 0.05, foot * 0.3 * feint);
+      body.position.x = -foot * 0.14 * feint * w;
+      body.rotation.z = foot * w * 0.13 * feint;
+    } else if (kind === "scissors") {
       // Ayak içeriden dışarıya topun önünden geçer, omuz aynı yana düşer.
       const p = ramp(t, -0.55, -0.06);
       const lift = Math.sin(Math.PI * p);

@@ -1,3 +1,4 @@
+import { motionRoster } from "../goal3d/player-motion";
 import {
   matchPeriods,
   type MatchCommentary,
@@ -58,6 +59,10 @@ export function MatchViewer({
   // Kadrolar ve Diziliş panellerinde güç: iki kulübün herkese açık kadrosundan (bugünkü güç).
   const home = useClub(match.fixture.homeClubId);
   const away = useClub(match.fixture.awayClubId);
+  const profiles = useMemo(
+    () => motionRoster(home.data?.players, away.data?.players),
+    [home.data, away.data],
+  );
   const abilities = useMemo(
     () =>
       new Map(
@@ -129,6 +134,7 @@ export function MatchViewer({
         homeClubId={match.fixture.homeClubId}
         awayClubId={match.fixture.awayClubId}
         abilities={abilities}
+        profiles={profiles}
         shotPowers={match.shotPowers}
         aiCommentary={aiCommentary}
         overlay={ready ? null : replayLoading ? "Maç yükleniyor…" : "Tekrar verisi yok."}

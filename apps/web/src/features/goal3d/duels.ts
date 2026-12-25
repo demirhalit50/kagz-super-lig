@@ -1,3 +1,4 @@
+import { flairFor, flairPath, type Flair } from "./player-motion";
 import {
   PITCH_LENGTH,
   PITCH_WIDTH,
@@ -66,6 +67,7 @@ export function laneFreedom(frame: PositionFrame, who: Player, dx: number, dz: n
 }
 
 export interface DuelCue {
+  flair?: Flair;
   freedom?: number;
   high?: "chest" | "thigh";
   pressure?: {
@@ -224,7 +226,22 @@ export function planDuels(
       outlet.drive.end <= last
         ? outlet
         : undefined;
-    const release = link?.preparation?.release ?? next;
+    // Başarılı pasın alıcısı tekrar pas veriyorsa olay saati, ayağından
+    // çıkışından önce olabilir. Kayıp, faul ve şutlarda pencereyi uzatma.
+    const nextKick =
+      nextEvent?.type === "pass" &&
+      nextEvent.side === side &&
+      nextEvent.playerId === e.targetPlayerId &&
+      e.type === "pass"
+        ? passes?.get(nextEvent.seq)
+        : undefined;
+    const actual =
+      nextKick?.slot === slot && nextKick.side === side ? nextKick.drive?.release : undefined;
+    const release =
+      link?.preparation?.release ??
+      (actual !== undefined && actual > next
+        ? Math.min(next + 1.5, actual, events[i + 2]?.t ?? Infinity)
+        : next);
     const sentAt = sent?.launch ? sent.t + ACTION_LEAD.kick : e.t;
     const from =
       kind === "control" ? (sent ? Math.max(e.t, sentAt) : e.t) + 0.15 : Math.max(0, e.t - 0.25);
@@ -457,7 +474,7 @@ export function planDuels(
       bring,
       trap,
       ...touch,
-      settle: link?.preparation?.start ?? next - 0.25,
+      settle: link?.preparation?.start ?? release - 0.25,
       seq: e.seq,
       // 180 ms'deki bağıl yaklaşma (dm) hızlı pası ve savunmacının
       // adımını belirler. Oyuncuyla birlikte giden topa sert tepki verme.
@@ -475,7 +492,7 @@ export function planDuels(
       slide,
       until: Math.min(
         // Olay, topun ayaktan gerçekten çıktığı andan önce yazılmış olabilir.
-        scene ? scene.release : link ? release : kept ? kept.until : next,
+        scene ? scene.release : link ? release : kept ? kept.until : release,
         at + (slide ? 1.05 : kind === "cut" ? 5 : 0.75),
       ),
       player,
@@ -614,6 +631,7 @@ export function groundPlay(
   };
   for (const {
     kind,
+    seq,
     at,
     until,
     player,
@@ -675,10 +693,20 @@ export function groundPlay(
         : ease(-0.32, -0.04, dt) * (1 - ease(0.06, kind === "control" ? 0.39 : 0.53, dt));
     const onBall = other ? 1 - ease(10, 15, length(minus(frame.ball, other))) : 0;
     const w = touch * strike * (kind === "poke" ? nearby * onBall : 1);
+    const entry =
+      kind === "cut" && rival && seq !== undefined && motion?.profiles
+        ? motion.lineups?.[player.side].find((p) => p.slot === player.slot)
+        : undefined;
+    const skill = entry && motion?.profiles?.get(entry.playerId);
+    const flair =
+      entry && skill && seq !== undefined && scene?.style !== "knock" && scene?.style !== "stop"
+        ? flairFor(entry.playerId, entry.position, seq, at, skill.dribbling)
+        : undefined;
     function pose(p: Player, action: DuelCue["kind"], weight: number, sign: number, d: Point) {
       if (weight > (cues[p.side][p.slot]?.weight ?? 0))
         cues[p.side][p.slot] = {
           kind: action,
+          flair: action === "cut" ? flair : undefined,
           trap: trap && action === "control",
           miss: action === "slide" && !slide,
           cushion,
@@ -704,7 +732,8 @@ export function groundPlay(
         pose(foe, "stagger", loose, e.side, away);
         return;
       }
-      if (e.style === "scissors") pose(own, "scissors", swing(u, -0.62, -0.46, -0.1, 0), sign, dir);
+      if (!flair && e.style === "scissors")
+        pose(own, "scissors", swing(u, -0.62, -0.46, -0.1, 0), sign, dir);
       if (e.style === "stop" && !cues[own.side][own.slot]) {
         // Dur-kalk: top tabanın altında durur, savunmacı donunca yeniden çıkar.
         const weight = swing(u, -0.42, -0.28, 0.02, 0.14);
@@ -729,7 +758,7 @@ export function groundPlay(
         pose(foe, kind, swing(u, -0.26, -0.03, 0.5, 0.85), leg, front);
       }
     }
-    if (w > 0 && !slide && !(scene?.style === "scissors" && dt < 0))
+    if (w > 0 && !slide && !(!flair && scene?.style === "scissors" && dt < 0))
       pose(player, kind, w, foot, dir);
     if (slide) {
       // Top uzaklaşsa bile kayış ve toparlanma hareketi tamamlanır.
@@ -796,10 +825,13 @@ export function groundPlay(
         : kind === "cut"
           ? 4.6 + 2 * ease(0, 0.28, dt)
           : 5.5 + 1.6 * ease(0, 0.17, dt);
-    const offset = foot * (kind === "cut" ? -3.65 + 9.3 * ease(-0.055, 0.215, dt) : 1.6);
+    const trick = flair ? flairPath(flair, dt) : undefined;
+    const offset =
+      foot * (trick?.side ?? (kind === "cut" ? -3.65 + 9.3 * ease(-0.055, 0.215, dt) : 1.6));
+    const depth = reach - (trick?.back ?? 0);
     const goal: Point = [
-      base[0] + dir[0] * reach + dir[1] * offset,
-      base[1] + dir[1] * reach - dir[0] * offset,
+      base[0] + dir[0] * depth + dir[1] * offset,
+      base[1] + dir[1] * depth - dir[0] * offset,
     ];
     if (lead) {
       const step = mirror * ease(0, 0.23, dt);
