@@ -7,7 +7,7 @@ import {
   type Side,
 } from "@kagz/shared";
 
-import { playFrame } from "./play-track";
+import { ongoing, playFrame, trackOf } from "./play-track";
 
 export interface Movement {
   events?: MatchEvent[];
@@ -60,7 +60,7 @@ function crossing({ frames, interval }: Movement, t: number, a: Slot, b: Slot) {
     const vz = q[1]! - p[1]!;
     const n = vx * vx + vz * vz;
     const u = n ? clamp(-(p[0]! * vx + p[1]! * vz) / n, 1) : 0;
-    return { d: Math.hypot(p[0]! + u * vx, p[1]! + u * vz), p, vx, vz };
+    return { d: Math.hypot(p[0]! + u * vx, p[1]! + u * vz), at: i + u };
   };
   let i = Math.min(frames.length - 2, Math.max(0, Math.floor(t / interval)));
   let best = nearest(i);
@@ -72,18 +72,43 @@ function crossing({ frames, interval }: Movement, t: number, a: Slot, b: Slot) {
     best = next;
     i += step;
   }
-  const speed = Math.hypot(best.vx, best.vz);
+  // Eksen, en yakın anın yarım kayıt öncesiyle sonrasından: kayıt sınırında yön değiştirmez.
+  const spot = (at: number) => {
+    const u = clamp(at, frames.length - 1);
+    const p = rel(Math.floor(u))!;
+    const q = rel(Math.min(frames.length - 1, Math.floor(u) + 1))!;
+    const k = u - Math.floor(u);
+    return [p[0]! + (q[0]! - p[0]!) * k, p[1]! + (q[1]! - p[1]!) * k];
+  };
+  const from = spot(best.at - 0.5);
+  const to = spot(best.at + 0.5);
+  const now = spot(best.at);
+  const speed = Math.hypot(to[0]! - from[0]!, to[1]! - from[1]!);
   const weight = clamp((speed / interval - 14) / 14, 1);
   if (!weight) return;
-  const vx = best.vx / speed;
-  const vz = best.vz / speed;
-  return { vx, vz, weight, sign: best.p[0]! * vz - best.p[1]! * vx < -0.15 ? -1 : 1 };
+  const vx = (to[0]! - from[0]!) / speed;
+  const vz = (to[1]! - from[1]!) / speed;
+  return { vx, vz, weight, sign: now[0]! * vz - now[1]! * vx < -0.15 ? -1 : 1 };
 }
 
 /** Görüntü karesinde omuz mesafesini koru. Hızları önceki çizimden değil maç
  * saatinin iki yanından ölç ki geri sarma ve ağır çekim aynı yolu izlesin. */
 export function spacePlayers(frame: PositionFrame, t: number, mirror: number, motion?: Movement) {
   const players = [];
+  // Çalım ve müdahalede ikilinin arası sahnede kurulur (encounter.ts).
+  const scenes = motion?.frames.length
+    ? ongoing(trackOf(motion.frames, motion.interval).encounters, t)
+    : [];
+  const met = (a: Slot, b: Slot) =>
+    scenes.some(({ attacker: p, defender: q }) =>
+      [
+        [a, b],
+        [b, a],
+      ].some(
+        ([m, n]) =>
+          m!.side === p.side && m!.j === 2 * p.slot && n!.side === q.side && n!.j === 2 * q.slot,
+      ),
+    );
   for (const side of ["home", "away"] as const) {
     const coords = frame[side];
     for (let j = 0; j < coords.length - 1; j += 2) {
@@ -113,6 +138,7 @@ export function spacePlayers(frame: PositionFrame, t: number, mirror: number, mo
   let before: PositionFrame | null = null,
     after: PositionFrame | null = null;
   let changed = false;
+  const soft = new Map<number, number>();
   // İlk geçişte kesişen koşulara yandan yol aç. Sonraki geçişler sıkışık gruplarda
   // bir oyuncuyu ayırırken ötekinin içine itmemek için.
   for (let pass = 0; pass < 6; pass++) {
@@ -160,17 +186,19 @@ export function spacePlayers(frame: PositionFrame, t: number, mirror: number, mo
             }
             // Yan yana geçişin yönü ve ekseni karşılaşmanın kendisinden gelir: anlık hızdan
             // çıkarılırsa ikili tam kesişirken yan bir karede ters dönüp oyuncuyu sıçratıyordu.
-            const pass = crossing(motion, t, a, b);
-            if (pass) {
-              const { vx, vz, sign } = pass;
+            const cross = met(a, b) ? undefined : crossing(motion, t, a, b);
+            if (cross) {
+              const { vx, vz, sign } = cross;
               const across = mirror * (dx * vz - dz * vx);
               const along = mirror * (dx * vx + dz * vz);
+              // Yerleşim ikiliyi öteki yana aldıysa oradan geçer, geri çekilmez.
+              const wrong = clamp((-across * sign - 2) / 6, 1);
               const reach =
                 Math.max(0, 1 - (along / 18) ** 2) ** 2 *
                 (1 - clamp((Math.abs(across) - width) / (18 - width), 1)) *
-                pass.weight *
-                // Yerleşim ikiliyi öteki yana aldıysa oradan geçer, geri çekilmez.
-                (1 - clamp((-across * sign - 2) / 6, 1));
+                cross.weight *
+                (1 - wrong);
+              soft.set(22 * i + k, 4 * wrong * (1 - wrong) * cross.weight);
               const room = reach * (width - across * sign);
               if (room > 0) {
                 nx = mirror * sign * vz;
@@ -180,6 +208,8 @@ export function spacePlayers(frame: PositionFrame, t: number, mirror: number, mo
             }
           }
         }
+        // İki yan arasında geçerken üst üste binen ikili itilmez, bir karede yer değiştirmesin.
+        if (pass) push *= 1 - (soft.get(22 * i + k) ?? 0) * (1 - Math.min(1, d / 5));
         if (push < 0.005) continue;
         const share = a.mobility / (a.mobility + b.mobility);
         a.x = clamp(a.x + nx * push * share, PITCH_LENGTH);

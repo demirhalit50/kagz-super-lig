@@ -512,15 +512,18 @@ export function groundPlay(
   // Aynı topa kapanan üç savunmacının hepsini müdahaleye sokma.
   // İlk rakibe ve yaklaşan temasa dokunmadan diğerlerini pas yoluna aç.
   if (carrier?.slot && motion?.frames.length && height < 0.4) {
-    const side = carrier.side === "home" ? "away" : "home";
-    const [cx, cz] = position(frame, carrier);
     // Açılma topla birlikte başlar ve biter: top ayaktan çıkınca bir anda sönüp sıçratmasın.
     const held = possession(motion.frames, motion.interval, t);
-    const span = held
-      ? held.who.side === carrier.side && held.who.slot === carrier.slot
-        ? ease(held.from, held.from + 0.8, t) * (1 - ease(held.until - 0.8, held.until, t))
-        : 0
-      : 1;
+    // Olay topun ayaktan çıkmasından önce yazılmış olabilir: kayıtta kimdeyse onun çevresi açılır.
+    const owner = held?.who ?? carrier;
+    const side = owner.side === "home" ? "away" : "home";
+    const [cx, cz] = position(frame, owner);
+    const span =
+      held === undefined
+        ? 1
+        : held
+          ? ease(held.from, held.from + 0.8, t) * (1 - ease(held.until - 0.8, held.until, t))
+          : 0;
     if (span && Math.hypot(cx - frame.ball[0], cz - frame.ball[1]) < 13) {
       for (let j = 2; j < frame[side].length; j += 2) {
         const x = frame[side][j]!,
@@ -551,14 +554,14 @@ export function groundPlay(
           span *
           free *
           ease(3, 8, d) *
-          ease(0, 9, d - nearer) *
+          ease(0, 20, d - nearer) *
           (1 - ease(10, 25, nearer)) *
           (1 - ease(14, 40, d)) *
           (1 - ease(6, 13, Math.hypot(cx - frame.ball[0], cz - frame.ball[1])));
         if (room <= 0) continue;
         if (shifted === frame)
           shifted = { ...frame, home: frame.home.slice(), away: frame.away.slice() };
-        const move = (room * Math.min(13, Math.max(0, 34 - d))) / d;
+        const move = (room * Math.min(11, Math.max(0, 34 - d))) / d;
         shifted[side][j] = Math.max(0, Math.min(PITCH_LENGTH, shifted[side][j]! + move * dx));
         shifted[side][j + 1] = Math.max(
           0,

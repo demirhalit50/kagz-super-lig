@@ -655,13 +655,13 @@ export function heldBetween(
   return { from: legs[k]!.b.t, until: legs[k + 1]?.a.t ?? Infinity };
 }
 
-/** Topun ayakta kaldığı sürenin iki ucu; top o an kimsenin ayağında değilse `undefined`. */
+/** Topun ayakta kaldığı sürenin iki ucu; top o an kimsenin ayağında değilse `null`. */
 export function possession(frames: PositionFrame[], interval: number, t: number) {
   if (!plays.has(frames)) return;
   const { holder, legs, legOf } = trackOf(frames, interval);
   const i = clamp(Math.floor(t / interval + 1e-6), 0, frames.length - 1);
   const k = holder[i]!;
-  if (k < 0) return;
+  if (k < 0) return null;
   let from = i;
   let until = i;
   while (from > 0 && i - from < 4 && holder[from - 1] === k) from--;

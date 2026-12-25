@@ -1,6 +1,7 @@
 import type { Cheer } from "./cheer";
 import type { MatchEvent, PositionFrame, Side } from "@kagz/shared";
 import { ballCarrier, eventCountAt } from "../match/replay";
+import { ongoing, trackOf } from "./play-track";
 import type { Movement } from "./spacing";
 
 export type Signal = {
@@ -47,6 +48,11 @@ export function playingCarrier(
   const n = eventCountAt(m.events, t),
     e = m.events[n - 1];
   if (!e || !open.has(e.type)) return null;
+  // Müdahale olayı topa değmeden yazılır: ayak topa gelene kadar top rakibindedir.
+  if (e.type === "tackle") {
+    const duel = ongoing(trackOf(m.frames, m.interval).encounters, t).find((d) => d.seq === e.seq);
+    if (duel) return t < duel.t ? duel.attacker : duel.defender;
+  }
   return live === undefined ? ballCarrier(m.events, n, m.lineups ?? null) : live;
 }
 
