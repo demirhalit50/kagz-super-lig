@@ -19,6 +19,8 @@ type Weights = Record<Action, number>;
 type PerBand = readonly [number, number, number, number, number];
 
 export const MODEL = {
+  /** Kısa pasın alıcısı (bkz. `pass-options.ts` › `passSense`); m ve çarpan. TODO(design) */
+  receiver: { own: 0.5, comfort: 22, fade: 16, floor: 0.06, lane: 4, blocked: 0.3 },
   /**
    * Özellik farklarının merkezi. Saha oyuncuları 10; kaleciler 13 (oyuncu üreticinin ilk 11'deki
    * kalecilerinin ortalaması, birçok takım setinde ~13). xG "ortalama bir kaleciye karşı" gol
@@ -56,17 +58,19 @@ export const MODEL = {
    * 0.57.0 (Burak isteği): ceza sahasında açı bulan oyuncu vurur, topu altıpasa sürmez: şut 16 → 22,
    * çalım 10 → 7 (iyi pozisyonda şut payı ~%50 → ~%60). TODO(design): sayılar öneridir, Hamıbıra
    * onaylayacak.
+   * 0.61.0 (Burak isteği, 2026-12-25): kendi ceza sahasında çalım 1 → 0,3, kanatta 2 → 0,7; yerine
+   * uzaklaştırma. TODO(design): sayılar öneridir.
    */
   actionWeights: {
     central: [
-      { pass: 70, longBall: 24, dribble: 1, cross: 0, shot: 0 },
+      { pass: 70, longBall: 26, dribble: 0.3, cross: 0, shot: 0 },
       { pass: 76, longBall: 14, dribble: 5, cross: 0, shot: 0 },
       { pass: 72, longBall: 9, dribble: 12, cross: 0, shot: 0 },
       { pass: 60, longBall: 4, dribble: 16, cross: 0, shot: 2 },
       { pass: 30, longBall: 0, dribble: 7, cross: 0, shot: 22 },
     ] as readonly Weights[],
     wide: [
-      { pass: 72, longBall: 18, dribble: 2, cross: 0, shot: 0 },
+      { pass: 72, longBall: 20, dribble: 0.7, cross: 0, shot: 0 },
       { pass: 72, longBall: 12, dribble: 10, cross: 0, shot: 0 },
       { pass: 68, longBall: 8, dribble: 16, cross: 1.5, shot: 0 },
       { pass: 56, longBall: 2, dribble: 18, cross: 9, shot: 1 },

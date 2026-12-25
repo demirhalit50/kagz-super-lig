@@ -837,6 +837,8 @@ Tiplerin birbirine karşı puanı (eşit kadrolar; önce hücre başına 500, so
 | Hücumcu           | 1,28 → 1,31   | dengeli, pres 1,41       | kontra 1,12               |
 | Pres + yüksek hat | 1,32 → 1,31   | topa sahip olma 1,95     | kontra 0,96               |
 
+**Akıllı pas ve temiz çıkış (Burak isteği, 2026-12-25, motor 0.61.0; Hamıbıra onayı bekliyor, sayılar öneridir):** Yeni taktik ayarı yok. Kısa pas uzaktaki arkadaşa (22 m'den sonra gitgide) ve önünde rakip duran arkadaşa daha seyrek gider; ceza sahasına giren pasta uygulanmaz. Pasın başarı oranı değişmez, yalnızca kime gittiği değişir. Tutan yerden pasın yolunda kalan savunmacı, ekranda yana açılır. Kendi ceza sahasında çalım azalır, yerine uzaklaştırma artar. Ölçüm (0.60.0 → 0.61.0, maç başına): ekranda rakibin içinden geçen pas ~20 → ~10, 40 m'den uzun kısa pas ~12 → ~9; kendi ceza sahasında riskli oyun da azalır.
+
 **Taktik denetimi (Burak isteği, 2026-12-24, motor 0.60.0; Hamıbıra onayı bekliyor, sayılar öneridir):** Bütün taktik ayarları tek tek uçlarına çekilip dört rakip tipine (dengeli, pres + yüksek hat, derin blok, topa sahip olma) karşı ölçüldü; adları ve ekrandaki açıklamalarıyla karşılaştırıldı. Yeni taktik ayarı yok. Motorun hiç okumadığı ayar çıkmadı; hatalar etkinin büyüklüğünde, yönünde ya da ekranda görünmemesindeydi. Bütün talimatları dengeli iki takımın maçı 0.59.0 ile birebir aynıdır (konum kaydı dahil).
 
 - **Üst üste binen pres:** Kısa pas, düşük tempo ve zayıf teknik presi ayrı ayrı büyütüyor, kısa kurulum ile "topu tut" büyümüş pres üzerinden bir kez daha ceza yiyordu. Presin rakibe göre büyümesine üst sınır kondu (×1,5, `counters.pressStack`); kısa kurulumun pres bedeli 0,25 → 0,11, topu tutunki 0,07 → 0,055, temponun pres payı 0,3 → 0,24.

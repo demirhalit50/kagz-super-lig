@@ -444,6 +444,8 @@ const WANDER_HZ = 0.07;
 const WANDER_CLEAR = 12;
 const WANDER_CLEAR_KICKOFF = 3;
 const SWAY_HZ = 0.17;
+/** Tutan pasın yolundan çekilen savunmacı: ne kadar önce (sn), ne kadar yakınsa, nereye (m); `guard`: kaleye yakın. */
+const LANE = { ahead: 1.6, near: 2, clear: 2.8, guard: 22 } as const;
 
 export interface MovementInput {
   keyframes: readonly Keyframe[];
@@ -2446,6 +2448,41 @@ export function simulateMovement(
             }
           }
         }
+      }
+    }
+    if (stepping && ph === "open") {
+      // Tutan yerden pas rakibin içinden geçmesin: yolda kalan savunmacı topu kaçırmış gibi yana
+      // açılır (motor pasın tuttuğunu zaten bilir; sonuç değişmez).
+      const next = keyframes[kIdx];
+      const toMate = flight
+        ? !flight.apex && flight.receiver >= 0 && flight.receiverSide === possSide
+        : receiverNext >= 0 &&
+          !!next &&
+          next.speed === BALL_SPEED.pass &&
+          startOf(next, prevKeyT) - now < LANE.ahead;
+      if (toMate) {
+        const [ex, ey] = flight ? [flight.ex, flight.ey] : [next!.x / 10, next!.y / 10];
+        const [lx, ly] = [ex - bx, ey - by];
+        const long = len(lx, ly);
+        const rivals = possSide === "home" ? 11 : 0;
+        // Kale önünde savunmacı yerini bırakmaz: şuta çıkar, örter (`BOX_PRESS`).
+        const deep = possSide === "home" ? L - ex : ex;
+        if (long > 6 && deep > LANE.guard)
+          for (let idx = rivals + 1; idx < rivals + 11; idx++) {
+            if (now >= offAt[idx]! || duelOf[idx] || idx === cutterNext) continue;
+            // Yakın markajdaki adamını bırakmaz.
+            if (duties[possSide === "home" ? "away" : "home"].some(([m]) => m === idx % 11))
+              continue;
+            const [ox, oy] = [px[idx]! - bx, py[idx]! - by];
+            const along = (ox * lx + oy * ly) / long;
+            const off = (oy * lx - ox * ly) / long;
+            if (along < 1.5 || along > long - 1.5 || Math.abs(off) > LANE.near) continue;
+            const side = off < 0 ? -1 : 1;
+            const reach = LANE.clear * side - off;
+            tx[idx] = clamp(px[idx]! - (ly / long) * reach, 0.5, L - 0.5);
+            ty[idx] = clamp(py[idx]! + (lx / long) * reach, 0.3, W - 0.3);
+            rush[idx] = 1;
+          }
       }
     }
     // Ölü topta bekleyenler yerinde hafifçe kıpırdanır (`WANDER_*`): önceden golden, fauldan,
