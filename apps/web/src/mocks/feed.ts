@@ -247,7 +247,7 @@ function build() {
     });
   }
   // Bir arkadaşın son yorumu: ana sayfadaki "Ligde konuşulan" kartında görünür.
-  const talked = posts.findLast((p) => p.kind === "record") ?? posts.at(-1);
+  const talked = posts.filter((p) => p.kind === "record").at(-1) ?? posts.at(-1);
   const friendClub = clubs.find((c) => c.id !== mockUser.clubId);
   if (talked && friendClub) {
     comments.push({
