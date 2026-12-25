@@ -1,12 +1,25 @@
 import { describe, expect, it } from "vitest";
 import { netImpact } from "./goal";
 import { catchBall, POST_Z } from "./goal-net";
-import { glance, IN_OFF_SHARE, inOffFrame, ontoPost, SAVED_ONTO_POST_SHARE } from "./off-frame";
+import {
+  glance,
+  IN_OFF_SHARE,
+  inOffFrame,
+  backOff,
+  ontoPost,
+  SAVED_ONTO_POST_SHARE,
+} from "./off-frame";
 import type { ClipAction } from "./clip";
 
 const shot = { x: 38, z: -4, tx: 52.5, keeperX: 51.5, keeperZ: 0 };
 
 describe("direkten gol ve direğe çelinen top", () => {
+  it("direğe çelinen top önce sahaya seker, sonra çizgi dışına döner", () => {
+    expect(backOff(0)).toBe(0);
+    expect(backOff(0.35)).toBeGreaterThan(1);
+    expect(backOff(1.1)).toBe(0);
+  });
+
   it("oran azdır, aynı şut hep aynı sonucu verir", () => {
     let goals = 0,
       saves = 0;

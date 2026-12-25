@@ -1,5 +1,5 @@
 import { CHEER_SECONDS, fansCheer, mateCheer } from "./cheer";
-import { ontoPost } from "./off-frame";
+import { backOff, ontoPost } from "./off-frame";
 import { tipToCorner } from "./placement";
 import { setActs, setBall } from "./set-play";
 import { playingCarrier, signals } from "./intent";
@@ -807,8 +807,10 @@ export function createGoalScene(
                 span - post.after,
                 cx,
                 cz,
-                2.4,
+                1.3,
               );
+              // Direkten önce sahaya geri seker, sonra çizgiyi geçer.
+              if (cleared) cleared.x -= Math.sign(x) * backOff(since);
               tipped = {
                 t: t - since,
                 side: Math.sign(x) * (swapped ? -1 : 1),

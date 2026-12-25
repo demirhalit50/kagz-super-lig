@@ -67,8 +67,19 @@ export function glance(
 export function ontoPost(seq: number, x: number, z: number, height: number) {
   if (lot(seq, 3) >= SAVED_ONTO_POST_SHARE) return;
   const [side, out] = [Math.sign(x), Math.sign(z)];
-  const post = { x: side * 52.3, z: out * 3.66, height: Math.min(2, Math.max(0.25, height + 0.1)) };
+  const post = {
+    x: side * 52.3,
+    z: out * 3.68,
+    height: Math.min(1.7, Math.max(0.25, height - 0.1)),
+  };
   const gap = Math.hypot(post.x - x, post.z - z);
   if (Math.abs(z) > 3.4 || Math.abs(x) > 52.1 || gap > 5) return;
   return { ...post, after: Math.max(0.12, gap / 12) };
+}
+
+/** Direkten seken çelmenin sahaya geri açılması (m); `since`: temastan sonraki saniye. */
+export function backOff(since: number) {
+  const u = Math.min(1, Math.max(0, since / 1.1));
+  // Temasta sert açılır, dönüşü yumuşaktır.
+  return 5.6 * u * (1 - u) ** 2 * 1.9;
 }
