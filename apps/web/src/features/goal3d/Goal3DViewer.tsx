@@ -2,14 +2,15 @@ import type { MatchEvent, MatchLineups, PositionFrame, Side } from "@kagz/shared
 import { Pause, Play, RotateCcw } from "lucide-react";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { useMatchSongs, useMatchSoundscape } from "@/features/audio/hooks";
+import { useCrowdTension, useMatchSongs, useMatchSoundscape } from "@/features/audio/hooks";
 import { MatchSoundButton } from "@/features/audio/MatchSoundButton";
 import { lineupNames } from "@/features/match/report";
 import { songCueInWindow, songUrl } from "@/lib/audio/club-songs";
 import { cuesInWindow } from "@/lib/audio/cues";
 import { soundEngine } from "@/lib/audio/engine";
 import { planFootwork } from "./duels";
-import { lineupsAt } from "@/features/match/replay";
+import { crowdTension } from "@/features/match/crowd-tension";
+import { eventCountAt, lineupsAt } from "@/features/match/replay";
 import { playFrame } from "./play-track";
 import { cn } from "@/lib/utils";
 import { brawlActions, brawlCaptions, brawlClip, type ReplayCaption } from "./brawl";
@@ -246,6 +247,10 @@ function Replay3DViewer(props: Replay3DViewerProps) {
   // maç saati olayın anından geçerken çalar.
   useMatchSoundscape(playing && !loading);
   const soundT = useRef<number | null>(null);
+  useCrowdTension(() => {
+    const t = soundT.current ?? clip.start;
+    return crowdTension(frames, frameInterval, events, eventCountAt(events, t), t);
+  }, playing && !loading);
   // Golde golü atanın gol müziği (marşlar yalnızca 2D maçta: tekrarda başlama ve bitiş yok).
   const songs = useMatchSongs(props.homeClubId, props.awayClubId);
   const songsRef = useRef(songs);

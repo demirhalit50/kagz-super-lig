@@ -1,4 +1,5 @@
 import type { Side } from "@kagz/shared";
+import { goalDanger, smooth } from "../match/crowd-tension";
 
 /**
  * Tribünün havası (Burak, 2026-12-23): golde atan takımın taraftarı coşar, yiyeninki susup ellerini
@@ -17,10 +18,6 @@ export interface CrowdMood {
 
 const JOY = 9;
 const GRIEF = 12;
-const smooth = (a: number, b: number, v: number) => {
-  const u = Math.max(0, Math.min(1, (v - a) / (b - a)));
-  return u * u * (3 - 2 * u);
-};
 
 /** Golden sonra coşku (0–1): hemen başlar, yavaşça söner. */
 export function cheerAmount(age: number): number {
@@ -40,10 +37,7 @@ export function crowdMood(
   const grief = age < 0.2 ? 0 : smooth(0.2, 1, age) * (1 - smooth(GRIEF - 4, GRIEF, age));
   const home = scorer !== "away";
   // Kale önündeki top iki tarafı da ayağa kaldırır; golden sonraki duraklamada sakinleşirler.
-  const danger =
-    live && !(age >= 0 && age < GRIEF)
-      ? smooth(33, 42, Math.abs(ball[0])) * (1 - smooth(13, 21, Math.abs(ball[1])))
-      : 0;
+  const danger = live && !(age >= 0 && age < GRIEF) ? goalDanger(ball[0], ball[1]) : 0;
   return {
     time: t / pace,
     cheer: home ? [joy, 0] : [0, joy],
