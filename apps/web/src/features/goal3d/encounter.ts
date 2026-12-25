@@ -63,6 +63,8 @@ const EARLIEST = 4;
 const LATEST = 4;
 /** Boşa düşen savunmacının yerinde kaldığı süre (sn). */
 const STRANDED = 0.6;
+/** Topu kaptıranın savrulduğu süre (sn). */
+export const TACKLE_SHOVE = 0.55;
 /** Yolundan bu kadardan çok ayrılacaksa sahne kurulmaz (dm). */
 const FARTHEST = 130;
 
@@ -131,7 +133,7 @@ function ballShift(e: Encounter, t: number): Point {
   }
   if (e.style !== "knock") return [0, 0];
   // Topu savunmacının yanından öne atar, kendisi koşup yetişir.
-  const w = 15 * (1 - (1 - clamp(u / 0.34, 0, 1)) ** 2) * (1 - smooth(0.36, 0.95, u));
+  const w = 11 * (1 - (1 - clamp(u / 0.34, 0, 1)) ** 2) * (1 - smooth(0.36, 0.95, u));
   const across = 3 * e.side * smooth(0, 0.2, u) * (1 - smooth(0.3, 0.9, u));
   return u <= 0 ? [0, 0] : [e.dirX * w + e.dirY * across, e.dirY * w - e.dirX * across];
 }

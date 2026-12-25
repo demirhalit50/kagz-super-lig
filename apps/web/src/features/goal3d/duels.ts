@@ -8,7 +8,8 @@ import {
 } from "@kagz/shared";
 import { eventCountAt, lineupsAt } from "../match/replay";
 import { describePlay, heldBetween, playFrame, possession, trackOf } from "./play-track";
-import type { Encounter } from "./encounter";
+import type { DuelAct } from "./duel-pose";
+import { TACKLE_SHOVE, type Encounter } from "./encounter";
 import { ACTION_LEAD, alignActions, toWorld, type ClipAction } from "./clip";
 import { passLane, recordedCrossing } from "./ground-pass";
 import { carryHandoff, firstTouch, meetStep, type TouchKind } from "./first-touch";
@@ -53,7 +54,7 @@ export interface DuelCue {
     shield: boolean;
     release?: number;
   };
-  kind: Contact["kind"] | "press" | "brace" | "stumble" | "reach" | "slide" | "carry";
+  kind: Contact["kind"] | DuelAct | "press" | "brace" | "stumble" | "reach" | "slide" | "carry";
   weight: number;
   elapsed: number;
   trap?: boolean;
@@ -79,6 +80,10 @@ const ease = (a: number, b: number, x: number) => {
   const u = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return u * u * (3 - 2 * u);
 };
+
+/** `a`–`b` arasında açılan, `c`–`d` arasında sönen ağırlık. */
+const swing = (x: number, a: number, b: number, c: number, d: number) =>
+  ease(a, b, x) * (1 - ease(c, d, x));
 
 // Canlı maç ve tekrar aynı temasları kullanır. Yalnızca bu pencerenin
 // hizalanmış hareketleri düzenlenir, maç kaydı ve ham olaylar değişmez.
@@ -597,6 +602,7 @@ export function groundPlay(
     open,
     settle = Infinity,
     bring,
+    scene,
   } of contacts) {
     const dt = t - at;
     if (bring && dt < 0) {
@@ -621,7 +627,11 @@ export function groundPlay(
         };
       }
     }
-    if ((!low && !(slide && dt >= 0)) || dt < (kind === "poke" ? -1.45 : -0.35) || t >= until)
+    if (
+      (!low && !(slide && dt >= 0)) ||
+      dt < (kind === "poke" ? -1.45 : scene ? -0.65 : -0.35) ||
+      t >= until
+    )
       continue;
     const dir: Point = [mirror * facing[0], mirror * facing[1]];
     const pos = position(frame, player);
@@ -651,13 +661,55 @@ export function groundPlay(
           yaw: Math.atan2(...d),
         };
     }
-    if (w > 0 && !slide) pose(player, kind, w, foot, dir);
+    /** Buluşma sahnesinin gövdeleri: hamle, ters ayakta kalma, savrulma (duel-pose.ts). */
+    function stagePoses(e: Encounter, u: number, own: Player, foe: Player, sign: number) {
+      const heading: Point = [mirror * e.dirX, mirror * e.dirY];
+      if (e.kind === "tackle") {
+        // Omuz omuza girişte ikisi de önce yüklenir, topu kaptıran savrulur.
+        const away: Point = [-heading[0], -heading[1]];
+        if (e.style === "shoulder") {
+          const lean = ease(-0.7, -0.3, u) * (1 - ease(-0.12, 0.05, u));
+          pose(foe, "brace", lean, -sign, away);
+        }
+        const loose = ease(-0.06, 0.1, u) * (1 - ease(TACKLE_SHOVE, TACKLE_SHOVE + 0.45, u));
+        pose(foe, "stagger", loose, e.side, away);
+        return;
+      }
+      if (e.style === "scissors") pose(own, "scissors", swing(u, -0.62, -0.46, -0.1, 0), sign, dir);
+      if (e.style === "stop" && !cues[own.side][own.slot]) {
+        // Dur-kalk: top tabanın altında durur, savunmacı donunca yeniden çıkar.
+        const weight = swing(u, -0.42, -0.28, 0.02, 0.14);
+        pose(own, "control", weight, sign, dir);
+        const cue = cues[own.side][own.slot];
+        if (cue) Object.assign(cue, { trap: true, how: "sole", elapsed: u + 0.12 });
+      }
+      const at = position(frame, own);
+      const face = unit(minus(at, position(frame, foe)), [-dir[0], -dir[1]]);
+      const push: Point = [mirror * e.pushX, mirror * e.pushY];
+      // Uzatılan bacak hamlenin yanındadır; yüzü topa dönükken yan ters okunur.
+      const leg = Math.sign(lateral(push, face)) || sign;
+      if (e.bite === "slide")
+        pose(foe, "slide", swing(u, -0.3, -0.04, 0.5, 0.95), leg, [
+          0.75 * push[0] + 0.5 * face[0],
+          0.75 * push[1] + 0.5 * face[1],
+        ]);
+      else {
+        // Gövde hamle boyunca aynı yöne bakar; rakip geçince peşinden dönmez, önce toparlanır.
+        const front: Point = [-heading[0] + 0.35 * push[0], -heading[1] + 0.35 * push[1]];
+        const kind = e.bite === "reach" ? "lunge" : "wrongfoot";
+        pose(foe, kind, swing(u, -0.26, -0.03, 0.5, 0.85), leg, front);
+      }
+    }
+    if (w > 0 && !slide && !(scene?.style === "scissors" && dt < 0))
+      pose(player, kind, w, foot, dir);
     if (slide) {
       // Top uzaklaşsa bile kayış ve toparlanma hareketi tamamlanır.
       const slideWeight = fade * ease(-0.36, -0.04, dt) * (1 - ease(0.26, 0.89, dt));
       pose(player, "slide", slideWeight, foot, dir);
     }
-    if (nearby && rival && other) {
+    if (scene && rival) {
+      stagePoses(scene, dt, player, rival, foot);
+    } else if (nearby && rival && other) {
       const towards = unit(minus(position(view, player), position(view, rival)), [
         -dir[0],
         -dir[1],
@@ -691,7 +743,7 @@ export function groundPlay(
         pose(rival, "reach", nearby * bite * onBall * touch, foot, towards);
       }
     }
-    if (slide && rival && dt >= 0) {
+    if (slide && !scene && rival && dt >= 0) {
       // Savunmacı kayıp geçince rakip hemen dikilmesin.
       const recoil = fade * ease(0, 0.12, dt) * (1 - ease(0.16, 0.58, dt));
       pose(rival, "stumble", recoil, -foot, [-dir[0], -dir[1]]);

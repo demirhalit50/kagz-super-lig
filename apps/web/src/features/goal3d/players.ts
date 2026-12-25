@@ -1171,7 +1171,12 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       mixer.update(snap ? 0 : Math.max(0, dt));
 
       const strideCue = !cue || cue.kind === "carry" || cue.kind === "press";
-      const bracing = cue?.kind === "brace" || cue?.kind === "stumble" || !!cue?.trap;
+      const bracing =
+        cue?.kind === "brace" ||
+        cue?.kind === "stumble" ||
+        cue?.kind === "lunge" ||
+        cue?.kind === "wrongfoot" ||
+        !!cue?.trap;
       if (reset || keeper || act || (!strideCue && !bracing)) football.releaseFoot();
       posture.update(
         t,
