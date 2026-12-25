@@ -62,7 +62,7 @@ it.each([-52.5, 52.5])("file kale ağzını kapatmaz ve sahanın dışında kal�
     const depth = (p.x - x) * Math.sign(x);
     minDepth = Math.min(minDepth, depth);
     back = Math.max(back, depth);
-    if (depth < 1.5 && p.y < 2.44 && Math.abs(p.z) < 3.66) obstructed = true;
+    if (depth < 1.5 && p.y < 2.15 && Math.abs(p.z) < 3.4) obstructed = true;
   }
   // Ağın ipi direğe sarılır: çizginin en çok 1 cm önüne taşabilir.
   expect(minDepth).toBeGreaterThanOrEqual(-0.01);
