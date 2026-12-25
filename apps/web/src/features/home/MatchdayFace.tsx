@@ -55,14 +55,14 @@ export function MatchdayFace({ fixture, clubs }: { fixture: Fixture; clubs: Map<
     <>
       <Link
         to={`/matches/${fixture.id}`}
-        className="fixture-teams grid min-h-20 flex-1 grid-cols-[1fr_auto_1fr] items-center gap-1 rounded-md text-center"
+        className="scene-text fixture-teams grid min-h-20 flex-1 grid-cols-[1fr_auto_1fr] items-center gap-1 rounded-md text-center"
       >
         {[fixture.homeClubId, fixture.awayClubId].map((id) => {
           const team = clubs.get(id);
           return (
             <div key={id} className="flex min-w-0 flex-col items-center gap-1">
-              {team && <MatchdayBadge club={team} size="lg" />}
-              <span className="line-clamp-2 font-display text-xs font-bold break-words sm:text-sm">
+              {team && <MatchdayBadge club={team} size="card" />}
+              <span className="line-clamp-2 font-display text-sm font-bold break-words">
                 {team?.name ?? "?"}
               </span>
             </div>
@@ -75,8 +75,11 @@ export function MatchdayFace({ fixture, clubs }: { fixture: Fixture; clubs: Map<
         >
           {match && match.phase !== "waiting" ? (
             <>
-              <span className="block text-sm font-semibold text-success">{label}</span>
-              <b className="block font-display text-3xl leading-tight sm:text-4xl">
+              <span className="mx-auto mb-1 inline-flex items-center gap-1.5 rounded-md bg-red-600 px-2 py-0.5 text-xs font-bold text-white [text-shadow:none]">
+                <span aria-hidden className="fixture-dot size-1.5 rounded-full bg-current" />
+                {label}
+              </span>
+              <b className="block font-display text-5xl leading-none whitespace-nowrap">
                 {match.score.home} – {match.score.away}
               </b>
             </>
@@ -90,8 +93,8 @@ export function MatchdayFace({ fixture, clubs }: { fixture: Fixture; clubs: Map<
             </span>
           ) : (
             <>
-              <b className="font-display text-2xl sm:text-3xl">{time}</b>
-              <p className="text-xs text-muted">{date.join(" ")}</p>
+              <b className="font-display text-4xl">{time}</b>
+              <p className="text-sm text-slate-200">{date.join(" ")}</p>
             </>
           )}
         </div>

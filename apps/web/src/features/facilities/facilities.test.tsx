@@ -82,7 +82,7 @@ function renderPage(path = "/facilities") {
 describe("tesis ekranı", () => {
   it("onaydan sonra inşaat başlar ve ilerleme görünür", async () => {
     renderPage();
-    const [btn] = await screen.findAllByRole("button", { name: /seviyeye yükselt/ });
+    const [btn] = await screen.findAllByRole("button", { name: /^Yükselt · / });
     fireEvent.click(btn!);
     const dialog = screen.getByRole("alertdialog", { name: /Stadyum yükseltme onayı/ });
     fireEvent.click(within(dialog).getByRole("button", { name: "İnşaatı başlat" }));
@@ -90,22 +90,23 @@ describe("tesis ekranı", () => {
     expect(screen.getByRole("progressbar", { name: "İnşaat ilerlemesi" })).toBeTruthy();
   });
 
-  it("her tesisin seviyeye göre görseli ve kazanç açıklaması var", async () => {
+  it("haritada binaya dokununca o tesisin kazancı ve seviyesi gösterilir", async () => {
     renderPage();
-    const [stadium] = await screen.findAllByRole("img", { name: /^Stadyum, \d\. seviye$/ });
-    const level = Number(stadium!.getAttribute("data-level"));
-    // Sonraki seviyenin küçük görseli de çizilir.
-    expect(screen.getByRole("img", { name: `Stadyum, ${level + 1}. seviye` })).toBeTruthy();
-    expect(screen.getAllByRole("img", { name: /^Altyapı tesisi, \d\. seviye$/ })).toHaveLength(2);
-    expect(screen.getByRole("img", { name: "Scout ağı, 1. seviye" })).toBeTruthy();
-    expect(screen.getAllByRole("region", { name: "Geliştirince ne kazanırsın" })).toHaveLength(3);
+    expect(await screen.findByRole("region", { name: "Stadyum" })).toBeTruthy();
     expect(screen.getByText(/Bilet geliri kapasiteyle orantılı/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Altyapı tesisi, \d\. seviye/ }));
+    expect(screen.getByRole("region", { name: "Altyapı tesisi" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Stadyum" })).toBeNull();
+    const scout = screen.getByRole("button", { name: "Scout ağı, 1. seviye" });
+    fireEvent.click(scout);
+    expect(scout).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText(/Haftalık aday sayısı değişmez/)).toBeTruthy();
   });
 
   it("başka kulüpte yükseltme düğmesi yok", async () => {
     renderPage("/clubs/club-2/facilities");
-    expect(await screen.findAllByText(/^Seviye \d \/ 5$/)).toHaveLength(3);
-    expect(screen.queryByRole("button", { name: /yükselt/ })).toBeNull();
+    const map = await screen.findByRole("group", { name: "Kulüp haritası" });
+    expect(within(map).getAllByRole("button")).toHaveLength(3);
+    expect(screen.queryByRole("button", { name: /^Yükselt/ })).toBeNull();
   });
 });

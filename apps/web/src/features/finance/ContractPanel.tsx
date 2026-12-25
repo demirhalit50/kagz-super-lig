@@ -1,5 +1,5 @@
 import { ApiRequestError, type PlayerWage } from "@kagz/shared";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { Badge } from "@/components/ui/badge";
@@ -309,26 +309,33 @@ export function ExpiringContractsWarning({ clubId }: { clubId: string }) {
   const expiring = expiringWages(finance.data?.wages ?? []);
   if (!expiring.length) return null;
   return (
-    <div
-      role="status"
-      className="mb-4 rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-sm"
-    >
-      <p className="font-semibold text-danger">
-        {expiring.length} oyuncunun sözleşmesi bu sezon bitiyor
-      </p>
-      <p className="text-muted">Yenilemezsen sezon sonunda serbest kalırlar.</p>
-      <ul className="mt-1 flex flex-wrap gap-x-3">
+    <details className="group mb-3 rounded-xl border border-warning/50 bg-warning/10">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 text-sm [&::-webkit-details-marker]:hidden">
+        <TriangleAlert className="size-4 shrink-0 text-warning" aria-hidden />
+        <span className="min-w-0 flex-1 truncate">
+          {expiring.length} oyuncunun sözleşmesi bitiyor
+        </span>
+        <ChevronDown
+          className="size-4 shrink-0 transition-transform group-open:rotate-180"
+          aria-hidden
+        />
+      </summary>
+      <ul className="flex flex-col px-3 pb-2">
         {expiring.map((w) => (
           <li key={w.playerId}>
             <Link
               to={`/players/${w.playerId}`}
-              className="inline-flex min-h-11 items-center underline underline-offset-2"
+              aria-label={w.name}
+              className="flex min-h-11 items-center justify-between gap-2 border-t border-warning/20 text-sm"
             >
-              {w.name}
+              <span className="truncate">{w.name}</span>
+              <span aria-hidden className="font-semibold text-warning">
+                Yenile
+              </span>
             </Link>
           </li>
         ))}
       </ul>
-    </div>
+    </details>
   );
 }
