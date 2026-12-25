@@ -92,6 +92,13 @@ const LEAN: Record<string, number> = {
   hood: -0.12,
 };
 
+/** Ton başına ten atlasının kareleri (`scripts/bake-face-skin.py` › TILES): genç, orta yaş. */
+const SKIN_MAPS = [
+  [0, 6, 1, 3],
+  [2, 6, 1, 3],
+  [4, 5, 4, 5],
+] as const;
+
 /** Bir baskın tip, bir ikinci tip ve küçük ölçüler: [biçim, ağırlık]. */
 function headMix(tone: 0 | 1 | 2, age: number, random: () => number): [string, number][] {
   const types = HEADS[tone];
@@ -137,6 +144,12 @@ export function faceLook(
     /** Alın saç çizgisinin baş kemiğine göre yüksekliği, metre. */
     hairline: 0.158 + 0.011 * random(),
     freckles: tone === 0 ? Math.max(0, random() * 2 - 1.3) : 0,
+    /** Genç ten, yaşlı ten ve yaşlının payı. */
+    skinMap: [
+      SKIN_MAPS[tone][random() < 0.5 ? 0 : 1],
+      SKIN_MAPS[tone][random() < 0.6 ? 2 : 3],
+      Math.min(0.75, 0.15 + 0.6 * age),
+    ] as [number, number, number],
   };
 }
 export type FaceLook = ReturnType<typeof faceLook>;

@@ -148,4 +148,48 @@ it("auta giden top kesintisiz sürer, panoyu geçmez ve kayda karışır", () =>
   }
   expect(last.weight).toBeLessThan(0.01);
   expect(runOff(path, RUN_OFF)).toBeNull();
+
+  it("sert, plase ve üst falsolu şutlar aynı koşulda bile tek tipe düşmez", () => {
+    const base = {
+      foot: 1,
+      power: 0.95,
+      distance: 19,
+      range: 19,
+      height: 1.6,
+      freeKick: false,
+      penalty: false,
+      speed: 3,
+      lateral: 0,
+      offset: 0,
+      nearest: 4,
+      angle: 0.35,
+    };
+    const kinds = new Set<string>();
+    for (let seed = 0; seed < 1; seed += 0.05) {
+      kinds.add(chooseKind({ ...base, seed }, 0.2));
+      kinds.add(chooseKind({ ...base, height: 0.9, angle: 0.05, seed }, 0.2));
+    }
+    for (const kind of ["finesse", "rocket", "dip", "instep"]) expect(kinds).toContain(kind);
+  });
+
+  it("panenka yalnızca kaleci yatınca ve yavaş penaltıda; top ortadan yükselip iner", () => {
+    const penalty = {
+      foot: 1,
+      power: 0.7,
+      distance: 11,
+      height: 1,
+      freeKick: false,
+      penalty: true,
+      speed: 0,
+      lateral: 0,
+      offset: 0,
+      nearest: 9,
+      angle: 0.03,
+      seed: 0.2,
+    };
+    const beaten = { gap: 11, off: 0, side: 2 };
+    expect(chooseKind({ ...penalty, keeper: beaten }, 0)).toBe("panenka");
+    expect(chooseKind(penalty, 0)).not.toBe("panenka");
+    expect(flightLift("dip", 1, 0.6)).toBeGreaterThan(flightLift("instep", 1, 0.6));
+  });
 });

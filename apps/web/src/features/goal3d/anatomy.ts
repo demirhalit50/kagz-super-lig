@@ -106,6 +106,12 @@ vec3 sculpt(vec3 p){
  float cloth=hang(rest);
  if(cloth>0.){
    vec3 mould=drape(p.y);
+   // Kalıp vücut tipiyle değişir; etek şorttan dar olamaz.
+   vec2 cut=vec2(.9*mix(uFrame.y,uFrame.x,smoothstep(1.05,1.36,p.y)),.8*uFrame.y+.5*uShape.z);
+   cut=max(cut,vec2(-.1*smoothstep(.98,1.14,p.y)));
+   mould*=vec3(1.+cut.x,vec2(1.+cut.y));
+   // Kalın bacakta şort da genişler; etek onun dışında kalır.
+   mould+=.09*max(uFrame.w,0.)*(1.-smoothstep(.9,1.1,p.y));
    vec2 q=vec2(p.x/mould.x,(p.z-SPINE)/(p.z>SPINE?mould.y:mould.z));
    float r=pow(pow(abs(q.x),2.3)+pow(abs(q.y),2.3),1./2.3);
    float fit=mix(1.,1./max(r,.2),cloth*(r<1.?.96:.6));

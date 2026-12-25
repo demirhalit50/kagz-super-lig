@@ -62,16 +62,43 @@ export function expression(
   };
 }
 
+/**
+ * Ten atlası (`scripts/bake-face-skin.py`, Blender): gerçek tenlerin kendi ortasına oranı, son kare
+ * kapanma gölgesi. Dosya gelmezse oran 1'dir ve yüz yalnızca kodla boyanır.
+ */
+const skinAtlas = { value: plainSkin() as THREE.Texture };
+function plainSkin() {
+  const even = Math.round(255 * Math.sqrt(1 / 2.2));
+  const flat = new THREE.DataTexture(new Uint8Array([even, even, even, 255]), 1, 1);
+  flat.needsUpdate = true;
+  return flat;
+}
+const skinReady = { value: 0 };
+export function setSkinAtlas(texture: THREE.Texture | null) {
+  if (!texture) return;
+  texture.colorSpace = THREE.NoColorSpace;
+  texture.flipY = false;
+  texture.anisotropy = 4;
+  texture.needsUpdate = true;
+  skinAtlas.value = texture;
+  skinReady.value = 1;
+}
+
 /** Yüzün boyasına giden değerler (`face-look.ts`); biçim `head-bake.ts`'ten gelir. */
 export function faceUniforms() {
   return {
     /** Yaş, çil, koyuluk, ağız açıklığı. */
     uTone: { value: new THREE.Vector4() },
+    uSkinMap: skinAtlas,
+    uSkinOn: skinReady,
+    /** Atlasın iki karesi ve ikincinin payı. */
+    uSkinPick: { value: new THREE.Vector3() },
   };
 }
 
 export function applyFace(uniforms: ReturnType<typeof faceUniforms>, look: FaceLook) {
   uniforms.uTone.value.set(look.age, look.freckles, look.tone / 2, 0);
+  uniforms.uSkinPick.value.fromArray(look.skinMap);
 }
 
 const headVertex = /* glsl */ `
@@ -91,6 +118,16 @@ uniform vec3 uSkin,uHair,uIris,uDetail;
 uniform vec2 uLook;
 uniform float uBeard,uJoy,uEffort;
 uniform vec4 uStructure,uTone;
+uniform sampler2D uSkinMap;
+uniform float uSkinOn;
+uniform vec3 uSkinPick;
+// Başı saran silindir: pişirme betiğiyle aynı eksen, açı ve yükseklik.
+vec2 wrapHead(vec3 p){
+ return clamp(vec2(atan(p.x,p.z-.012)/4.0143+.5,(.205-p.y)/.25),.012,.988);
+}
+vec3 skinTile(float n,vec2 q){
+ return texture2D(uSkinMap,(q+vec2(mod(n,4.),floor(n/4.)))/vec2(4.,2.)).rgb;
+}
 float lipMask=0.,seamShade=0.,relief=0.,softLight=0.;
 float oval(vec2 p,vec2 radius){
  vec2 q=p/radius;return exp(-dot(q,q));
@@ -142,17 +179,25 @@ vec3 portraitColor(){
  float pore=soft(p*1500.)-.5;
  float mottle=soft(p*260.)*.6+soft(p*95.+7.)*.6-.6;
  float ao=clamp(vSurface.y,.0,1.);
+ vec2 wrap=wrapHead(p);
+ vec3 real=mix(skinTile(uSkinPick.x,wrap),skinTile(uSkinPick.y,wrap),uSkinPick.z);
+ real=mix(vec3(1.),real*real*2.2,uSkinOn);
+ ao*=mix(1.,skinTile(7.,wrap).r,.75*uSkinOn);
+ // Boya, gerçek tenin üstünde yalnızca kimliği ve anı (yaş, efor) taşır.
+ float paint=mix(1.,.4,uSkinOn);
  // Kıvrımlarda koyulaşma: ışık tenin içinden geçtiği için kırmızı kanal daha geç söner.
  vec3 c=uSkin*pow(vec3(mix(.34,1.,ao)),vec3(.80,1.12,1.2));
  c*=1.+vec3(.07,.12,.13)*mottle+.06*pore*close;
+ // Saçın altındaki deri kendi kökleriyle boyanır; fotoğrafın saçı karışmaz.
+ c*=mix(real,vec3(1.),smoothstep(-.012,.004,hairEdge(p)));
  // Yüzün üç kuşağı: alın sarımsı, orta yüz kızıl, tıraşlı alt yüz soğuk.
  float lower=(1.-smoothstep(.022,.052,y))*front*smoothstep(-.02,-.004,y);
- c*=mix(vec3(1.),vec3(.93,.955,.985),lower*(1.-.5*dark));
+ c*=mix(vec3(1.),vec3(.93,.955,.985),lower*(1.-.5*dark)*paint);
  // Kan rengi: yanak, burun ucu, kulak. Çene ve alın daha soluk.
  float cheek=oval(vec2(x-.044,y-.070),vec2(.021,.017))*front;
  float tip=oval(vec2(x,y-.063),vec2(.014,.011))*smoothstep(.09,.105,z);
  float earness=smoothstep(.0745,.080,x)*smoothstep(.05,.062,y)*(1.-smoothstep(.116,.126,y));
- float blood=(.55*cheek+.7*tip)*(1.+.8*uEffort)+.75*earness+.25*uEffort*front;
+ float blood=(.55*cheek+.7*tip)*(paint+.8*uEffort)+.75*paint*earness+.25*uEffort*front;
  c*=mix(vec3(1.),vec3(1.05,.84,.80),blood*(1.-.45*dark));
  c*=mix(vec3(1.),vec3(1.02,1.,.93),oval(vec2(x,y-.142),vec2(.05,.018))*front);
  // Kulağın içi.
@@ -171,7 +216,7 @@ vec3 portraitColor(){
  vec2 eye=vec2(x-EYE.x,y-EYE.y);
  // Göz çukuru ve üst kapak kıvrımı.
  float ball=length((vec3(x,y,z)-EYE)/vec3(.0157,.0143,.0147));
- c*=mix(vec3(1.),vec3(.80,.70,.68),.62*oval(eye-vec2(-.006,.004),vec2(.021,.013)));
+ c*=mix(vec3(1.),vec3(.80,.70,.68),.62*paint*oval(eye-vec2(-.006,.004),vec2(.021,.013)));
  float crease=eye.y-(.0096-18.*eye.x*eye.x);
  c*=1.-.30*bell(crease,.0011)*(1.-smoothstep(.012,.018,abs(eye.x)));
  // Kirpik dibi: kapağın göz küresine değen kenarı.
@@ -180,7 +225,7 @@ vec3 portraitColor(){
  float rim=1.-smoothstep(1.045,1.115+upper*(.045+2.2*max(eye.x,0.))+.4*px/.0147*.3,ball);
  c=mix(c,mix(c*vec3(.85,.60,.56),vec3(.016,.011,.010),upper),rim*mix(.55,.9,upper));
  // Göz altı: yaşla belirginleşen torba ve morluk.
- c*=mix(vec3(1.),vec3(.84,.76,.80),(.30+.55*age)*oval(vec2(eye.x+.003,eye.y+.0105),vec2(.014,.0048)));
+ c*=mix(vec3(1.),vec3(.84,.76,.80),(.30*paint+.55*age)*oval(vec2(eye.x+.003,eye.y+.0105),vec2(.014,.0048)));
  relief-=.00022*age*bell(eye.y+.0165-3.5*eye.x*eye.x,.0014)*(1.-smoothstep(.010,.017,abs(eye.x)));
 
  // Kaş: içte yukarı, dışa doğru yatan kıllar; kenarı seyrelir.
@@ -197,7 +242,7 @@ vec3 portraitColor(){
  relief+=.0004*body*strand*close;
 
  // Burun: kanat kıvrımı, delik, uç altı.
- c*=1.-.30*oval(vec2(x-.0165,y-.0605),vec2(.0022,.0062));
+ c*=1.-.30*paint*oval(vec2(x-.0165,y-.0605),vec2(.0022,.0062));
  c=mix(c,uSkin*vec3(.10,.05,.045),.86*oval(vec2(x-.0072,y-.0535),vec2(.0042,.0021))*smoothstep(.088,.098,z));
  c*=1.-.24*oval(vec2(x,y-.0515),vec2(.013,.0036));
  c*=1.-.13*oval(vec2(x-.0125,y-.084),vec2(.005,.016));
@@ -214,7 +259,7 @@ vec3 portraitColor(){
  float lines=soft(vec3(p.x*1500.,y*160.,9.));
  // Üst dudak aşağı bakar, alttakinden koyu durur.
  rosy*=mix(1.,.80,smoothstep(-.0006,.0014,d));
- c=mix(c,rosy*(.90+.16*lines*close),lip*.72);
+ c=mix(c,rosy*(.90+.16*lines*close),lip*.72*mix(1.,.45,uSkinOn));
  relief+=lip*.00030*lines*close;lipMask=lip;
  seamShade=bell(d,.0016)*(1.-smoothstep(.022,.030,lx))*smoothstep(.078,.09,z);
  c*=1.-.80*bell(d,.0013)*(1.-smoothstep(.016,.0275,lx))*smoothstep(.078,.09,z);

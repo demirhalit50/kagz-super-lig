@@ -255,13 +255,14 @@ function material(leg: boolean, profile: Uniforms): THREE.MeshPhysicalMaterial {
       s.vertexShader
         .replace(
           "#include <begin_vertex>",
+          // İnce bacakta şort bol kalır: içe katlı paça dışarı dönmesin.
           /* glsl */ `
       #include <begin_vertex>
       vRest=position;
       vLoose=loose;
       float girth=.075*smoothstep(.5,.66,position.y)*(1.-smoothstep(.86,.99,position.y))
                  +.055*smoothstep(.16,.34,position.y)*(1.-smoothstep(.37,.5,position.y));
-      transformed+=normalize(vec3(objectNormal.x,0.,objectNormal.z)+vec3(1.e-5))*uFrame.w*girth;
+      transformed+=normalize(vec3(objectNormal.x,0.,objectNormal.z)+vec3(1.e-5))*${leg ? "uFrame.w" : "max(uFrame.w,0.)"}*girth;
     `,
         )
         .replace("#include <skinning_vertex>", SLACK);

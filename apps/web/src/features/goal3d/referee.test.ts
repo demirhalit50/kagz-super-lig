@@ -1,6 +1,8 @@
+import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import * as mock from "@/mocks/data";
 import { describePlay, playFrame, trackOf } from "./play-track";
+import { keeperKits } from "./players";
 import { refereeAt, refereeKit } from "./referee";
 
 describe("hakem", () => {
@@ -41,5 +43,18 @@ describe("hakem", () => {
     const kit = (primary: string) => ({ primary, secondary: "#ffffff" });
     expect(refereeKit(kit("#ffffff"), kit("#d00000")).primary).toBe("#15171c");
     expect(refereeKit(kit("#111111"), kit("#d00000")).primary).not.toBe("#15171c");
+    // Kaleciyle de karışmaz (sarı kaleci, sarı hakem olmasın).
+    for (const [h, a] of [
+      ["#111111", "#2ec4d6"],
+      ["#5b2a1f", "#22c1d6"],
+      ["#0b1f4d", "#1d8f4e"],
+    ] as const) {
+      const keepers = keeperKits(kit(h), kit(a));
+      const own = new THREE.Color(refereeKit(kit(h), kit(a)).primary);
+      for (const k of [keepers.home, keepers.away]) {
+        const c = new THREE.Color(k.primary);
+        expect(Math.hypot(c.r - own.r, c.g - own.g, c.b - own.b)).toBeGreaterThan(0.3);
+      }
+    }
   });
 });

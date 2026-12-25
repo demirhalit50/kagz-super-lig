@@ -4,7 +4,7 @@ import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import * as THREE from "three";
 import { armAim } from "./arm-aim";
 import { toWorld } from "./clip";
-import { modelRig, type Kit, type PlayerRig } from "./players";
+import { keeperKits, modelRig, type Kit, type PlayerRig } from "./players";
 import { FOUL_LEAD, type FoulScene } from "./staging";
 import type { Wall } from "./wall";
 
@@ -240,10 +240,12 @@ const REFEREE_COLORS = ["#15171c", "#e8ff3a", "#22d3ee", "#ff7a59"];
 export function refereeKit(home: Kit, away: Kit): Kit {
   home = kitWithImageNow(home);
   away = kitWithImageNow(away);
+  // Kaleciler de sayılır: sarı kaleciyle sarı hakem karışıyordu.
+  const keepers = keeperKits(home, away);
   const rgb = (v: string) => new THREE.Color(v).convertLinearToSRGB();
   const far = (c: string) =>
     Math.min(
-      ...[home, away].map((k) => {
+      ...[home, away, keepers.home, keepers.away].map((k) => {
         const a = rgb(c);
         const b = rgb(k.primary);
         return Math.hypot(a.r - b.r, a.g - b.g, a.b - b.b);

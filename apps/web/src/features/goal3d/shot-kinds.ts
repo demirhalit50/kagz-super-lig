@@ -3,7 +3,23 @@ import type { DrivenShot } from "./strike";
 /** Vuruş türleri: sert bağcık, plase, dış ayak, yerden sert, ölü yaprak,
  * falsolu serbest vuruş, aşırtma, yakın dokunuş ve ayak ucu. */
 export type StrikeKind =
-  "instep" | "placed" | "outside" | "low" | "knuckle" | "curl" | "chip" | "tap" | "toe";
+  | "instep"
+  | "placed"
+  | "outside"
+  | "low"
+  | "knuckle"
+  | "curl"
+  | "chip"
+  | "tap"
+  | "toe"
+  /** Uzak direğe açılıp dönen iç ayak plasesi. */
+  | "finesse"
+  /** Çatala giden, yükselen füze. */
+  | "rocket"
+  /** Yükselip kalecinin önünde birden inen üst falsolu vuruş. */
+  | "dip"
+  /** Kaleci yatınca ortaya bırakılan penaltı. */
+  | "panenka";
 
 export interface StrikeContext {
   position?: string;
@@ -177,6 +193,62 @@ export const STYLES: Readonly<Record<StrikeKind, Style>> = {
     arc: 0,
     touch: -0.045,
   },
+  // Koşu yaylı, gövde topun yanından yatar; bacak karşı omza dolanır.
+  finesse: {
+    ...INSIDE,
+    back: 0.9,
+    follow: 0.9,
+    loft: 1.05,
+    wrap: 5.2,
+    opening: 0.94,
+    tilt: 0.24,
+    away: 0.11,
+    angle: 0.78,
+    arc: -0.15,
+    touch: -0.098,
+  },
+  // Bütün gövde topa yüklenir, bacak göğüs hizasına kadar takip eder.
+  rocket: {
+    ...LACES,
+    back: 1.16,
+    follow: 1.3,
+    loft: 1.5,
+    wrap: 0.8,
+    lean: -0.07,
+    tilt: 0.21,
+    away: 0.095,
+    angle: 0.36,
+    arc: 0.018,
+  },
+  // Ayak topun üstünü sıyırır, göğüs öne kapanır, takip kısa ve yukarı.
+  dip: {
+    ...LACES,
+    back: 0.96,
+    follow: 0.72,
+    loft: 1.5,
+    wrap: 0.6,
+    pitch: 0.56,
+    plantBack: -0.06,
+    lean: 0.17,
+    tilt: 0.1,
+    angle: 0.28,
+    arc: -0.03,
+  },
+  panenka: {
+    ...LACES,
+    back: 0.7,
+    follow: 0.34,
+    loft: 1.1,
+    wrap: 0.3,
+    opening: 0.2,
+    pitch: 0.18,
+    lean: -0.12,
+    tilt: 0.06,
+    away: 0.03,
+    angle: 0.3,
+    arc: 0,
+    touch: -0.045,
+  },
   tap: {
     ...INSIDE,
     back: 0.46,
@@ -233,6 +305,9 @@ export function chooseKind(s: StrikeContext, hurry: number): StrikeKind {
       ? "knuckle"
       : "curl";
   }
+  // Kaleci bir yana yatmışken yavaş ve yerden kalkan penaltı ortaya bırakılır.
+  if (s.penalty && s.keeper && s.power < 0.9 && s.height > 0.5 && s.angle < 0.13 && seed < 0.6)
+    return "panenka";
   const k = s.keeper;
   if (
     k &&
@@ -250,6 +325,28 @@ export function chooseKind(s: StrikeContext, hurry: number): StrikeKind {
   if (!s.penalty && range < 7.2) return "tap";
   if (!s.penalty && range < 15 && hurry > 0.6 && s.nearest < 1.5 && s.height < 1.2 && seed > 0.8)
     return "toe";
+  // Çapraza geçen ya da çizgiden içeri kesen: uzak direğe dönen plase.
+  if (
+    !s.penalty &&
+    s.distance >= 12 &&
+    range < 27 &&
+    hurry < 0.8 &&
+    s.height < 2.2 &&
+    s.angle > (wide ? 0.12 : 0.18) &&
+    seed < (wide ? 0.75 : 0.5)
+  )
+    return "finesse";
+  if (!s.penalty && s.power >= 0.9 && s.height > 1.35 && s.distance >= 9 && seed > 0.45)
+    return "rocket";
+  if (
+    !s.penalty &&
+    s.distance >= 17 &&
+    s.power >= 0.85 &&
+    s.height > 0.3 &&
+    seed > 0.35 &&
+    seed < 0.75
+  )
+    return "dip";
   if (s.height <= 0.58 && (s.power >= 0.7 || hurry > 0.45) && !(calm && seed < 0.4)) return "low";
   // Yalnız top vuruş bacağının dışına açılmış ve dönüş için alan daralmışsa.
   if (
@@ -257,8 +354,8 @@ export function chooseKind(s: StrikeContext, hurry: number): StrikeKind {
     s.distance >= 4 &&
     s.distance < 21 &&
     s.nearest < 1.9 &&
-    s.offset > 0.26 &&
-    s.lateral > (wide ? 0.65 : 1.05)
+    s.offset > 0.2 &&
+    s.lateral > (wide ? 0.45 : 0.75)
   )
     return "outside";
   if (
@@ -285,7 +382,9 @@ export function flightLift(kind: StrikeKind | undefined, rise: number, u: number
   // Dönmeyen top uzun süre düz gider, son bölümde birden düşer.
   if (kind === "knuckle") return rise * u * (1 - u ** 3.4);
   // Falsolu top barajı aşınca üst dönüşle iner.
-  if (kind === "curl") return rise * u * (1 - u ** 1.7);
+  if (kind === "curl" || kind === "finesse") return rise * u * (1 - u ** 1.7);
+  // Üst falso: tepeye geç çıkar, kalecinin önünde birden iner.
+  if (kind === "dip") return rise * u * (1 - u ** 2.6);
   return rise * u * (1 - u);
 }
 
@@ -301,6 +400,14 @@ export function flightRise(
       return Math.min(4.6, distance * 0.17);
     case "curl":
       return Math.min(4.2, distance * 0.17);
+    case "finesse":
+      return Math.min(3.2, distance * 0.13);
+    case "dip":
+      return Math.min(3.4, distance * 0.13);
+    case "rocket":
+      return Math.min(0.9, distance * 0.045);
+    case "panenka":
+      return Math.min(3.1, 7 * duration ** 2);
     case "chip":
       return Math.min(13, distance * 0.86, 17 * duration ** 2);
     case "low":
@@ -335,8 +442,12 @@ export function ballSpin(shot: DrivenShot | undefined, air: number) {
     case "placed":
     case "outside":
       return { rate: 0.32, roll: 1, side: turn * 1.35 };
+    case "finesse":
     case "curl":
       return { rate: 0.42, roll: 0.55, side: turn * 2.1 };
+    case "dip":
+      return { rate: 1.5, roll: 1, side: 0 };
+    case "panenka":
     case "chip":
       return { rate: 0.36, roll: -1, side: 0 };
     case "instep":
