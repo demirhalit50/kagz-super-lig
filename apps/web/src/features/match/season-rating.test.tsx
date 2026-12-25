@@ -3,7 +3,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, renderHook, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
-import { PlayerCard } from "@/features/squad/PlayerCard";
 import { SquadTable } from "@/features/squad/SquadTable";
 import { fixtures, matchDetail, mockUser, playersByClub } from "@/mocks/data";
 import { useFullTime } from "./full-time";
@@ -36,7 +35,7 @@ describe("sezon puan ortalaması", () => {
     const { average, matches } = rated.seasonRating!;
     render(
       <MemoryRouter>
-        <PlayerCard player={rated} />
+        <SquadTable players={[rated]} />
         <SeasonRatingLine rating={rated.seasonRating} />
       </MemoryRouter>,
     );

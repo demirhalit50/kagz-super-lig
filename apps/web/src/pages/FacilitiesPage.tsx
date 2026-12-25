@@ -4,20 +4,21 @@ import {
   FACILITY_MAX_LEVEL,
   type ClubFacilities,
   type Facility,
+  type FacilityAnyKind,
   type FacilityLevel,
 } from "@kagz/shared";
-import { Binoculars, Building2, ChevronDown, ChevronRight, Flag, Sprout } from "lucide-react";
+import { ChevronDown, ChevronRight, Flag } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link, useParams } from "react-router";
-import { FacilityArt } from "@/features/facilities/FacilityArt";
+import { ClubMap } from "@/features/facilities/ClubMap";
 import { Button } from "@/components/ui/button";
 import { HowItWorks } from "@/components/HowItWorks";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { useClubFacilities, useClubs, useMe, useUpgradeFacility } from "@/hooks/queries";
 import { isFeatureReady } from "@/lib/features";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { ErrorBox, LoadingList, PageTitle, NoClubPlaceholder } from "./common";
+import { ErrorBox, LoadingList, NoClubPlaceholder } from "./common";
 
 const DAY = 86_400_000;
 const number = (n: number) => n.toLocaleString("tr-TR");
@@ -50,7 +51,19 @@ export function FacilitiesPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageTitle>{isOwn || !club ? "Tesisler" : `${club.name} tesisleri`}</PageTitle>
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="min-w-0 text-2xl font-bold">
+          {isOwn || !club ? "Tesisler" : `${club.name} tesisleri`}
+        </h1>
+        {isOwn && facilities.data && facilities.data.available !== null && (
+          <b
+            className="shrink-0 rounded-full bg-surface-2 px-3 py-1.5 font-display tabular-nums"
+            aria-label={`Kullanılabilir bütçe ${formatMoney(facilities.data.available)}`}
+          >
+            {formatMoney(facilities.data.available)}
+          </b>
+        )}
+      </div>
       {!clubId ? (
         <NoClubPlaceholder />
       ) : facilities.isLoading ? (
@@ -77,14 +90,19 @@ function FacilityList({ data, isOwn }: { data: ClubFacilities; isOwn: boolean })
   const days = data.stadium.levels.slice(1).map((l) => l.constructionDays);
   const shortest = Math.min(...days);
   const longest = Math.max(...days);
+  const [selected, setSelected] = useState<FacilityAnyKind>("stadium");
+  const facility =
+    selected === "academy"
+      ? data.academy
+      : selected === "scoutNetwork" && data.scoutNetwork
+        ? data.scoutNetwork
+        : data.stadium;
   return (
     <>
-      {isOwn && data.available !== null && (
-        <p className="rounded-md border border-border bg-surface px-3 py-2 text-sm">
-          Kullanılabilir bütçe{" "}
-          <strong className="tabular-nums">{formatMoney(data.available)}</strong>
-        </p>
-      )}
+      <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[3fr_2fr] lg:items-start">
+        <ClubMap data={data} selected={facility.kind} onSelect={setSelected} />
+        <FacilityCard key={facility.kind} facility={facility} data={data} isOwn={isOwn} />
+      </div>
       <HowItWorks>
         <p>
           İnşaat bedeli başlarken peşin düşer; inşaat{" "}
@@ -93,9 +111,6 @@ function FacilityList({ data, isOwn }: { data: ClubFacilities; isOwn: boolean })
         </p>
         <p>Seviye arttıkça getiri azalır, bakım maliyeti artar.</p>
       </HowItWorks>
-      <FacilityCard facility={data.stadium} data={data} isOwn={isOwn} />
-      <FacilityCard facility={data.academy} data={data} isOwn={isOwn} />
-      {data.scoutNetwork && <FacilityCard facility={data.scoutNetwork} data={data} isOwn={isOwn} />}
     </>
   );
 }
@@ -138,8 +153,6 @@ function Effect({ l }: { l: FacilityLevel }) {
   return null;
 }
 
-const ICONS = { stadium: Building2, academy: Sprout, scoutNetwork: Binoculars } as const;
-
 function FacilityCard({
   facility,
   data,
@@ -155,125 +168,102 @@ function FacilityCard({
   const cur = facility.levels[facility.level - 1]!;
   const next = facility.levels[facility.level];
   const c = facility.construction;
-  const Icon = ICONS[facility.kind];
   const canAfford = next && data.available !== null && data.available >= next.upgradeCost;
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Icon className="size-5 text-muted" aria-hidden />
-          <span className="flex-1">{label}</span>
-          <span className="text-sm font-normal text-muted tabular-nums">
-            Seviye {facility.level} / {FACILITY_MAX_LEVEL}
-          </span>
-        </CardTitle>
-        <Pips level={facility.level} building={c?.toLevel ?? null} />
-        <FacilityArt kind={facility.kind} level={facility.level} building={!!c} className="mt-2" />
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3 text-sm">
-        <dl className="grid grid-cols-1 gap-1">
-          <div className="flex justify-between gap-3">
-            <dt className="text-muted">Şu an</dt>
-            <dd className="text-right">
-              <Effect l={cur} />
-            </dd>
-          </div>
-          <div className="flex justify-between gap-3">
-            <dt className="text-muted">Bakım</dt>
-            <dd className="tabular-nums">{formatMoney(cur.upkeepPerSeason)} / sezon</dd>
-          </div>
-        </dl>
-
-        {c ? (
-          <Construction toLevel={c.toLevel} startedAt={c.startedAt} completesAt={c.completesAt} />
-        ) : next ? (
-          <div className="flex items-center gap-3 rounded-md bg-surface-2 p-3">
-            <FacilityArt
-              kind={facility.kind}
-              level={next.level}
-              className="w-24 shrink-0 bg-background"
-            />
-            <div className="min-w-0">
-              <p className="font-medium">{next.level}. seviye</p>
-              <p className="text-muted">
-                <Effect l={next} />
-              </p>
-              <p className="mt-1 text-xs text-muted tabular-nums">
-                Bedel {formatMoney(next.upgradeCost)} · bakım {formatMoney(next.upkeepPerSeason)} /
-                sezon · inşaat {next.constructionDays} gün
-              </p>
-            </div>
-          </div>
-        ) : (
-          <p className="text-muted">En üst seviyede.</p>
-        )}
-
-        <Gains facility={facility} building={!!c} />
-
-        {isOwn && facility.kind === "stadium" && isFeatureReady("stadiumDecor") && (
-          <Link
-            to="/facilities/decor"
-            className="flex min-h-11 items-center gap-3 rounded-md border border-border px-3 py-2 hover:bg-surface-2"
-          >
-            <Flag className="size-5 shrink-0 text-muted" aria-hidden />
-            <span className="flex-1">Stadyumu süsle: pankart, pano, LED ve gösterişli süs</span>
-            <ChevronRight className="size-4 text-muted" aria-hidden />
-          </Link>
-        )}
-
-        {isOwn && next && !c && !confirming && (
+    <Card role="region" aria-label={label} className="flex flex-col gap-3 rounded-2xl p-4 text-sm">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="font-display text-xl font-bold">
+          {label}
+          {next && !c && <> → {next.level}. seviye</>}
+        </h2>
+        <span className="shrink-0 text-muted">
+          {next && !c
+            ? `${next.constructionDays} gün`
+            : `Seviye ${facility.level} / ${FACILITY_MAX_LEVEL}`}
+        </span>
+      </div>
+      <Pips level={facility.level} building={c?.toLevel ?? null} />
+      <p className="text-base">
+        <Effect l={cur} />
+        {next && (
           <>
-            <Button
-              className="h-11"
-              disabled={!canAfford}
-              onClick={() => {
-                upgrade.reset();
-                setConfirming(true);
-              }}
-            >
-              {next.level}. seviyeye yükselt
-            </Button>
-            {!canAfford && (
-              <p className="text-xs text-warning">Kullanılabilir bütçen bu inşaata yetmiyor.</p>
-            )}
+            {" "}
+            →{" "}
+            <b className="text-success">
+              <Effect l={next} />
+            </b>
           </>
         )}
-        {isOwn && next && !c && confirming && (
-          <div
-            role="alertdialog"
-            aria-label={`${label} yükseltme onayı`}
-            className="flex flex-col gap-3 rounded-lg border border-home/40 bg-home/10 p-3"
-          >
-            <p>
-              <strong className="tabular-nums">{formatMoney(next.upgradeCost)}</strong> şimdi
-              bütçenden düşer. İnşaat {next.constructionDays} gün sürer ve iptal edilemez.
-              Bittiğinde bakım {formatMoney(next.upkeepPerSeason)} / sezon olur.
-            </p>
-            {upgrade.error && (
-              <p role="alert" className="text-danger">
-                {upgradeErrorMessage(upgrade.error)}
-              </p>
-            )}
-            <div className="grid grid-cols-2 gap-2">
-              <Button variant="outline" className="h-11" onClick={() => setConfirming(false)}>
-                Vazgeç
-              </Button>
-              <Button
-                className="h-11"
-                disabled={upgrade.isPending}
-                onClick={() =>
-                  upgrade.mutate(facility.kind, { onSuccess: () => setConfirming(false) })
-                }
-              >
-                {upgrade.isPending ? "Başlatılıyor…" : "İnşaatı başlat"}
-              </Button>
-            </div>
-          </div>
-        )}
+      </p>
+      {c && (
+        <Construction toLevel={c.toLevel} startedAt={c.startedAt} completesAt={c.completesAt} />
+      )}
+      {!next && <p className="text-muted">En üst seviyede.</p>}
 
-        <LevelTable facility={facility} />
-      </CardContent>
+      {isOwn && next && !c && !confirming && (
+        <>
+          <Button
+            className="h-12 rounded-xl text-base font-bold"
+            disabled={!canAfford}
+            onClick={() => {
+              upgrade.reset();
+              setConfirming(true);
+            }}
+          >
+            Yükselt · {formatMoney(next.upgradeCost)}
+          </Button>
+          {!canAfford && (
+            <p className="text-xs text-warning">Kullanılabilir bütçen bu inşaata yetmiyor.</p>
+          )}
+        </>
+      )}
+      {isOwn && next && !c && confirming && (
+        <div
+          role="alertdialog"
+          aria-label={`${label} yükseltme onayı`}
+          className="flex flex-col gap-3 rounded-lg border border-home/40 bg-home/10 p-3"
+        >
+          <p>
+            <strong className="tabular-nums">{formatMoney(next.upgradeCost)}</strong> şimdi
+            bütçenden düşer. İnşaat {next.constructionDays} gün sürer ve iptal edilemez. Bittiğinde
+            bakım {formatMoney(next.upkeepPerSeason)} / sezon olur.
+          </p>
+          {upgrade.error && (
+            <p role="alert" className="text-danger">
+              {upgradeErrorMessage(upgrade.error)}
+            </p>
+          )}
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="outline" className="h-11" onClick={() => setConfirming(false)}>
+              Vazgeç
+            </Button>
+            <Button
+              className="h-11"
+              disabled={upgrade.isPending}
+              onClick={() =>
+                upgrade.mutate(facility.kind, { onSuccess: () => setConfirming(false) })
+              }
+            >
+              {upgrade.isPending ? "Başlatılıyor…" : "İnşaatı başlat"}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {isOwn && facility.kind === "stadium" && isFeatureReady("stadiumDecor") && (
+        <Link
+          to="/facilities/decor"
+          className="flex min-h-11 items-center gap-3 rounded-md border border-border px-3 py-2 hover:bg-surface-2"
+        >
+          <Flag className="size-5 shrink-0 text-muted" aria-hidden />
+          <span className="flex-1">Stadyumu süsle</span>
+          <ChevronRight className="size-4 text-muted" aria-hidden />
+        </Link>
+      )}
+
+      <Gains facility={facility} building={!!c} />
+      <LevelTable facility={facility} />
     </Card>
   );
 }
@@ -404,14 +394,17 @@ function Gains({ facility, building }: { facility: Facility; building: boolean }
       ? "İnşaat bitince ne kazanırsın"
       : "Geliştirince ne kazanırsın";
   return (
-    <section aria-label={title} className="rounded-md border border-border p-3">
-      <h3 className="mb-1 text-sm font-medium">{title}</h3>
-      <ul className="flex list-disc flex-col gap-1 pl-4 text-xs text-muted">
+    <details className="group border-t border-border">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between [&::-webkit-details-marker]:hidden">
+        {title}
+        <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden />
+      </summary>
+      <ul aria-label={title} className="flex list-disc flex-col gap-1 pb-2 pl-4 text-sm text-muted">
         {items.map((it, i) => (
           <li key={i}>{it}</li>
         ))}
       </ul>
-    </section>
+    </details>
   );
 }
 
@@ -456,7 +449,7 @@ function LevelTable({ facility }: { facility: Facility }) {
     scoutNetwork: "Aday / hafta",
   }[facility.kind];
   return (
-    <details className="group">
+    <details className="group border-t border-border">
       <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between text-sm text-muted [&::-webkit-details-marker]:hidden">
         Tüm seviyeler
         <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden />
