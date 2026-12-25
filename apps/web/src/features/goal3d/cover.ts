@@ -7,6 +7,8 @@ import {
   type Side,
 } from "@kagz/shared";
 import { eventCountAt, lineupsAt, sentOffIds } from "../match/replay";
+import { staged } from "./encounter";
+import { ongoing, trackOf } from "./play-track";
 
 // Kayıt birimi dm. Yalnızca topsuz koşuların güzergâhı değişir. Temas, top, kaleci,
 // duran top dizilişi ve maç olayları kayıttaki konumlarını korur.
@@ -461,11 +463,33 @@ export function planCover(
           }
         }
       }
+      // Topa yaklaşan oyuncunun yeri düzeltilmez. Hızlı pas yanından geçerken düzeltme bir anda
+      // sönüp geri gelirdi (28 m/sn'lik sıçrama): topun yolu iki saniyelik aralıkta ölçülür.
+      for (let j = 2; j < 22; j += 2) {
+        let free = 1;
+        for (let n = -3; n < 3; n++) {
+          const a = frames[i + n];
+          const b = frames[i + n + 1];
+          if (!a || !b) continue;
+          const rx = a.ball[0] - a[side][j]!;
+          const ry = a.ball[1] - a[side][j + 1]!;
+          const vx = b.ball[0] - b[side][j]! - rx;
+          const vy = b.ball[1] - b[side][j + 1]! - ry;
+          const at = clamp(-(rx * vx + ry * vy) / Math.max(1, vx * vx + vy * vy), 0, 1);
+          const gap = Math.hypot(rx + at * vx, ry + at * vy);
+          const away = Math.max(0, n, -n - 1);
+          free = Math.min(free, clamp((gap - 22) / 15, 0, 1) + away * 0.4);
+        }
+        out[side][j] = out[side][j]! * free;
+        out[side][j + 1] = out[side][j + 1]! * free;
+      }
       if (f && active) separate(f, side, out[side], limits, active, frames[i + 1]);
     }
     return out;
   });
+  const { encounters } = trackOf(frames, interval);
   return (f: PositionFrame, t: number, swapped: boolean) => {
+    const scenes = ongoing(encounters, t);
     const u = clamp((t - second) * 2, 0, 2),
       i = Math.min(1, Math.floor(u)),
       k = u - i;
@@ -475,10 +499,9 @@ export function planCover(
         const x = f[side][j]!,
           y = f[side][j + 1]!;
         if (!(x > 0 && x < L && y > 0 && y < W)) continue;
-        const gap = Math.hypot(x - f.ball[0], y - f.ball[1]);
-        const clearance = clamp((gap - 22) / 15, 0, 1);
+        const bound = 1 - staged(scenes, side, j / 2, t);
         const shift = (index: number) =>
-          clearance *
+          bound *
           ((1 - k) * samples[i]![side][index]! + k * samples[i + 1]![side][index]!) *
           (swapped ? -1 : 1);
         view[side][j] = clamp(x + shift(j), 0, L);

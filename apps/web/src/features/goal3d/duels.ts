@@ -7,7 +7,8 @@ import {
   type Side,
 } from "@kagz/shared";
 import { eventCountAt, lineupsAt } from "../match/replay";
-import { describePlay, heldBetween, playFrame } from "./play-track";
+import { describePlay, heldBetween, playFrame, trackOf } from "./play-track";
+import type { Encounter } from "./encounter";
 import { ACTION_LEAD, alignActions, toWorld, type ClipAction } from "./clip";
 import { passLane, recordedCrossing } from "./ground-pass";
 import { carryHandoff, firstTouch, meetStep, type TouchKind } from "./first-touch";
@@ -39,6 +40,8 @@ type Contact = {
   meet?: number;
   /** Sıradaki vuruşun topu kendi yerine almaya başladığı an. */
   settle?: number;
+  /** İkilinin buluştuğu sahne (encounter.ts): temas anı ve türü oradan gelir. */
+  scene?: Encounter;
 };
 export interface DuelCue {
   high?: "chest" | "thigh";
@@ -129,6 +132,7 @@ export function planDuels(
   const result: Contact[] = [];
   if (!initial || !frames.length) return result;
   const last = (frames.length - 1) * interval;
+  const { encounters } = trackOf(frames, interval);
   for (let i = eventCountAt(events, start - 7); i < events.length; i++) {
     const e = events[i]!;
     if (e.t > end + 2) break;
@@ -208,10 +212,15 @@ export function planDuels(
         best = score;
       }
     };
-    for (let k = Math.ceil(from * 20); k <= Math.floor(until * 20); k++) sample(k / 20);
+    const scene =
+      kind === "control" ? undefined : encounters.find((v) => v.seq === e.seq && v.kind === e.type);
+    if (scene) {
+      at = scene.t;
+      best = 0;
+    } else for (let k = Math.ceil(from * 20); k <= Math.floor(until * 20); k++) sample(k / 20);
     // Son adımda ayakla top arasındaki mesafe 50 ms'de bir krampon
     // boyu değişebilir. Yalnız en iyi aralığı daha sık örnekle.
-    if (kind === "poke" && Number.isFinite(best)) {
+    if (kind === "poke" && !scene && Number.isFinite(best)) {
       const center = at;
       for (let i = -4; i <= 4; i++) {
         const t = center + i / 100;
@@ -229,13 +238,14 @@ export function planDuels(
     const forward: Point = [side === "home" ? 1 : -1, 0];
     const run = unit(minus(position(after, player), pos), forward);
     const incoming = minus(pos, position(before, player));
-    const slide =
-      kind === "poke" &&
-      // Vuruş hemen arkadan geliyorsa kaymak yerine ayakta araya gir.
-      next - at >= 0.72 &&
-      length(incoming) > 9.5 &&
-      length(incoming) < 20 &&
-      length(minus(f.ball, pos)) < 10;
+    const slide = scene
+      ? scene.style === "slide"
+      : kind === "poke" &&
+        // Vuruş hemen arkadan geliyorsa kaymak yerine ayakta araya gir.
+        next - at >= 0.72 &&
+        length(incoming) > 9.5 &&
+        length(incoming) < 20 &&
+        length(minus(f.ball, pos)) < 10;
     let facing = slide
       ? unit(incoming, run)
       : kind === "control"
@@ -428,13 +438,14 @@ export function planDuels(
       slide,
       until: Math.min(
         // Olay, topun ayaktan gerçekten çıktığı andan önce yazılmış olabilir.
-        link ? release : kept ? kept.until : next,
+        scene ? scene.release : link ? release : kept ? kept.until : next,
         at + (slide ? 1.05 : kind === "cut" ? 5 : 0.75),
       ),
       player,
       rival,
       facing,
       foot,
+      scene,
     });
   }
   return result;
@@ -460,7 +471,7 @@ export function groundPlay(
   let shifted = frame;
   if (motion?.frames.length)
     for (const c of contacts) {
-      if (c.kind !== "poke" || !c.rival || t < c.at || t >= c.until) continue;
+      if (c.kind !== "poke" || c.scene || !c.rival || t < c.at || t >= c.until) continue;
       const age = t - c.at;
       const end = Math.min(0.92, c.until - c.at);
       const weight =
@@ -472,7 +483,9 @@ export function groundPlay(
       const { side, slot } = c.rival;
       const j = 2 * slot;
       const direction = unit(delta, [c.facing[1] * c.foot, -c.facing[0] * c.foot]);
-      const step = mirror * weight * (c.slide ? 6.4 : 3.5 + 1.8 * (c.close ?? 0));
+      // Hemen vuruş gelirse itiş de kısalır: yarım metre bir anda gidip gelmez.
+      const step =
+        mirror * weight * Math.min(1, end / 0.8) * (c.slide ? 6.4 : 3.5 + 1.8 * (c.close ?? 0));
       if (shifted === frame)
         shifted = { ...frame, home: frame.home.slice(), away: frame.away.slice() };
       shifted[side][j] = Math.max(0, Math.min(PITCH_LENGTH, frame[side][j]! + step * direction[0]));
