@@ -1,13 +1,26 @@
 import type { PressConference } from "@kagz/shared";
-import { ChevronRight, FileSignature, Goal, Target, Trophy, type LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import {
+  ArrowLeftRight,
+  FileSignature,
+  Goal,
+  Mic,
+  Target,
+  Trophy,
+  type LucideIcon,
+} from "lucide-react";
 import { Link } from "react-router";
 import { awardsNotice } from "@/features/awards/AwardsPrompt";
 import { expiringWages } from "@/features/finance/ContractPanel";
 import { goalOfWeekNotice } from "@/features/goal-of-week/GoalOfWeekPrompt";
-import { PressConferenceRow, pressQuestionsLeft } from "@/features/press/PressConferenceCard";
+import { pressQuestionsLeft } from "@/features/press/PressConferenceCard";
 import { seasonGoalPending } from "@/features/season-goal/SeasonGoal";
-import { useClubFinance, useGoalOfWeek, useSeasonAwards, useSeasonGoals } from "@/hooks/queries";
+import {
+  useClubFinance,
+  useClubTrades,
+  useGoalOfWeek,
+  useSeasonAwards,
+  useSeasonGoals,
+} from "@/hooks/queries";
 import { cn } from "@/lib/utils";
 
 /** Menajerden bir şey bekleyen işler (ana sayfa › Yapılacaklar ve kısayollardaki noktalar). */
@@ -22,6 +35,8 @@ export interface HomePending {
   goalOfWeek: string | null;
   /** Sezon sonu ödüllerinde eksik oy varsa satır metni. */
   awards: string | null;
+  /** Cevabını bekleyen gelen takas teklifi. */
+  trades: number;
 }
 
 export function useHomePending(
@@ -29,6 +44,7 @@ export function useHomePending(
   press: PressConference | null | undefined,
 ): HomePending {
   const finance = useClubFinance(clubId);
+  const trades = useClubTrades(clubId);
   const goals = useSeasonGoals();
   const gow = goalOfWeekNotice(useGoalOfWeek().data?.current);
   const awards = awardsNotice(useSeasonAwards().data);
@@ -38,6 +54,9 @@ export function useHomePending(
     seasonGoal: seasonGoalPending(goals.data, clubId),
     goalOfWeek: gow?.pending ? gow.text : null,
     awards: awards?.pending ? awards.text : null,
+    trades: (trades.data?.trades ?? []).filter(
+      (t) => t.receiverClubId === clubId && t.status === "pending",
+    ).length,
   };
 }
 
@@ -47,7 +66,8 @@ export function pendingCount(p: HomePending): number {
     (p.expiring > 0 ? 1 : 0) +
     (p.seasonGoal ? 1 : 0) +
     (p.goalOfWeek ? 1 : 0) +
-    (p.awards ? 1 : 0)
+    (p.awards ? 1 : 0) +
+    (p.trades > 0 ? 1 : 0)
   );
 }
 
@@ -60,114 +80,124 @@ export function pendingRoutes(p: HomePending): ReadonlySet<string> {
   return out;
 }
 
-function TodoLink({
-  to,
+const RING = {
+  home: "border-home text-home",
+  danger: "border-danger text-danger",
+  warning: "border-warning text-warning",
+  success: "border-success text-success",
+} as const;
+
+/** Yuvarlak simge, altında kısa adı; tam metin ekran okuyucuya söylenir. */
+function TodoFace({
   icon: Icon,
-  tone = "home",
-  children,
+  tone,
+  count,
+  label,
 }: {
-  to: string;
   icon: LucideIcon;
-  tone?: "home" | "danger" | "warning";
-  children: ReactNode;
+  tone: keyof typeof RING;
+  count?: number;
+  label: string;
 }) {
   return (
-    <Link
-      to={to}
-      className={cn(
-        "flex min-h-14 items-center gap-3 rounded-lg border bg-surface p-3 text-sm hover:bg-surface-2",
-        tone === "danger"
-          ? "border-danger/50"
-          : tone === "warning"
-            ? "border-warning/50"
-            : "border-home/50",
-      )}
-    >
-      <Icon
+    <>
+      <span
         className={cn(
-          "size-5 shrink-0",
-          tone === "danger" ? "text-danger" : tone === "warning" ? "text-warning" : "text-home",
+          "relative flex size-16 items-center justify-center rounded-full border-[3px] bg-surface",
+          RING[tone],
         )}
-        aria-hidden
-      />
-      <span className="min-w-0 flex-1">{children}</span>
-      <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
-    </Link>
+      >
+        <Icon className="size-6" aria-hidden />
+        {!!count && (
+          <span className="absolute -top-1 -right-1 flex size-6 items-center justify-center rounded-full bg-foreground text-xs font-bold text-background tabular-nums">
+            {count}
+          </span>
+        )}
+      </span>
+      <span className="text-center text-xs leading-tight font-medium">{label}</span>
+    </>
   );
 }
 
+const TODO_BOX = "flex w-20 shrink-0 flex-col items-center gap-1.5";
+
 /**
- * Ana sayfa › Yapılacaklar: menajerden cevap, oy ya da karar bekleyen işler tek yerde, en acili
- * üstte. Bekleyen iş yoksa bölüm görünmez. Taktik durumu "Sıradaki maç" kartındadır.
+ * Ana sayfa › Seni bekleyenler (Burak onayı, 2026-12-25): cevap, oy ya da karar bekleyen işler
+ * yuvarlak simgeler hâlinde, en acili solda. Bekleyen iş yoksa bölüm görünmez.
  */
 export function HomeTodos({
   pending,
-  press,
   onOpenPress,
-  stacked = false,
 }: {
   pending: HomePending;
-  press: PressConference | null | undefined;
   onOpenPress: () => void;
-  /** Dar yan sütunda: geniş ekranda da tek sütun. */
-  stacked?: boolean;
 }) {
-  const count = pendingCount(pending);
-  if (count === 0) return null;
+  if (pendingCount(pending) === 0) return null;
+  const links = [
+    pending.expiring > 0 && {
+      to: "/club",
+      icon: FileSignature,
+      tone: "danger" as const,
+      count: pending.expiring,
+      label: "Sözleşme",
+      text: `${pending.expiring} oyuncunun sözleşmesi bitiyor`,
+    },
+    pending.trades > 0 && {
+      to: "/trades",
+      icon: ArrowLeftRight,
+      tone: "success" as const,
+      count: pending.trades,
+      label: "Takas teklifi",
+      text: `${pending.trades} takas teklifi cevabını bekliyor`,
+    },
+    pending.seasonGoal && {
+      to: "/season-goal",
+      icon: Target,
+      tone: "home" as const,
+      label: "Sezon hedefi",
+      text: `Sezon hedefini seç: tutarsa ${pending.seasonGoal.reward.toLocaleString("tr-TR")} jeton ve rozet`,
+    },
+    pending.goalOfWeek && {
+      to: "/goal-of-week",
+      icon: Goal,
+      tone: "home" as const,
+      label: "Haftanın golü",
+      text: pending.goalOfWeek,
+    },
+    pending.awards && {
+      to: "/awards",
+      icon: Trophy,
+      tone: "warning" as const,
+      label: "Ödül oyu",
+      text: pending.awards,
+    },
+  ].filter((l) => !!l);
   return (
     <section aria-labelledby="home-todos-title">
-      <h2
-        id="home-todos-title"
-        className="mb-2 flex items-center gap-2 font-display text-base font-semibold"
-      >
-        Yapılacaklar
-        <span
-          aria-label={`${count} iş bekliyor`}
-          className="flex h-5 min-w-5 items-center justify-center rounded-full bg-home px-1.5 text-xs font-bold text-background tabular-nums"
-        >
-          {count}
-        </span>
+      <h2 id="home-todos-title" className="mb-3 font-display text-base font-semibold">
+        Seni bekleyenler
       </h2>
-      <ul className={cn("flex flex-col gap-2", !stacked && "lg:grid lg:grid-cols-2")}>
-        {pending.pressLeft > 0 && press && (
+      <ul className="-mx-4 flex gap-2 overflow-x-auto px-4 pt-1 pb-1 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0">
+        {pending.pressLeft > 0 && (
           <li>
-            <PressConferenceRow pc={press} onOpen={onOpenPress} />
+            <button
+              type="button"
+              onClick={onOpenPress}
+              aria-haspopup="dialog"
+              aria-label={`Basın toplantısı: ${pending.pressLeft} soru bekliyor`}
+              className={TODO_BOX}
+            >
+              <TodoFace icon={Mic} tone="warning" count={pending.pressLeft} label="Basın" />
+            </button>
           </li>
         )}
-        {pending.expiring > 0 && (
-          <li>
-            <TodoLink to="/club" icon={FileSignature} tone="danger">
-              <span className="block font-semibold">
-                {pending.expiring} oyuncunun sözleşmesi bitiyor
-              </span>
-              <span className="block text-xs text-muted">
-                Yenilemezsen sezon sonunda serbest kalırlar.
-              </span>
-            </TodoLink>
+        {links.map(({ to, text, ...face }) => (
+          <li key={to}>
+            <Link to={to} aria-label={text} className={TODO_BOX}>
+              <TodoFace {...face} />
+            </Link>
           </li>
-        )}
-        {pending.seasonGoal && (
-          <li>
-            <TodoLink to="/season-goal" icon={Target}>
-              Sezon hedefini seç: tutarsa {pending.seasonGoal.reward.toLocaleString("tr-TR")} jeton
-              ve rozet.
-            </TodoLink>
-          </li>
-        )}
-        {pending.goalOfWeek && (
-          <li>
-            <TodoLink to="/goal-of-week" icon={Goal}>
-              {pending.goalOfWeek}
-            </TodoLink>
-          </li>
-        )}
-        {pending.awards && (
-          <li>
-            <TodoLink to="/awards" icon={Trophy} tone="warning">
-              {pending.awards}
-            </TodoLink>
-          </li>
-        )}
+        ))}
       </ul>
     </section>
   );

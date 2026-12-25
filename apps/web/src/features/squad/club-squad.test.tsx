@@ -68,7 +68,7 @@ describe("kadro ekranı", () => {
   it("taktik yoksa maçta oynayacak otomatik dizilimi bilgi notuyla gösterir", async () => {
     renderAt("/club");
     expect(
-      await screen.findByText(/Henüz taktik kaydetmedin; sıradaki maçta aşağıdaki otomatik/),
+      await screen.findByText(/Taktik kaydetmedin: otomatik dizilim oynar/),
     ).toBeInTheDocument();
     expect(screen.getByText("20 / 25")).toBeInTheDocument();
     const cards = screen.getByTestId("squad-cards");
@@ -96,7 +96,7 @@ describe("kadro ekranı", () => {
         within(starters).getByText(new RegExp(` · ${p.lastName} yerine$`)),
       ).toBeInTheDocument();
     }
-    expect(screen.queryByText(/Henüz taktik kaydetmedin/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Taktik kaydetmedin/)).not.toBeInTheDocument();
   });
 
   it("kayıtlı taktiğe göre ilk 11, yedekler ve kadro dışı olarak gruplar", async () => {
@@ -160,7 +160,7 @@ describe("kadro ekranı", () => {
     renderAt("/clubs/club-2");
     const cards = await screen.findByTestId("squad-cards");
     expect(within(cards).getAllByRole("article")).toHaveLength(20);
-    expect(screen.queryByText(/Henüz taktik kaydetmedin/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Taktik kaydetmedin/)).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

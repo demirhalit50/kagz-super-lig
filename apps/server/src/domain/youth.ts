@@ -114,12 +114,34 @@ export function intakePlan(squad: {
 }
 
 /**
+ * Avcının haftada önereceği genç sayısı (GAME_DESIGN › PAF takım ve altyapı › Haftalık geliş):
+ * yeteneğinin ulaştığı en yüksek basamak. Avcısı olmayan kulübe öneri gelmez.
+ */
+export function weeklyProspectCount(
+  scoutAbility: number | null,
+  steps: readonly { minAbility: number; count: number }[],
+): number {
+  if (scoutAbility === null) return 0;
+  let best: { minAbility: number; count: number } | null = null;
+  for (const step of steps) {
+    if (scoutAbility >= step.minAbility && (!best || step.minAbility > best.minAbility)) {
+      best = step;
+    }
+  }
+  return best?.count ?? 0;
+}
+
+/**
  * Dolgu genç kilidi (GAME_DESIGN › PAF takım ve altyapı › Dolgu genç): kadroyu tamamlamak için
  * bedavaya gelen genç, PAF yaşını (21) geçene kadar lige satılamaz ve bırakılınca havuza girmez.
  * Yoksa PAF'ı her sezon boşaltıp satan kulüp bedava para kazanırdı.
  */
 export const isLockedFiller = (player: { youthFiller: boolean; age: number }): boolean =>
   player.youthFiller && player.age <= YOUTH_MAX_AGE;
+
+/** Avcının haftalık önerisinden alınan genç için aynı kilit (her hafta bedava genç gelir). */
+export const isLockedWeekly = (player: { youthWeekly: boolean; age: number }): boolean =>
+  player.youthWeekly && player.age <= YOUTH_MAX_AGE;
 
 /**
  * 21 yaş kuralında uygulanacak karar: menajerin seçimi; seçmediyse A takımda yer varsa oraya,

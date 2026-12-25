@@ -280,4 +280,53 @@ describe("PAF ekranı", () => {
     expect(within(list).getAllByText("Dolgu")).toHaveLength(fillers.length);
     expect(screen.getByText(/kadroyu 15'e tamamlamak için gelir/)).toBeTruthy();
   });
+
+  it("avcının önerileri: yer varken doğrudan alınır, kadro doluyken yerine gidecek seçilir", async () => {
+    const prospects = () => api.getYouthProspects({ params: { clubId: ownId } });
+    const nameOf = (p: { firstName: string; lastName: string }) => `${p.firstName} ${p.lastName}`;
+    // Mock kadro 12 kişi: kullanıcının avcısı olduğu sürece her hafta en az 2 öneri gelir.
+    const { prospects: offered, hasScout } = await prospects();
+    expect(hasScout).toBe(true);
+    expect(offered.length).toBeGreaterThanOrEqual(2);
+    await expect(api.getYouthProspects({ params: { clubId: "club-2" } })).rejects.toMatchObject({
+      status: 403,
+    });
+
+    renderPage();
+    const list = await screen.findByRole("list", { name: "Avcının önerileri" });
+    const [first, second] = offered.map((p) => p.player);
+    fireEvent.click(within(list).getByRole("button", { name: `${nameOf(first!)}: al` }));
+    await vi.waitFor(async () => expect((await youth()).players).toHaveLength(13));
+    expect((await youth()).players.at(-1)).toMatchObject({ isWeekly: true, isNew: true });
+
+    // Kadroyu 15'e doldur: artık yerine gidecek seçilmeden alınamaz.
+    const firstTeam = playersByClub.get(ownId)!;
+    const young = firstTeam.find((p) => p.age <= 21)!;
+    for (const n of [1, 2]) {
+      firstTeam.push({ ...young, id: `${ownId}-extra-${n}` });
+      await move(`${ownId}-extra-${n}`, "youth");
+    }
+    await expect(
+      api.acceptYouthProspect({
+        params: { clubId: ownId, prospectId: second!.id },
+        body: { releasePlayerId: null },
+      }),
+    ).rejects.toMatchObject({ code: "youth_full" });
+
+    cleanup();
+    renderPage();
+    const again = await screen.findByRole("list", { name: "Avcının önerileri" });
+    fireEvent.click(within(again).getByRole("button", { name: `${nameOf(second!)}: al` }));
+    // En zayıf dolgu hazır seçili gelir.
+    const select = screen.getByLabelText<HTMLSelectElement>("Kadron dolu. Yerine kim gitsin?");
+    const leavingId = select.value;
+    expect((await youth()).players.find((y) => y.player.id === leavingId)?.isFiller).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: /gelsin, .* gitsin/ }));
+    await vi.waitFor(async () => {
+      const ids = (await youth()).players.map((y) => y.player.id);
+      expect(ids).toContain(second!.id);
+      expect(ids).not.toContain(leavingId);
+      expect(ids).toHaveLength(YOUTH_SQUAD_MAX);
+    });
+  });
 });

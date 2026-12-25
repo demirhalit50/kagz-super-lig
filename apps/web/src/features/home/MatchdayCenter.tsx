@@ -1,22 +1,14 @@
-import {
-  clubKits,
-  type Club,
-  type Fixture,
-  type LiveRoundMatch,
-  type StandingRow,
-} from "@kagz/shared";
+import { type Club, type Fixture, type LiveRoundMatch, type StandingRow } from "@kagz/shared";
 import { formatMatchMinute } from "@kagz/shared";
-import { AlertTriangle, CheckCircle2, ChevronRight, Lock, UserX, Video } from "lucide-react";
-import type { CSSProperties, ReactNode } from "react";
+import { ChevronRight, Play } from "lucide-react";
+import type { CSSProperties } from "react";
 import { Link } from "react-router";
-import { PlayerKit } from "@/components/Kit";
 import { MatchdayBadge } from "@/components/ClubBadge";
-import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { AnimatedNumber } from "@/components/ui/animated-number";
 import { HeadToHeadLine } from "@/features/manager/HeadToHead";
 import { isAvailable } from "@/features/squad/Availability";
-import { PortraitClub, SquadPortrait } from "@/features/squad/SquadPortrait";
+import { ScenePhoto } from "@/features/scene/ScenePhoto";
 import { useClub, useClubFinance, useTactic } from "@/hooks/queries";
 import { formatKickoff, formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -24,9 +16,8 @@ import { Countdown, FORM_CLASS, FORM_LABEL, FORM_TEXT } from "./HomeHub";
 import { MatchdayFace } from "./MatchdayFace";
 
 /**
- * Ana sayfa › Maç günü merkezi: kulüp kartı ile sıradaki maç tek kartta. Üstte kulübün bandı
- * (arma, ad, bütçe, 3D portre), altında maç: iki takımın sırası ve son 5 maçı, geri sayım,
- * hazırlık (taktik, eksikler) ve tek ana düğme.
+ * Ana sayfa › Maç günü merkezi (Burak onayı, 2026-12-25): ekranı kaplayan stadyum fotoğrafı; üstte
+ * kulüp ve bütçe, ortada skor ya da saat, altında tek ana düğme ve hazırlık.
  */
 export function MatchdayHero({
   club,
@@ -40,61 +31,43 @@ export function MatchdayHero({
   rows: StandingRow[];
 }) {
   return (
-    <Card
-      role="region"
+    <section
       aria-label="Maç günü"
-      className="relative isolate flex flex-col overflow-hidden rounded-2xl"
+      className="relative isolate -mx-4 -mt-4 flex min-h-[34rem] flex-col overflow-hidden px-4 pt-3 pb-1 md:mx-0 md:mt-0 md:rounded-2xl md:pb-4"
     >
-      <ClubBand club={club} />
+      <ScenePhoto photo="stadium" color={club.primaryColor} />
+      <ClubBar club={club} />
       {fixture ? (
         <MatchArea club={club} fixture={fixture} clubs={clubs} rows={rows} />
       ) : (
-        <div className="p-4">
-          <p className="font-semibold">Sıradaki maç</p>
-          <p className="text-sm text-muted">Planlanmış maçın yok.</p>
-        </div>
+        <p className="scene-text mt-auto pb-10 text-center font-display text-lg font-bold">
+          Planlanmış maçın yok.
+        </p>
       )}
-    </Card>
+    </section>
   );
 }
 
-function ClubBand({ club }: { club: Club }) {
+function ClubBar({ club }: { club: Club }) {
   const finance = useClubFinance(club.id);
-  const squad = useClub(club.id).data?.players;
-  const star = squad?.length
-    ? squad.reduce((best, p) => (p.currentAbility > best.currentAbility ? p : best))
-    : undefined;
   const budget = finance.data?.summary.budget;
   return (
     <Link
       to="/club"
       aria-label={`${club.name}, kulübüm`}
-      className="club-hero club-showcase relative flex min-h-24 items-center gap-3 bg-linear-to-r from-transparent to-[color-mix(in_srgb,var(--hero-color)_45%,transparent)] p-3 sm:min-h-28 sm:p-4"
-      style={{ "--hero-color": club.primaryColor } as CSSProperties}
+      className="scene-text flex min-h-11 items-center gap-2.5"
     >
       <MatchdayBadge club={club} size="md" />
-      <div className="min-w-0 flex-1">
-        <div className="truncate font-display text-base font-bold sm:text-lg">{club.name}</div>
-        <div className="text-xs text-muted">
-          Bütçe{" "}
-          <b
-            className={cn(
-              "font-display tabular-nums",
-              budget !== undefined && budget < 0 ? "text-danger" : "text-foreground",
-            )}
-          >
-            {budget === undefined ? "–" : <AnimatedNumber value={budget} format={formatMoney} />}
-          </b>
-        </div>
-      </div>
-      <span aria-hidden className={cn("club-shirt", star && "mr-[26%]")}>
-        <PlayerKit kit={clubKits(club).home} className="size-full" />
-      </span>
-      {star && (
-        <PortraitClub.Provider value={club}>
-          <SquadPortrait player={star} hero />
-        </PortraitClub.Provider>
-      )}
+      <span className="min-w-0 flex-1 truncate font-display text-lg font-bold">{club.name}</span>
+      <b
+        className={cn(
+          "shrink-0 rounded-full bg-black/55 px-3 py-1 font-display text-sm tabular-nums",
+          budget !== undefined && budget < 0 && "text-danger",
+        )}
+      >
+        <span className="sr-only">Bütçe </span>
+        {budget === undefined ? "–" : <AnimatedNumber value={budget} format={formatMoney} />}
+      </b>
     </Link>
   );
 }
@@ -119,9 +92,13 @@ function MatchArea({
       ? COMPETITION_LABEL[fixture.competition]
       : null;
   const rowOf = (id: string) => rows.find((r) => r.clubId === id);
+  const main =
+    "flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-home px-3 text-lg font-bold text-background shadow-lg shadow-home/25 hover:opacity-90";
+  const second =
+    "flex min-h-11 items-center justify-center rounded-xl bg-black/45 px-3 text-sm font-medium hover:bg-black/60";
   return (
     <div
-      className="fixture-card relative isolate flex flex-col gap-3 border-t border-white/10 p-3 sm:p-4"
+      className="relative mt-auto flex flex-col gap-4"
       style={
         {
           "--fixture-home": clubs.get(fixture.homeClubId)?.primaryColor ?? "var(--color-home)",
@@ -129,74 +106,31 @@ function MatchArea({
         } as CSSProperties
       }
     >
-      <div className="flex items-center justify-between gap-2">
-        <span
-          className={cn(
-            "inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-semibold tracking-wide uppercase",
-            live ? "bg-emerald-950/90 text-emerald-200" : "bg-black/35 text-slate-100",
-          )}
-        >
-          {live && <span aria-hidden className="fixture-dot size-1.5 rounded-full bg-current" />}
-          {live ? "Canlı maç" : "Maç günü"}
-          {competition && (
-            <Badge variant="outline" className="ml-1">
-              {competition}
-            </Badge>
-          )}
-        </span>
-        <span className="text-right text-xs text-slate-200">
-          {fixture.round}. hafta · {home ? "İç saha" : "Deplasman"}
-        </span>
-      </div>
-
+      <p className="scene-text text-center text-sm font-medium text-slate-200">
+        {competition ?? `${fixture.round}. hafta`} · {home ? "İç saha" : "Deplasman"}
+      </p>
       <MatchdayFace fixture={fixture} clubs={clubs} />
-
-      {/* İki takımın sırası ve son 5 maçı, armaların altında. */}
-      <div className="grid grid-cols-[1fr_auto_1fr] items-start gap-2 text-center">
+      <div className="scene-text grid grid-cols-2 items-start gap-2 text-center">
         <TeamMeta row={rowOf(fixture.homeClubId)} />
-        <span className="pt-0.5 text-[11px] text-muted uppercase">Form</span>
         <TeamMeta row={rowOf(fixture.awayClubId)} />
       </div>
-
-      <HeadToHeadLine fixtureId={fixture.id} home={home} />
-
-      {!live && (
-        <div className="rounded-lg bg-black/30 px-3 py-2">
-          <Countdown at={fixture.scheduledAt} />
-        </div>
-      )}
-
-      <Readiness club={club} fixture={fixture} />
-
+      {!live && <Countdown at={fixture.scheduledAt} />}
       {live ? (
-        <div className="grid grid-cols-[1fr_1.4fr] gap-2">
-          <Link
-            to="/tactic"
-            className="flex min-h-12 items-center justify-center rounded-lg border border-border text-sm font-medium hover:bg-surface-2"
-          >
+        <>
+          <Link to={`/matches/${fixture.id}`} className={main}>
+            <Play className="size-5 fill-current" aria-hidden /> Maçı izle
+          </Link>
+          <Link to="/tactic" className={second}>
             Taktiği gör
           </Link>
-          <Link
-            to={`/matches/${fixture.id}`}
-            className="flex min-h-12 items-center justify-center gap-2 rounded-lg bg-home px-3 text-sm font-semibold text-background"
-          >
-            <Video className="size-4" aria-hidden />{" "}
-            {typeof WebGL2RenderingContext !== "undefined" ? "3D izle" : "Maçı izle"}
-          </Link>
-        </div>
+        </>
       ) : (
-        <Link
-          to="/tactic"
-          className={cn(
-            "flex min-h-12 items-center justify-center rounded-lg px-3 text-base font-semibold",
-            fixture.status === "locked"
-              ? "border border-border hover:bg-surface-2"
-              : "bg-home text-background hover:opacity-90",
-          )}
-        >
+        <Link to="/tactic" className={fixture.status === "locked" ? second : main}>
           {fixture.status === "locked" ? "Taktiği gör" : "Taktiği düzenle"}
         </Link>
       )}
+      <Readiness club={club} fixture={fixture} />
+      <HeadToHeadLine fixtureId={fixture.id} home={home} />
     </div>
   );
 }
@@ -238,87 +172,40 @@ function Readiness({ club, fixture }: { club: Club; fixture: Fixture }) {
   const missing = (list: typeof mine) => list?.filter((p) => !isAvailable(p)).length;
 
   const saved = tactic.data?.tactic;
-  let tacticTile: ReactNode;
-  if (fixture.status !== "scheduled") {
-    tacticTile = <Tile icon={<Lock />} label="Taktik" value="Kilitli" />;
-  } else if (saved) {
-    tacticTile = (
-      <Tile
-        tone="ok"
-        icon={<CheckCircle2 />}
-        label="Taktik"
-        value="Kayıtlı"
-        hint={formatKickoff(saved.updatedAt)}
-      />
-    );
-  } else {
-    tacticTile = <Tile tone="warn" icon={<AlertTriangle />} label="Taktik" value="Kaydedilmedi" />;
-  }
+  const count = (n: number | undefined) => (n === undefined ? "–" : n ? String(n) : "Yok");
   const mineMissing = missing(mine);
-  const theirsMissing = missing(theirs);
+  const [tacticValue, tacticTone] =
+    fixture.status !== "scheduled"
+      ? (["Kilitli", undefined] as const)
+      : saved
+        ? (["Kayıtlı", "ok"] as const)
+        : (["Yok", "warn"] as const);
   return (
-    <ul className="grid grid-cols-3 gap-2" aria-label="Maç hazırlığı">
-      <li>{tacticTile}</li>
-      <li>
-        <Tile
-          tone={mineMissing ? "warn" : "ok"}
-          icon={<UserX />}
-          label="Eksiğin"
-          value={mineMissing === undefined ? "–" : mineMissing ? `${mineMissing} oyuncu` : "Yok"}
-        />
-      </li>
-      <li>
-        <Tile
-          icon={<UserX />}
-          label="Rakipte eksik"
-          value={
-            theirsMissing === undefined ? "–" : theirsMissing ? `${theirsMissing} oyuncu` : "Yok"
-          }
-        />
-      </li>
+    <ul
+      className="grid grid-cols-3 divide-x divide-white/10 text-center"
+      aria-label="Maç hazırlığı"
+    >
+      <Fact label="Taktik" value={tacticValue} tone={tacticTone} />
+      <Fact label="Eksiğin" value={count(mineMissing)} tone={mineMissing ? "warn" : undefined} />
+      <Fact label="Rakipte eksik" value={count(missing(theirs))} />
     </ul>
   );
 }
 
-function Tile({
-  icon,
-  label,
-  value,
-  hint,
-  tone,
-}: {
-  icon: ReactNode;
-  label: string;
-  value: string;
-  hint?: string;
-  tone?: "ok" | "warn";
-}) {
+function Fact({ label, value, tone }: { label: string; value: string; tone?: "ok" | "warn" }) {
   return (
-    <div
-      className={cn(
-        "flex h-full min-h-16 flex-col justify-center gap-0.5 rounded-lg border bg-black/30 px-2 py-2",
-        tone === "warn"
-          ? "border-warning/60"
-          : tone === "ok"
-            ? "border-success/40"
-            : "border-white/10",
-      )}
-    >
-      <span
+    <li className="flex flex-col px-1">
+      <b
         className={cn(
-          "flex items-center gap-1 text-[11px] text-muted [&>svg]:size-3.5",
-          tone === "warn" && "[&>svg]:text-warning",
-          tone === "ok" && "[&>svg]:text-success",
+          "font-display text-base",
+          tone === "warn" && "text-warning",
+          tone === "ok" && "text-success",
         )}
       >
-        {icon}
-        {label}
-      </span>
-      <b className={cn("font-display text-sm leading-tight", tone === "warn" && "text-warning")}>
         {value}
       </b>
-      {hint && <span className="truncate text-[11px] text-muted">{hint}</span>}
-    </div>
+      <span className="text-xs text-muted">{label}</span>
+    </li>
   );
 }
 
