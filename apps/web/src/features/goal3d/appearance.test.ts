@@ -171,18 +171,24 @@ it("mevki değişince yüz ve donanım aynı kalır, bilinmeyen mevkide eski öl
 });
 
 it.each(POSITIONS)(
-  "%s için aynı mevkide çeşitlilik ve ince vücut sınırları korunur",
+  "%s için aynı mevkide boy ve vücut tipi gözle ayrılır, sporcu sınırında kalır",
   (position) => {
     const squad = Array.from({ length: 32 }, (_, i) => playerLook("team-" + i, position));
     expect(new Set(squad.map((p) => p.height)).size).toBe(squad.length);
+    // En uzun ile en kısa, en ince ile en kalıplı arasında televizyonda görülecek fark var.
+    const spread = (pick: (p: (typeof squad)[number]) => number) =>
+      Math.max(...squad.map(pick)) - Math.min(...squad.map(pick));
+    expect(spread((p) => p.height)).toBeGreaterThan(0.06);
+    expect(spread((p) => p.girth)).toBeGreaterThan(0.08);
     for (const p of squad) {
       for (const [value, min, max] of [
-        [p.height, 0.94, 1.06],
-        [p.shoulders, -0.055, 0.08],
-        [p.neck, 0.99, 1.065],
-        [p.arms, -0.14, 0.015],
-        [p.legs, -0.115, 0.15],
-        [p.waist, -0.075, 0.075],
+        [p.height, 0.9, 1.1],
+        [p.shoulders, -0.11, 0.15],
+        [p.neck, 0.94, 1.11],
+        [p.arms, -0.24, 0.1],
+        [p.legs, -0.26, 0.27],
+        [p.waist, -0.13, 0.15],
+        [p.girth, 0.93, 1.07],
       ] as const) {
         expect(value).toBeGreaterThanOrEqual(min);
         expect(value).toBeLessThanOrEqual(max);

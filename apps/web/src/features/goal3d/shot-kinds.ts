@@ -332,7 +332,7 @@ export function chooseKind(s: StrikeContext, hurry: number): StrikeKind {
     range < 27 &&
     hurry < 0.8 &&
     s.height < 2.2 &&
-    s.angle > (wide ? 0.12 : 0.18) &&
+    s.angle > (wide ? 0.12 : 0.2) &&
     seed < (wide ? 0.75 : 0.5)
   )
     return "finesse";
