@@ -15,6 +15,7 @@ import {
   Box,
   CircleSlash,
   Crosshair,
+  Gauge,
   Goal,
   HeartPulse,
   PlayCircle,
@@ -394,7 +395,18 @@ function KeyMoments({
                     {team}
                   </span>
                 </span>
-                {m.detail && <span className="block text-xs text-muted">{m.detail}</span>}
+                {(m.detail || m.shot) && (
+                  <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted">
+                    {m.detail && <span>{m.detail}</span>}
+                    {m.shot && (
+                      <span className="inline-flex items-center gap-1 tabular-nums">
+                        <Gauge className="size-3.5" aria-hidden />
+                        <span className="sr-only">Şut: </span>
+                        {m.shot}
+                      </span>
+                    )}
+                  </span>
+                )}
                 {line && (
                   <span className="mt-1 block text-xs text-muted italic">
                     <span className="font-medium not-italic">{author}:</span> {line}

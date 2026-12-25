@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../app";
 import { hashPassword } from "../auth/password";
 import type { Db } from "../db/client";
-import { awardCandidates, fixtures, matchEvents, news, users } from "../db/schema";
+import { awardCandidates, fixtures, matchEvents, matches, news, users } from "../db/schema";
 import { goalOfWeekResults } from "../db/schema-social";
 import { runDueAwards } from "../league/awards";
 import { HAS_TEST_DB, createTestDb } from "../test/db";
@@ -146,6 +146,58 @@ describe.runIf(HAS_TEST_DB)("haftanın golü (gerçek veritabanı)", () => {
     expect((await vote("guest", bGoal())).statusCode).toBe(200);
     expect((await vote("guest", aGoal())).statusCode).toBe(200);
     expect((await overview("guest")).current!.myVoteId).toBe(aGoal());
+  });
+
+  it("haftanın en sert şutu: isabetli en hızlı şut; auta giden, kafa ve kupa maçı giremez", async () => {
+    const ball = (x: number) => ({ ball: [x, 340] }) as never;
+    const e = (seq: number, type: string, side: "home" | "away", extra = {}) => ({
+      fixtureId: played,
+      seq,
+      t: seq * 30,
+      minute: seq,
+      type,
+      side,
+      playerId: side === "home" ? A.first[9]! : B.first[9]!,
+      snapshot: ball(500),
+      ...extra,
+    });
+    await db
+      .insert(matchEvents)
+      .values([
+        e(50, "shot", "home", { shotKind: "foot", snapshot: ball(700) }),
+        e(51, "miss", "home"),
+        e(52, "shot", "home", { shotKind: "foot", snapshot: ball(850) }),
+        e(53, "save", "away"),
+        e(54, "shot", "away", { shotKind: "foot", snapshot: ball(250) }),
+        e(55, "save", "home"),
+        e(56, "shot", "home", { shotKind: "header", snapshot: ball(960) }),
+        e(57, "save", "away"),
+      ]);
+    // Maçın kaydı değişti: önbellek anahtarı maçların bitiş anıdır.
+    await db.insert(matches).values({
+      fixtureId: played,
+      homeScore: 2,
+      awayScore: 2,
+      stats: {} as never,
+      lineups: {} as never,
+      engineInput: {},
+      positions: [],
+    });
+    const { hardestShot } = await overview("A");
+    expect(hardestShot).toMatchObject({
+      week: 1,
+      fixtureId: played,
+      clubId: B.id,
+      opponentClubId: A.id,
+      playerId: B.first[9],
+      outcome: "save",
+      minute: 55,
+      meters: 25,
+    });
+    expect(await overview("B")).toMatchObject({ hardestShot });
+    await db.update(fixtures).set({ competition: "cup" }).where(eq(fixtures.id, played));
+    expect((await overview("A")).hardestShot).toBeNull();
+    await db.update(fixtures).set({ competition: "league" }).where(eq(fixtures.id, played));
   });
 
   it("sonraki haftanın ilk maçı kilitlenince kapanır: sayılar açılır, kazanan ve tek haber", async () => {

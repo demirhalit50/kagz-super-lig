@@ -221,6 +221,7 @@ export function MatchPage() {
                           opening={opening}
                           fixtureId={match.data.fixture.id}
                           lineups={match.data.lineups}
+                          shotPowers={match.data.shotPowers}
                           homeName={home?.name ?? "Ev sahibi"}
                           awayName={away?.name ?? "Deplasman"}
                           homeClubId={match.data.fixture.homeClubId}

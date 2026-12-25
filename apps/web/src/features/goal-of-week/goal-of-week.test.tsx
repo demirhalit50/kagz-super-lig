@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { SHOT_KMH_MAX, shotReadings, toShotSpeedEvent } from "@kagz/shared";
 import { setupServer } from "msw/node";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,6 +8,7 @@ import { api } from "@/lib/api";
 import { fixtures, MOCK_PASSWORD, mockUser } from "@/mocks/data";
 import { weekStart } from "@/mocks/goal-of-week";
 import { handlers, resetMockSession } from "@/mocks/handlers";
+import { HardestShotCard } from "./HardestShotCard";
 import { GoalOfWeekPage } from "@/pages/GoalOfWeekPage";
 import { PlayerPage } from "@/pages/PlayerPage";
 
@@ -44,6 +46,47 @@ function closeCurrentWeek(from: string) {
     first.status = prev;
   };
 }
+
+describe("haftanın en sert şutu (mock)", () => {
+  it("bitmiş haftanın lig maçından; maç kaydındaki okumayla aynı ve ondan hızlısı yok", async () => {
+    const { current, hardestShot } = await api.getGoalOfWeek();
+    expect(hardestShot).toMatchObject({ season: current!.season, week: current!.week });
+    const week = fixtures.filter(
+      (f) => f.status === "played" && weekStart(f.scheduledAt) === current!.from,
+    );
+    expect(week.map((f) => f.id)).toContain(hardestShot!.fixtureId);
+    const all = [];
+    for (const f of week) {
+      const m = await api.getMatch({ params: { fixtureId: f.id } });
+      all.push(...shotReadings(m.events.map(toShotSpeedEvent), m.shotPowers));
+    }
+    expect(Math.max(...all.map((r) => r.kmh ?? 0))).toBe(hardestShot!.kmh);
+    expect(hardestShot!.kmh).toBeLessThanOrEqual(SHOT_KMH_MAX);
+  });
+
+  it("kart: oyuncu, hız, mesafe ve izle bağlantısı; şut yoksa kart yok", async () => {
+    const { hardestShot } = await api.getGoalOfWeek();
+    const view = render(
+      <MemoryRouter>
+        <HardestShotCard shot={{ ...hardestShot!, outcome: "save" }} clubs={new Map()} />
+      </MemoryRouter>,
+    );
+    const card = screen.getByRole("region", { name: "Haftanın en sert şutu" });
+    expect(card).toHaveTextContent(hardestShot!.playerName);
+    expect(card).toHaveTextContent(`${hardestShot!.kmh} km/sa`);
+    expect(card).toHaveTextContent(`${hardestShot!.meters} m`);
+    expect(within(card).getByRole("link", { name: "Şutu izle" })).toHaveAttribute(
+      "href",
+      expect.stringContaining(`/matches/${hardestShot!.fixtureId}?t=`),
+    );
+    view.rerender(
+      <MemoryRouter>
+        <HardestShotCard shot={null} clubs={new Map()} />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole("region")).toBeNull();
+  });
+});
 
 describe("haftanın golü (mock)", () => {
   it("haftanın en zor 5 golü aday; oylar gizli; penaltı ve kendi kalesine yok", async () => {

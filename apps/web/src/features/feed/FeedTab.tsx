@@ -9,7 +9,8 @@ import { ArrowLeft } from "lucide-react";
 import { useMemo } from "react";
 import { useSearchParams } from "react-router";
 import { Button } from "@/components/ui/button";
-import { useClubs, useFeed, useFeedPost, useMe } from "@/hooks/queries";
+import { useClubs, useFeed, useFeedPost, useGoalOfWeek, useMe } from "@/hooks/queries";
+import { HardestShotCard } from "@/features/goal-of-week/HardestShotCard";
 import { cn } from "@/lib/utils";
 import { ErrorBox, LoadingList } from "@/pages/common";
 import { FeedPostCard } from "./FeedPostCard";
@@ -69,6 +70,7 @@ export function FeedTab() {
   const kind = isKind(kindParam) ? kindParam : undefined;
   const mine = params.get("kulubum") === "1" && !!ownClubId;
   const feed = useFeed({ kind, clubId: mine ? ownClubId : undefined });
+  const gotw = useGoalOfWeek();
   const clubsQuery = useClubs();
   const clubs = useMemo(
     () => new Map((clubsQuery.data ?? []).map((c) => [c.id, c])),
@@ -134,6 +136,8 @@ export function FeedTab() {
           </label>
         )}
       </div>
+
+      {!kind && !mine && <HardestShotCard shot={gotw.data?.hardestShot} clubs={clubs} />}
 
       {feed.isLoading ? (
         <LoadingList rows={4} />

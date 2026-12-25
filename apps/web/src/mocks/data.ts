@@ -17,6 +17,7 @@ import {
   FRAME_INTERVAL_SECONDS,
   generateDoubleRoundRobin,
   matchInputPreimage,
+  shotPowers,
   ALL_ATTRIBUTES,
   ATTRIBUTE_CHANGE_WEEKS,
   visibleAttributes,
@@ -463,10 +464,24 @@ export function fixturesWithScores(): Fixture[] {
   });
 }
 
+/** Şut hızı gösterimi: iki kadronun herkese açık özelliklerinden vuruş gücü. */
+export const shotPowersOf = (f: Fixture) =>
+  shotPowers([
+    ...(playersByClub.get(f.homeClubId) ?? []),
+    ...(playersByClub.get(f.awayClubId) ?? []),
+  ]);
+
 export function matchDetail(fixture: Fixture): MatchDetail {
   if (fixture.status === "live") {
     // Canlıyken yalnızca kadrolar; olay, istatistik, skor ve seed canlı akıştan/maç sonunda.
-    return { fixture, seed: null, stats: null, lineups: getResult(fixture).lineups, events: [] };
+    return {
+      fixture,
+      seed: null,
+      stats: null,
+      lineups: getResult(fixture).lineups,
+      events: [],
+      shotPowers: shotPowersOf(fixture),
+    };
   }
   if (fixture.status !== "played" || fixture.forfeit) {
     // Hükmen maç oynanmadı: olay, istatistik ve tekrar yok.
@@ -482,6 +497,7 @@ export function matchDetail(fixture: Fixture): MatchDetail {
     // Oyuncu puanları ve maçın oyuncusu motordan (canlı puan da aynı formülle hesaplanır).
     ratings: r.ratings,
     playerOfTheMatchId: r.playerOfTheMatchId,
+    shotPowers: shotPowersOf(fixture),
   };
 }
 

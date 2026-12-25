@@ -1,4 +1,5 @@
 import { Rng } from "@kagz/engine";
+import { pickHardest, shotReadings, toShotSpeedEvent, type HardestShot } from "@kagz/shared";
 import type {
   Fixture,
   GoalCandidate,
@@ -8,7 +9,7 @@ import type {
   VoteGoalOfWeekBody,
 } from "@kagz/shared";
 import { findPlayer } from "./admin-corrections";
-import { quickResult } from "./data";
+import { quickResult, shotPowersOf } from "./data";
 
 /** İstanbul UTC+3 (yaz saati yok). */
 const IST = 3 * 3600_000;
@@ -149,7 +150,44 @@ export function goalOfWeek(all: Fixture[], user: User | null, limit: number): Go
       return c ? [{ season: g.season, week: g.week, candidate: c }] : [];
     })
     .reverse();
-  return { current: current ? build(current, user, limit) : null, winners };
+  return {
+    current: current ? build(current, user, limit) : null,
+    winners,
+    hardestShot: current ? hardestShot(current) : null,
+  };
+}
+
+/** Haftanın lig maçlarındaki en sert isabetli şut (sunucuyla aynı seçim). */
+export function hardestShot(w: Pick<Week, "season" | "week" | "fixtures">): HardestShot | null {
+  const list = w.fixtures
+    .filter((f) => f.status === "played" && !f.forfeit && (f.competition ?? "league") === "league")
+    .sort((a, b) => Date.parse(a.scheduledAt) - Date.parse(b.scheduledAt))
+    .flatMap((f) => {
+      const events = quickResult(f).events;
+      return shotReadings(events.map(toShotSpeedEvent), shotPowersOf(f)).map((r) => ({
+        ...r,
+        f,
+        event: events.find((e) => e.seq === r.outcomeSeq)!,
+      }));
+    });
+  const best = pickHardest(list);
+  if (!best) return null;
+  const home = best.side === "home";
+  return {
+    season: w.season,
+    week: w.week,
+    fixtureId: best.f.id,
+    t: best.t,
+    minute: best.event.minute,
+    ...(best.event.added ? { added: best.event.added } : {}),
+    clubId: home ? best.f.homeClubId : best.f.awayClubId,
+    opponentClubId: home ? best.f.awayClubId : best.f.homeClubId,
+    playerId: best.playerId,
+    playerName: nameOf(best.playerId) ?? "?",
+    outcome: best.outcome,
+    kmh: best.kmh,
+    meters: best.meters,
+  };
 }
 
 export type VoteOutcome =

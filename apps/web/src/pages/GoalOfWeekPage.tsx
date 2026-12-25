@@ -3,6 +3,7 @@ import {
   GoalOfWeekWinners,
   voteErrorMessage,
 } from "@/features/goal-of-week/GoalOfWeek";
+import { HardestShotCard } from "@/features/goal-of-week/HardestShotCard";
 import { useClubs, useGoalOfWeek, useMe, useVoteGoalOfWeek } from "@/hooks/queries";
 import { ErrorBox, LoadingList, PageTitle } from "./common";
 
@@ -40,6 +41,7 @@ export function GoalOfWeekPage() {
               Bu sezon henüz maçları biten bir hafta yok. İlk hafta bitince adaylar burada.
             </p>
           )}
+          <HardestShotCard shot={gotw.data?.hardestShot} clubs={byId} />
           <GoalOfWeekWinners winners={gotw.data?.winners ?? []} clubs={byId} />
         </>
       )}
