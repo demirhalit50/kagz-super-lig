@@ -436,7 +436,12 @@ export function MatchStage({
         </div>
       )}
       {strip && !overlay && !halfTimeBanner && !pickedSlot && (
-        <ShotStrip key={strip.outcomeSeq} shot={strip} player={names.get(strip.playerId) ?? "?"} />
+        <ShotStrip
+          key={strip.outcomeSeq}
+          shot={strip}
+          player={names.get(strip.playerId) ?? "?"}
+          over3D={show3D && !!frame}
+        />
       )}
       {goal ? (
         <GoalOverlay goal={goal} score={live.score} homeName={homeName} awayName={awayName} />

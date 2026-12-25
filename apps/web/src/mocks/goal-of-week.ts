@@ -96,7 +96,10 @@ export function weekCandidates(fixtures: Fixture[], limit: number): GoalCandidat
 
 /** userId → aday id, hafta anahtarına göre. */
 const votes = new Map<string, Map<string, string>>();
-export const resetGoalOfWeek = () => votes.clear();
+export const resetGoalOfWeek = () => {
+  votes.clear();
+  hardest.clear();
+};
 const keyOf = (season: number, week: number) => `${season}:${week}`;
 
 /** SAHTE: mock'ta diğer lig üyelerinin oyları (kapanınca açıklanır). */
@@ -164,6 +167,13 @@ export function goalOfWeek(all: Fixture[], user: User | null, limit: number): Go
  * kabadır, bu yüzden şut o maçın ekrandakiyle aynı konumlu kaydından okunur.
  */
 function hardestShot(w: Week): HardestShot | null {
+  const key = w.fixtures.map((f) => f.id).join("|");
+  if (!hardest.has(key)) hardest.set(key, findHardest(w));
+  return hardest.get(key)!;
+}
+const hardest = new Map<string, HardestShot | null>();
+
+function findHardest(w: Week): HardestShot | null {
   const read = (f: Fixture, events: MatchEvent[]) =>
     pickHardest(
       shotReadings(events.map(toShotSpeedEvent), shotPowersOf(f)).map((r) => ({
