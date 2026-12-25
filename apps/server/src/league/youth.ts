@@ -11,7 +11,7 @@ import {
 import { and, asc, eq, gt, isNotNull, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { activeClub } from "../db/active-clubs";
-import { clubs, facilities, players, scouts } from "../db/schema";
+import { clubs, facilities, players, scouts, youthProspects } from "../db/schema";
 import { isOnLoan } from "../domain/player-loans";
 import { initialAttributeProgress, rowToPublic } from "../domain/players";
 import type { PotentialView } from "../domain/potential";
@@ -21,6 +21,7 @@ import {
   dropFromLineup,
   intakePlan,
   intakeQuality,
+  isLockedWeekly,
   readyChance,
   repairLineup,
   weekIndex,
@@ -29,6 +30,7 @@ import { HttpError, notFound } from "../http/errors";
 import { getSetting } from "../settings/service";
 import { freeShirtNumber, pricingRules } from "./auction";
 import { freePlayer, seasonState } from "./contracts";
+import { shortlistWeek } from "./shortlist";
 import { dropFromTactic } from "./squad-tactic";
 
 type PlayerRow = typeof players.$inferSelect;
@@ -36,11 +38,11 @@ type PlayerRow = typeof players.$inferSelect;
 const nameOf = (p: Pick<PlayerRow, "firstName" | "lastName">) => `${p.firstName} ${p.lastName}`;
 
 /** Üretilen genç → `players` satırı (PAF kadrosunda; maaşsız ve sözleşmesiz). */
-const youthRow = (
+export const youthRow = (
   clubId: string,
   g: GeneratedPlayer,
   intakeSeason: number | null,
-  filler = false,
+  kind: "scouted" | "filler" | "weekly" = "scouted",
 ) => ({
   clubId,
   squad: "paf" as const,
@@ -57,8 +59,27 @@ const youthRow = (
   growthRate: g.growthRate,
   agingProfile: g.agingProfile,
   youthIntakeSeason: intakeSeason,
-  youthFiller: filler,
+  youthFiller: kind === "filler",
+  youthWeekly: kind === "weekly",
 });
+
+/** Gençleri kulübün öneri listesine ekler (`league/youth-weekly.ts`; sezonlukta sığmayanlar da). */
+export async function addProspects(
+  tx: Db,
+  clubId: string,
+  found: readonly GeneratedPlayer[],
+  from: { week: string; weekly: boolean },
+): Promise<void> {
+  if (found.length === 0) return;
+  await tx.insert(youthProspects).values(
+    found.map((g, slot) => ({
+      clubId,
+      ...from,
+      slot,
+      data: { ...g, attributeProgress: initialAttributeProgress(g) },
+    })),
+  );
+}
 
 export interface YouthArrivals {
   /** Genç gelen kulüp sayısı ve gelen oyuncu sayısı. */
@@ -71,7 +92,7 @@ export interface YouthArrivals {
 }
 
 /** Kulüplerin PAF'taki mevkileri (yeni gençler eksik mevkilere öncelik verir). */
-async function youthPositions(tx: Db) {
+export async function youthPositions(tx: Db) {
   const youth = await tx
     .select({ clubId: players.clubId, position: players.position })
     .from(players)
@@ -118,7 +139,13 @@ export async function seedYouthSquads(tx: Db, season: number): Promise<YouthArri
     }
     await tx
       .update(clubs)
-      .set({ youthSeededSeason: season, youthIntakeSeason: season })
+      .set({
+        youthSeededSeason: season,
+        youthIntakeSeason: season,
+        // Haftalık geliş ilk haftadan sonra başlar (kadro az önce kuruldu).
+        youthWeek: `${season}:0`,
+        youthWeekAt: new Date(),
+      })
       .where(eq(clubs.id, club.id));
     out.clubs++;
     out.players += generated.length;
@@ -136,7 +163,8 @@ export async function seedYouthSquads(tx: Db, season: number): Promise<YouthArri
  *   (15) tamamlanır; dolgular daha zayıf gelir ve işaretlenir (`youthFiller`). Dolgu genç avcının
  *   gençlerine yer kaplamaz: kadro dolarsa PAF'taki en zayıf dolgular ligden ayrılır.
  *
- * PAF en fazla 15 kişidir: dolgu olmayan oyunculardan yer kalmadıysa avcının genci de gelmez.
+ * PAF en fazla 15 kişidir: dolgu olmayan oyunculardan yer kalmadıysa avcının genci kaybolmaz,
+ * kulübün öneri listesine düşer (Halit kararı, 2026-12-24; bot kulüpte gelmez).
  *
  * Yaz transfer dönemi kapanınca çağrılır (o dönemde tutulan avcı da sayılsın diye); transfer
  * dönemleri kapalıysa sezon başlatılırken.
@@ -151,7 +179,12 @@ export async function youthIntake(tx: Db, season: number, now: Date): Promise<Yo
   const maturity = await getSetting(tx, "youth.readyMaturity");
   const rows = (
     await tx
-      .select({ id: clubs.id, seeded: clubs.youthSeededSeason, intake: clubs.youthIntakeSeason })
+      .select({
+        id: clubs.id,
+        isBot: clubs.isBot,
+        seeded: clubs.youthSeededSeason,
+        intake: clubs.youthIntakeSeason,
+      })
       .from(clubs)
       .where(activeClub())
       .orderBy(asc(clubs.id))
@@ -183,6 +216,7 @@ export async function youthIntake(tx: Db, season: number, now: Date): Promise<Yo
     .where(and(isNotNull(players.clubId), eq(players.squad, "paf")))
     .orderBy(asc(players.currentAbility), asc(players.id));
   const rng = new Rng(randomBytes(16).toString("hex"));
+  const { generation } = await shortlistWeek(tx);
   const common = {
     ageMin: ages.min,
     ageMax: ages.max,
@@ -211,13 +245,16 @@ export async function youthIntake(tx: Db, season: number, now: Date): Promise<Yo
     const gone = new Set(leaving.map((p) => p.id));
     const positions = squad.filter((p) => !gone.has(p.id)).map((p) => p.position);
     const ability = scoutAbility.get(club.id) ?? null;
-    const scouted = generateYouthIntake(rng, {
+    const scoutCount = counts[level - 1] ?? 0;
+    const found = generateYouthIntake(rng, {
       ...common,
-      count: plan.scouted,
+      count: club.isBot ? plan.scouted : scoutCount,
       ...intakeQuality(ability, quality),
       have: positions,
       readyChance: readyChance(ability, ready),
     });
+    const scouted = found.slice(0, plan.scouted);
+    await addProspects(tx, club.id, found.slice(plan.scouted), { week: generation, weekly: false });
     const filled = generateYouthIntake(rng, {
       ...common,
       count: plan.filled,
@@ -228,7 +265,7 @@ export async function youthIntake(tx: Db, season: number, now: Date): Promise<Yo
     });
     const arrived = [
       ...scouted.map((g) => youthRow(club.id, g, season)),
-      ...filled.map((g) => youthRow(club.id, g, season, true)),
+      ...filled.map((g) => youthRow(club.id, g, season, "filler")),
     ];
     if (arrived.length > 0) {
       await tx.insert(players).values(arrived);
@@ -280,6 +317,7 @@ export async function youthSquad(
       agesOut: p.age >= YOUTH_MAX_AGE,
       movedThisWeek: p.squadMovedAt !== null && weekIndex(p.squadMovedAt, timezone) === week,
       isFiller: p.youthFiller,
+      isWeekly: isLockedWeekly(p),
     })),
     lineup: viewer.isOwner ? repairLineup(club.lineup, ids) : null,
     decisions: viewer.isOwner

@@ -77,12 +77,12 @@ describe("kulüp maskotu ve sloganı (mock API)", () => {
   it("kulüp sayfası: başka kulübün maskotu ve sloganı görünür; menajer sloganını yazar", async () => {
     await login();
     const other = clubs.find((c) => c.id !== mockUser.clubId && c.slogan)!;
-    renderAt(`/clubs/${other.id}`);
+    renderAt(`/clubs/${other.id}?bolum=kulup`);
     expect(await screen.findByText(`“${other.slogan}”`)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Sloganı düzenle" })).not.toBeInTheDocument();
     cleanup();
 
-    renderAt("/club");
+    renderAt("/club?bolum=kulup");
     fireEvent.click(await screen.findByRole("button", { name: "Sloganı düzenle" }));
     fireEvent.change(screen.getByLabelText("Slogan"), { target: { value: "Durmak yok" } });
     fireEvent.click(screen.getByRole("button", { name: "Kaydet" }));

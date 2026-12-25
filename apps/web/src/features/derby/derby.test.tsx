@@ -8,7 +8,7 @@ import { api } from "@/lib/api";
 import { MOCK_PASSWORD, clubs, mockUser } from "@/mocks/data";
 import { nextFixture } from "@/mocks/condition";
 import { handlers, resetMockSession } from "@/mocks/handlers";
-import { FixtureRow } from "@/pages/HomePage";
+import { MatchTile } from "@/features/fixtures/MatchTiles";
 import { RivalryCard } from "./Derby";
 
 const realFetch = globalThis.fetch;
@@ -93,7 +93,7 @@ describe("derbi ekranları", () => {
     wrap(
       <>
         <RivalryCard clubId={clubId} clubs={clubs} />
-        <FixtureRow fixture={next} clubs={new Map(clubs.map((c) => [c.id, c]))} />
+        <MatchTile fixture={next} clubs={new Map(clubs.map((c) => [c.id, c]))} />
       </>,
     );
     const list = await screen.findByRole("list", { name: "Rekabetler" });

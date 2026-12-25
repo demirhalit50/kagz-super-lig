@@ -33,6 +33,7 @@ import {
   useYouthLeague,
   useYouthSquad,
 } from "@/hooks/queries";
+import { YouthProspects } from "@/features/youth/YouthProspects";
 import { ScoutOutlookCard } from "@/features/scout/ScoutOutlook";
 import { cn } from "@/lib/utils";
 import { ErrorBox, LoadingList, PageTitle, NoClubPlaceholder } from "./common";
@@ -147,6 +148,7 @@ export function YouthPage() {
             // kaybolmaz.
             <div hidden={tab !== "kadro"} className="flex flex-col gap-4">
               {isOwn && <YouthTrainingLink clubId={clubId} />}
+              {isOwn && <YouthProspects squad={squad.data} />}
               {isOwn && squad.data.players.some((y) => y.isFiller) && <FillerNote />}
               {isOwn ? <OwnYouth squad={squad.data} /> : <YouthList players={squad.data.players} />}
             </div>
@@ -184,12 +186,12 @@ function FillerNote() {
     <HowItWorks title="Dolgu rozetli gençler ne demek?">
       <p>
         <strong>Dolgu</strong> rozetli gençler kadroyu 15'e tamamlamak için gelir; avcının bulduğu
-        gençlerden zayıftır.
+        gençlerden zayıftır. Eksik kadro her hafta kendiliğinden dolar.
       </p>
       <p>21 yaşını geçmeden lige satılamaz, serbest bırakılırsa havuza düşmez, ligden ayrılır.</p>
       <p>
-        Gelecek sezon avcının gençlerine yer gerekirse en zayıf dolgular ayrılır; tutmak istediğini
-        A takıma al.
+        Yeni sezonda avcının gençlerine yer gerekirse en zayıf dolgular ayrılır; tutmak istediğini A
+        takıma al.
       </p>
     </HowItWorks>
   );
@@ -212,10 +214,11 @@ function PlayerLine({ y }: { y: YouthPlayer }) {
         </span>{" "}
         · PO {p.potentialRange.min}–{p.potentialRange.max}
       </span>
-      {(y.isNew || y.isFiller || y.agesOut || y.movedThisWeek) && (
+      {(y.isNew || y.isFiller || y.isWeekly || y.agesOut || y.movedThisWeek) && (
         <span className="mt-1 flex flex-wrap gap-1">
           {y.isNew && <Badge className="bg-success/15 text-success">Yeni</Badge>}
           {y.isFiller && <Badge variant="warning">Dolgu</Badge>}
+          {y.isWeekly && <Badge variant="outline">Haftalık öneri</Badge>}
           {y.agesOut && <Badge variant="outline">Sezon sonu 21+</Badge>}
           {y.movedThisWeek && <Badge variant="outline">Bu hafta taşındı</Badge>}
         </span>
@@ -435,7 +438,9 @@ function OwnYouth({ squad }: { squad: YouthSquad }) {
 function releaseNote(y: YouthPlayer): string {
   const where = y.isFiller
     ? "Dolgu genç havuza düşmez, ligden ayrılır."
-    : "Oyuncu sıradaki transfer döneminde havuza çıkar; başka kulüp alabilir.";
+    : y.isWeekly
+      ? "Haftalık öneriden gelen genç havuza düşmez, ligden ayrılır."
+      : "Oyuncu sıradaki transfer döneminde havuza çıkar; başka kulüp alabilir.";
   return `Tazminat yok (A takımdan gönderilmiş, sözleşmesi süren oyuncuda kalan sözleşmenin yarısı ödenir). ${where} Geri alınamaz.`;
 }
 

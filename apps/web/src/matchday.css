@@ -1,35 +1,9 @@
-/* Aynı kartta kulüp renkleri, stadyum ve skor. Görseller yazının arkasında kalır. */
-.fixture-card {
-  background: #111c2b;
-  border-color: #354961;
-}
-.fixture-card::before,
-.fixture-card::after,
+/* Maç günü: skor ve gol parlaması. */
 .fixture-goal {
   content: "";
   position: absolute;
   inset: 0;
-  z-index: -1;
   pointer-events: none;
-}
-.fixture-card::before {
-  background: url("./features/home/matchday.webp") center 47% / cover;
-  filter: saturate(0.55);
-  opacity: 0.34;
-}
-.fixture-card::after {
-  background:
-    linear-gradient(180deg, #08122055, #101a2a55 43%, #111c2bf5 73%, #111c2b),
-    radial-gradient(
-      ellipse 62% 85% at 8% 26%,
-      color-mix(in srgb, var(--fixture-home) 55%, transparent),
-      transparent 90%
-    ),
-    radial-gradient(
-      ellipse 62% 85% at 92% 26%,
-      color-mix(in srgb, var(--fixture-away) 64%, transparent),
-      transparent 90%
-    );
 }
 .fixture-teams {
   text-shadow: 0 1px 5px #061023;

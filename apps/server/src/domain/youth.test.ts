@@ -8,6 +8,7 @@ import {
   readyChance,
   repairLineup,
   weekIndex,
+  weeklyProspectCount,
 } from "./youth";
 
 const ids = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => `${prefix}${i + 1}`);
@@ -125,5 +126,18 @@ describe("sezonluk genç alımı: avcının gençleri ve dolgu gençler", () => 
     expect(isLockedFiller({ youthFiller: true, age: 21 })).toBe(true);
     expect(isLockedFiller({ youthFiller: true, age: 22 })).toBe(false);
     expect(isLockedFiller({ youthFiller: false, age: 16 })).toBe(false);
+  });
+});
+
+describe("haftalık öneri sayısı", () => {
+  const steps = [
+    { minAbility: 1, count: 2 },
+    { minAbility: 8, count: 3 },
+    { minAbility: 15, count: 4 },
+  ];
+  it("avcının yeteneğinin ulaştığı en yüksek basamak; avcı yoksa 0", () => {
+    expect([null, 1, 7, 8, 14, 15, 20].map((a) => weeklyProspectCount(a, steps))).toEqual([
+      0, 2, 2, 3, 3, 4, 4,
+    ]);
   });
 });

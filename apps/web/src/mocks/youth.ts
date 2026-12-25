@@ -13,11 +13,14 @@ import {
   type PlayerPublic,
   type YouthLeague,
   type YouthLineup,
+  type YouthProspects,
   type YouthResult,
   type YouthSquad,
 } from "@kagz/shared";
 import { clubs, leagueClubIds, fixtures, playersByClub } from "./data";
-import { fillerIds } from "./economy";
+import { shortlistRefreshesAt, weekOf as shortlistWeekOf } from "./coach";
+import { fillerIds, isLockedWeekly, weeklyIds } from "./economy";
+import { scoutAbilityOf, weeklyCountOf } from "./scout";
 
 const FIRST_SQUAD_MAX = 25;
 const WEEK = 7 * 86_400_000;
@@ -35,6 +38,9 @@ const lineups = new Map<string, YouthLineup>();
 const decisions = new Map<string, Map<string, AgeOutDecision>>();
 /** playerId → taşındığı hafta. */
 const moved = new Map<string, number>();
+
+/** Alınan öneriler (listeden düşer). */
+const taken = new Set<string>();
 
 const season = () => Math.max(...fixtures.map((f) => f.season));
 
@@ -68,6 +74,8 @@ function buildYouth(clubId: string, ci: number): Youth[] {
 export function resetYouth() {
   youthByClub.clear();
   fillerIds.clear();
+  weeklyIds.clear();
+  taken.clear();
   clubs.forEach((c, ci) => {
     const youth = buildYouth(c.id, ci);
     youthByClub.set(c.id, youth);
@@ -97,6 +105,7 @@ export function youthSquad(clubId: string, isOwner: boolean, now = Date.now()): 
       player: y.player,
       isNew: y.joinedSeason === season(),
       isFiller: fillerIds.has(y.player.id),
+      isWeekly: isLockedWeekly(y.player),
       agesOut: y.player.age >= YOUTH_MAX_AGE,
       movedThisWeek: moved.get(y.player.id) === week,
     })),
@@ -191,6 +200,60 @@ export function releaseYouth(clubId: string, playerId: string): boolean {
   dropFromLineup(clubId, playerId);
   decisions.get(clubId)?.delete(playerId);
   return true;
+}
+
+/** Avcının haftalık önerileri: hafta başına sabit tohumla üretilir, avcısız kulüpte boştur. */
+export function youthProspects(clubId: string, now = Date.now()): YouthProspects {
+  const ability = scoutAbilityOf(clubId);
+  const week = shortlistWeekOf(now);
+  const rng = new Rng(`kagz-mock-prospects-${clubId}-${week}`);
+  const prospects = Array.from({ length: weeklyCountOf(ability) }, (_, i) => {
+    const g = generatePlayer(rng, { position: rng.pick(POSITIONS), age: rng.int(16, 17) });
+    const min = Math.max(g.currentAbility, g.potential - rng.int(2, 10));
+    return {
+      fromSeasonIntake: false,
+      player: {
+        id: `${clubId}-w${week}-${i + 1}`,
+        clubId: null,
+        firstName: g.firstName,
+        lastName: g.lastName,
+        age: g.age,
+        position: g.position,
+        shirtNumber: null,
+        attributes: g.attributes,
+        currentAbility: g.currentAbility,
+        personality: g.personality,
+        potentialRange: { min, max: Math.min(100, min + 18) },
+      },
+    };
+  }).filter((p) => !taken.has(p.player.id));
+  return {
+    clubId,
+    prospects,
+    hasScout: ability !== null,
+    refreshesAt: shortlistRefreshesAt(now),
+  };
+}
+
+/** Öneriyi al: kadro doluysa seçilen genç ayrılır, yer varsa kimse bırakılmaz. */
+export function acceptProspect(
+  clubId: string,
+  prospectId: string,
+  releasePlayerId: string | null,
+): YouthOutcome {
+  const found = youthProspects(clubId).prospects.find((p) => p.player.id === prospectId);
+  if (!found) return fail(404, "prospect_not_found", "Öneri artık yok; liste yenilenmiş olabilir");
+  const youth = youthByClub.get(clubId) ?? [];
+  if (youth.length >= YOUTH_SQUAD_MAX) {
+    if (releasePlayerId === null) {
+      return fail(409, "youth_full", "PAF kadrosu dolu; yerine gidecek genci seç");
+    }
+    if (!releaseYouth(clubId, releasePlayerId)) return fail(404, "not_found", "Oyuncu bulunamadı");
+  }
+  taken.add(prospectId);
+  weeklyIds.add(prospectId);
+  youth.push({ player: { ...found.player, clubId }, joinedSeason: season() });
+  return { ok: true, squad: youthSquad(clubId, true) };
 }
 
 export function saveDecision(
