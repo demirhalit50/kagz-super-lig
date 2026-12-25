@@ -2043,6 +2043,16 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
       lock,
     );
   }
+  /** Müdahalede ve kayışta ayağın topa değmesi: temas anında krampon topun kendisine gider. */
+  function pokeBall(cue: DuelCue, ball: THREE.Vector3, yaw: number) {
+    if (ball.y > 0.3) return;
+    const lock = ramp(-0.16, -0.03, cue.elapsed) * (1 - ramp(0.05, 0.2, cue.elapsed));
+    if (lock <= 0) return;
+    body.getWorldPosition(world);
+    const gap = Math.hypot(world.x - ball.x, world.z - ball.z);
+    const w = lock * (1 - ramp(1.1, 1.4, gap));
+    if (w > 0) feet.impact(cue.foot, inside, yaw, ball.x, ball.z, 0, 0, 0, w, w);
+  }
   const act = duelPose(body, bend, ground);
   function duel(cue: DuelCue) {
     const { kind, weight: w, elapsed: t, foot, cushion = 0 } = cue;
@@ -2210,6 +2220,7 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     shuffle,
     jockey,
     duel,
+    pokeBall,
     receive,
     tapBall,
     stopBall,
