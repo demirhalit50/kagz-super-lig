@@ -138,7 +138,7 @@ export function spacePlayers(frame: PositionFrame, t: number, mirror: number, mo
   let before: PositionFrame | null = null,
     after: PositionFrame | null = null;
   let changed = false;
-  const soft = new Map<number, number>();
+  const apartness = new Map<number, number>();
   // İlk geçişte kesişen koşulara yandan yol aç. Sonraki geçişler sıkışık gruplarda
   // bir oyuncuyu ayırırken ötekinin içine itmemek için.
   for (let pass = 0; pass < 6; pass++) {
@@ -172,7 +172,11 @@ export function spacePlayers(frame: PositionFrame, t: number, mirror: number, mo
             const vx = velocity(a.side, a.j) - velocity(b.side, b.j);
             const vz = velocity(a.side, a.j + 1) - velocity(b.side, b.j + 1);
             const speed = Math.hypot(vx, vz);
-            if (speed <= 5 && d < 4) {
+            const apart = Math.hypot(
+              before[a.side][a.j]! - before[b.side][b.j]!,
+              before[a.side][a.j + 1]! - before[b.side][b.j + 1]!,
+            );
+            if (speed <= 5 && d < 4 && apart < 12) {
               const angle = separationAngle(motion, t, a, b);
               const mix = clamp((d - 2) / 2, 1);
               const x = mirror * Math.cos(angle) * (1 - mix) + (dx / Math.max(d, 0.01)) * mix;
@@ -191,25 +195,30 @@ export function spacePlayers(frame: PositionFrame, t: number, mirror: number, mo
               const { vx, vz, sign } = cross;
               const across = mirror * (dx * vz - dz * vx);
               const along = mirror * (dx * vx + dz * vz);
-              // Yerleşim ikiliyi öteki yana aldıysa oradan geçer, geri çekilmez.
-              const wrong = clamp((-across * sign - 2) / 6, 1);
               const reach =
                 Math.max(0, 1 - (along / 18) ** 2) ** 2 *
                 (1 - clamp((Math.abs(across) - width) / (18 - width), 1)) *
-                cross.weight *
-                (1 - wrong);
-              soft.set(22 * i + k, 4 * wrong * (1 - wrong) * cross.weight);
-              const room = reach * (width - across * sign);
-              if (room > 0) {
-                nx = mirror * sign * vz;
-                nz = -mirror * sign * vx;
-                push = room;
+                cross.weight;
+              // Yerleşim ikiliyi öteki yana aldıysa o yandan geçer: yan, 6 dm içinde değişir.
+              const lane = Math.max(-1, Math.min(1, 1 + (across * sign) / 3));
+              if (Math.abs(across) < width) {
+                const room = reach * (lane * width - across * sign);
+                const way = mirror * sign * Math.sign(room);
+                nx = way * vz;
+                nz = -way * vx;
+                push = Math.abs(room);
               }
             }
           }
         }
-        // İki yan arasında geçerken üst üste binen ikili itilmez, bir karede yer değiştirmesin.
-        if (pass) push *= 1 - (soft.get(22 * i + k) ?? 0) * (1 - Math.min(1, d / 5));
+        if (pass) {
+          // Üst üste binip geçen ikili bir karede yer değiştirmesin: istenen ara, ikilinin o anki
+          // açıklığıyla birlikte büyür ve geçişler boyunca aynı kalır.
+          const key = 22 * i + k;
+          let want = apartness.get(key);
+          if (want === undefined) apartness.set(key, (want = d + (width - d) * Math.min(1, d / 5)));
+          push = want - d;
+        }
         if (push < 0.005) continue;
         const share = a.mobility / (a.mobility + b.mobility);
         a.x = clamp(a.x + nx * push * share, PITCH_LENGTH);
