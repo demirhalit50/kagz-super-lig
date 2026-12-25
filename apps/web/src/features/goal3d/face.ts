@@ -1,5 +1,8 @@
 import * as THREE from "three";
 import type { ActionKind } from "./clip";
+import type { FaceLook } from "./face-look";
+import { HEAD_GLSL } from "./head-bake";
+import { hairRegion, softNoise } from "./head-shape";
 
 // İfade doğrudan maç saatinden hesaplanır. Geri sarma ve duraklatma birikim yapmaz.
 export function expression(
@@ -37,200 +40,217 @@ export function expression(
   const alert = (1 - smooth(distance, 1, 10)) * (1 - joy);
   const breath = 0.5 + 0.5 * Math.sin(t * 5 + seed);
   const effort = Math.max(run, strain);
-  const focus = (1 - joy) * Math.min(0.94, 0.09 + 0.35 * alert + 0.65 * effort);
+  /** Oyuncunun kendi duruşu: kimi daha kısık bakar, kiminin dudak köşesi yukarıdadır. */
+  const calm = (seed * 1.37) % 1;
+  const focus = (1 - joy) * Math.min(0.94, 0.05 + 0.35 * alert + 0.65 * effort);
   const jaw =
-    0.019 +
-    0.04 * breath +
+    0.012 * breath * (1 - run) +
     (0.12 + 0.12 * breath) * effort +
     0.11 * fatigue +
     0.14 * strain +
     joy * (0.36 + 0.135 * Math.sin(progress * 16));
   return {
     blink,
-    widen: (1 - blink) * Math.max(0, 0.52 - 0.25 * effort - 0.16 * joy),
-    squint: (1 - blink) * (0.05 * alert + 0.14 * effort + 0.12 * joy),
+    // Dinlenirken kapak irisin üstünü örter; ağın kendi açıklığı şaşkın bakar.
+    widen: (1 - blink) * 0.16 * joy * (1 - Math.min(1, progress * 2)),
+    squint: (1 - blink) * Math.min(1, 0.11 + 0.15 * calm + 0.05 * alert + 0.2 * effort + 0.3 * joy),
     focus,
     lift: joy * 0.72 + (1 - joy) * alert * (1 - effort) * 0.19,
     jaw: Math.min(0.86, jaw),
-    smile: joy * 0.64,
+    smile: joy * 0.64 + (1 - joy) * (0.1 + 0.12 * calm) * (1 - 0.6 * effort),
     grin: joy * 0.29,
   };
 }
 
-// Ortak düşey kaydırma, sıkıştırılmış yüzün dinlenme koordinatlarını değiştirmez.
-export const FACE_OFFSET_Y = -0.016;
+/** Yüzün boyasına giden değerler (`face-look.ts`); biçim `head-bake.ts`'ten gelir. */
+export function faceUniforms() {
+  return {
+    /** Yaş, çil, koyuluk, ağız açıklığı. */
+    uTone: { value: new THREE.Vector4() },
+  };
+}
+
+export function applyFace(uniforms: ReturnType<typeof faceUniforms>, look: FaceLook) {
+  uniforms.uTone.value.set(look.age, look.freckles, look.tone / 2, 0);
+}
 
 const headVertex = /* glsl */ `
-uniform vec3 uShape;
-uniform vec3 uDetail;
-uniform vec4 uFeatures,uStructure;
+${HEAD_GLSL}
 uniform mat4 uRest;
 varying vec3 vRest;
 varying vec2 vSurface;
-// Bağlanma pozundaki anatomik işaretler. Göz küresi ve kapak aynı eğimi paylaşır.
-vec3 shapeHead(vec3 p){
- float x=abs(p.x),y=p.y;
- float front=smoothstep(.005,.061,p.z);
- float jaw=(1.-smoothstep(.018,.086,y))*smoothstep(-.026,.006,y);
- float ramus=(1.-smoothstep(.002,.070,y))*smoothstep(-.035,.006,y)*(1.-smoothstep(.032,.078,p.z));
- // Elmacık kemikleri, çene köşesi, burun köprüsü ve orta yüz her oyuncuda farklı.
- float cheek=exp(-dot(vec2((x-.047)/.023,(y-.077)/.018),vec2((x-.047)/.023,(y-.077)/.018)))*front;
- float lower=1.-smoothstep(.058,.105,y);
- p.x*=1.+jaw*(.86*uShape.x+.045)+(.11-.08*uStructure.x)*ramus;
- p.x+=sign(p.x)*cheek*(.002+.003*uStructure.x);
- p.y-=.005*uStructure.z*lower*front;
- p.z+=cheek*(.003+.003*uStructure.x);
- float hollow=length(vec2((x-.050)/.022,(y-.046)/.021));
- p.z-=front*(.004+.002*uStructure.x)*exp(-hollow*hollow);
- p.z+=.003*front*(1.-smoothstep(.008,.022,y));
- p.y+=.005*front*smoothstep(.017,.051,x)*(1.-smoothstep(.002,.038,y));
- p.x+=.0018*uStructure.w*lower*front;
- p.y-=jaw*uFeatures.w*front;
- p.z+=jaw*front*.002;
- float nose=(1.-smoothstep(.010,.024,x))*smoothstep(.045,.062,y)*(1.-smoothstep(.067,.111,y))*front;
- p.x*=1.+nose*uFeatures.x;
- p.z+=nose*(uShape.y*.031+.004*uStructure.y*smoothstep(.069,.085,y));
- p.x+=.0015*nose*uStructure.w;
- p.y+=.0028*nose*uStructure.y;
- float orbital=smoothstep(.068,.084,y)*(1.-smoothstep(.116,.142,y))*smoothstep(.001,.015,x)*(1.-smoothstep(.05,.072,x))*front;
- p.x+=sign(p.x)*orbital*uFeatures.y;
- p.y+=orbital*uFeatures.z*(x-.031);
- p.y+=.0011*uStructure.w*sign(p.x)*orbital;
- p.z+=.0035*orbital*smoothstep(.102,.116,y);
- float mouth=(1.-smoothstep(.012,.024,abs(y-.034)))*(1.-smoothstep(.027,.05,x))*front;
- p.x*=1.+mouth*(uDetail.z-1.);
- // Yalnızca baş kemiğini izleyen ense ucunu hareketli boynun içine göm.
- float base=(1.-smoothstep(-.035,.009,y))*(1.-smoothstep(.010,.049,p.z));
- p.xz=mix(p.xz,vec2(0.,-.024),.56*base);
- p.y+=${FACE_OFFSET_Y};
- return p;
-}
 `;
 
 const headFragment = /* glsl */ `
+${softNoise}
+${hairRegion}
 varying vec3 vRest;
 varying vec2 vSurface;
+//BODY
 uniform vec3 uSkin,uHair,uIris,uDetail;
 uniform vec2 uLook;
-uniform float uBeard,uStyle,uJoy,uEffort;
-uniform vec4 uStructure;
-float noiseAt(vec2 p){
- vec3 a=fract(p.xyx*vec3(.1031,.103,.0973));
- a+=dot(a,a.yzx+33.33);
- return fract((a.x+a.y)*a.z);
-}
+uniform float uBeard,uJoy,uEffort;
+uniform vec4 uStructure,uTone;
+float lipMask=0.,seamShade=0.,relief=0.,softLight=0.;
 float oval(vec2 p,vec2 radius){
  vec2 q=p/radius;return exp(-dot(q,q));
 }
 float stroke(float d,float r){
- float w=max(.00018,.55*fwidth(d));
+ float w=max(.0003,.7*fwidth(d));
  return 1.-smoothstep(r-w,r+w,abs(d));
 }
+const vec3 EYE=vec3(.0305,.1001,.0759);
 vec3 cornea(vec3 p){
- vec2 q=p.xy-vec2(sign(p.x)*.0308,.1000)-uLook;
+ vec2 q=p.xy-vec2(sign(p.x)*.0306,.0996)-uLook;
  float r=length(q);
- float rays=sin(43.*atan(q.y,q.x)+r*460.);
- vec3 iris=uIris*(1.+.21*rays)*mix(1.18,.20,smoothstep(.0047,.0065,r));
- vec3 c=mix(iris,vec3(.39,.34,.31),smoothstep(.0066,.0073,r));
- c=mix(vec3(.003),c,smoothstep(.0026,.0033,r));
- c*=.96-.68*smoothstep(.097,.105,p.y);
- return c+vec3(1.65)*oval(q-vec2(.0018,.0015),vec2(.0011))+.27*oval(q+vec2(.002,.002),vec2(.0007));
+ float w=max(.0003,fwidth(r));
+ float rays=soft(vec3(atan(q.y,q.x)*9.,r*300.,3.));
+ // Göz akı beyaz değil: köşelerde pembe, üst kapağın altında gri.
+ vec3 white=mix(vec3(.45,.415,.39),vec3(.30,.17,.145),smoothstep(.0062,.0132,abs(p.x-sign(p.x)*EYE.x)));
+ vec3 iris=uIris*(.75+.7*rays)*mix(1.25,.7,smoothstep(-.004,.004,q.y));
+ iris=mix(iris,uIris*.16,smoothstep(.0044,.0060,r));
+ vec3 c=mix(iris,white,smoothstep(.0060-w*.5,.0063+w,r));
+ c=mix(vec3(.004),c,smoothstep(.0024-w*.5,.0027+w*.5,r));
+ // Kapak ve kirpiğin göz küresine düşen gölgesi.
+ c*=1.-.80*smoothstep(-.0016,.0056,p.y-EYE.y);
+ c*=1.-.45*smoothstep(-.0026,-.0066,p.y-EYE.y);
+ return c+vec3(.62)*oval(q-vec2(.0017,.0019),vec2(.0008));
+}
+vec3 mouthInside(vec3 p){
+ float x=abs(p.x),y=p.y;
+ float tooth=abs(fract(p.x*118.)-.5);
+ float edge=.0322+.002*tooth*tooth+.004*smoothstep(.01,.026,x);
+ float row=smoothstep(edge-.0005,edge+.0005,y);
+ vec3 enamel=vec3(.88,.79,.66)*(.86+.14*smoothstep(0.,.09,.5-tooth))*(1.-.80*smoothstep(.006,.023,x));
+ // Üst dudağın gölgesi ve diş eti.
+ enamel*=1.-.62*smoothstep(.031,.039,y);
+ enamel=mix(enamel,vec3(.34,.12,.11),smoothstep(.0385,.041,y));
+ vec3 inside=vec3(.022,.005,.005)+vec3(.20,.055,.05)*oval(vec2(x,y-.013),vec2(.015,.006));
+ // Kapalı ağızda dudak arası karanlık kalır; açıldıkça dişler ışık alır.
+ return mix(inside,enamel,row)*mix(.08,1.,smoothstep(.20,.46,uTone.w));
 }
 vec3 portraitColor(){
  vec3 p=vRest;
  float x=abs(p.x),y=p.y,z=p.z;
  float region=vSurface.x;
- if(region>.50){
-   float tooth=abs(fract(p.x*122.)-.5);
-   float edge=.025+.002*tooth*tooth+.004*smoothstep(.01,.028,x);
-   float row=smoothstep(edge-.00034,edge+.00034,y)*(1.-smoothstep(.041,.046,y));
-   vec3 enamel=vec3(.84,.78,.72)*(.66+.34*smoothstep(.0,.105,.5-tooth))*(1.-.58*smoothstep(.009,.027,x));
-   vec3 inside=vec3(.035,.005,.006)+vec3(.18,.035,.032)*oval(vec2(x,y-.014),vec2(.014,.005));
-   return mix(inside,enamel,row);
- }
+ if(region>.50)return mouthInside(p);
  if(region>.16)return cornea(p);
- float close=1.-smoothstep(.0008,.0028,fwidth(y));
- float grain=noiseAt(floor(p.xy*1480.))-.5;
- float fibre=noiseAt(floor(vec2(x*1170.+y*220.,y*416.)))-.5;
- float ao=clamp(vSurface.y,.08,1.);
- vec3 c=uSkin*mix(vec3(.18,.074,.059),vec3(1.),ao)*(.61+.39*smoothstep(-.02,.031,y));
- c*=1.+.085*grain*close;
- float cheek=oval(vec2(x-.046,y-.074),vec2(.024,.018));
+ float px=fwidth(y)+fwidth(x);
+ float close=1.-smoothstep(.0011,.0034,px);
+ float dark=uTone.z,age=uTone.x;
  float front=smoothstep(.01,.057,z);
- // Koşuda yanaklarda renk ve kaş altında yumuşak gölge.
- c*=mix(vec3(1.),vec3(1.16,.91,.86),uEffort*front*cheek);
- c*=1.-.15*front*oval(vec2(x-.03,y-.095),vec2(.024,.009));
- float temple=smoothstep(.056,.080,x);
- float hollow=oval(vec2(x-.051,y-.046),vec2(.016,.019));
- c*=1.-.20*hollow*front-.12*temple;
- c*=mix(vec3(1.),vec3(1.13,.77,.69),cheek*(.7+.6*uEffort)+.3*temple);
- c*=1.+.11*oval(vec2(x-.043,y-.081),vec2(.023,.007));
- c*=1.-.14*oval(vec2(x-.041,y-.020),vec2(.025,.008));
- // Saç çizgisini alnın önünde net tut, ensede ve şakaklarda kademeli kısalt.
- if(uStyle<5.5){
-  float side=1.-smoothstep(.029,.067,z);
-  float high=.145+.005*cos(x*60.)+.002*uStructure.y;
-  float fadeLine=.066+.049*smoothstep(-.08,.005,z)+.012*uStructure.w;
-  float h=mix(high,fadeLine,side);
-  float local=y+.0022*grain*close+.001*sin(230.*p.x);
-  float fade=smoothstep(h-.015,h+.018,local+.008*fibre*close);
-  float rim=smoothstep(high-.001,high+.002,local);
-  float coverage=mix(rim,fade,side);
-  float ear=smoothstep(.069,.075,x)*(1.-smoothstep(.098,.126,y));
-  float buzz=uStyle<.5?.86:1.;
-  vec3 hair=uHair*(.76+.68*grain*close);
-  c=mix(c,hair,coverage*(1.-ear)*buzz);
- }else{
-  // Çok kısa tıraşta kafa derisinde kalan saç gölgesi.
-  float h=mix(.093,.164,smoothstep(-.085,.070,z))+.009*cos(80.*x);
-  c*=1.-smoothstep(h-.016,h+.009,y)*(.15+.12*grain*close);
+ float pore=soft(p*1500.)-.5;
+ float mottle=soft(p*260.)*.6+soft(p*95.+7.)*.6-.6;
+ float ao=clamp(vSurface.y,.0,1.);
+ // Kıvrımlarda koyulaşma: ışık tenin içinden geçtiği için kırmızı kanal daha geç söner.
+ vec3 c=uSkin*pow(vec3(mix(.34,1.,ao)),vec3(.80,1.12,1.2));
+ c*=1.+vec3(.07,.12,.13)*mottle+.06*pore*close;
+ // Yüzün üç kuşağı: alın sarımsı, orta yüz kızıl, tıraşlı alt yüz soğuk.
+ float lower=(1.-smoothstep(.022,.052,y))*front*smoothstep(-.02,-.004,y);
+ c*=mix(vec3(1.),vec3(.93,.955,.985),lower*(1.-.5*dark));
+ // Kan rengi: yanak, burun ucu, kulak. Çene ve alın daha soluk.
+ float cheek=oval(vec2(x-.044,y-.070),vec2(.021,.017))*front;
+ float tip=oval(vec2(x,y-.063),vec2(.014,.011))*smoothstep(.09,.105,z);
+ float earness=smoothstep(.0745,.080,x)*smoothstep(.05,.062,y)*(1.-smoothstep(.116,.126,y));
+ float blood=(.55*cheek+.7*tip)*(1.+.8*uEffort)+.75*earness+.25*uEffort*front;
+ c*=mix(vec3(1.),vec3(1.05,.84,.80),blood*(1.-.45*dark));
+ c*=mix(vec3(1.),vec3(1.02,1.,.93),oval(vec2(x,y-.142),vec2(.05,.018))*front);
+ // Kulağın içi.
+ c*=1.-.42*earness*oval(vec2(y-.088,z-.004),vec2(.013,.008));
+ c*=1.-uTone.y*.24*smoothstep(.60,.78,soft(p*520.+3.))*front*oval(vec2(x-.022,y-.078),vec2(.036,.018));
 
- }
+ // Saç dipleri: çizgi keskin bitmez, son santimde seyrelir. Kazınmış yanda deriye karışır.
+ float edge=hairEdge(p)+.0050*(soft(p*vec3(300.,110.,300.))-.5);
+ float cover=smoothstep(-.002,.0095,edge)*(1.-earness)*hairCover(p);
+ float roots=mix(.86,.62+.62*soft(p*1250.),close);
+ float shaved=step(uCut.w,.0005);
+ float density=clamp(cover*(1.+.35*cover)*roots,0.,.97)*mix(1.,.34,shaved);
+ c=mix(c,mix(uHair*.62,uSkin*vec3(.50,.52,.56),shaved*.6),density);
+
  if(z<.008)return c;
- // Göz çukuru, kapak kenarı ve ince kaş kılları.
- vec2 eye=vec2(x-.031,y-.1006);
- float socket=oval(eye,vec2(.023,.014));
- c*=1.-.36*socket;
- float t=clamp((x-.010)/.047,0.,1.);
- float arch=.114+uDetail.x+.0045*sin(3.3*t)+.0015*t+.001*uStructure.w*sign(p.x);
- arch+=.002*uStructure.x*t;
- float edge=y-arch+.0014*fibre*close;
- float brow=stroke(edge,(.0039-.0028*t*t)*uDetail.y)*smoothstep(.008,.017,x)*(1.-smoothstep(.052,.061,x));
- c*=1.-.19*oval(vec2(x-.033,y-arch),vec2(.023,.008));
- c=mix(c,uHair*(.54+.38*fibre*close),(.86+.19*fibre*close)*brow);
- c*=1.-.27*oval(vec2(x-.022,y-.11),vec2(.019,.006));
- c*=1.-.16*oval(vec2(x-.012,y-.081),vec2(.006,.015));
- c*=1.-.36*oval(vec2(x-.010,y-.060),vec2(.004,.0017));
- c*=1.-.23*oval(vec2(x-.03,y-.091),vec2(.018,.0023));
- c*=1.-.45*oval(vec2(x-.03,y-.106),vec2(.016,.0018));
- c*=1.-.27*oval(vec2(x-.012,y-.061),vec2(.004,.0028));
- // Dudak rengi dinlenme pozunda sabit. Açılışta ağız içi ve dişler ayrı yüzeyler.
- float u=clamp(x/.027,0.,1.);
- float seam=.034+.001*sin(u*6.);
- float lip=stroke(y-seam,(.0073+.0014*sin(u*7.))*(1.-u*u))*smoothstep(.083,.097,z)*(1.-smoothstep(.022,.027,x));
- c=mix(c,c*vec3(.89,.41,.42),lip*.86);
- c*=1.-.26*stroke(y-seam,.00082)*(1.-smoothstep(.012,.026,x));
- if(y>.022 && y<.045 && x<.021 && z<.080)c*=.18;
- float crease=x-(.017+(.059-y)*.49);
- c*=1.-(.09+uJoy*.18)*oval(vec2(crease,y-.044),vec2(.003,.017));
- // Elmacık altında kirli sakal, çene ve favorilerde daha yoğun kıl yönleri.
- float stubble=clamp(.69+(.41*grain+.53*fibre)*close,0.,1.);
- float fuzz=y+.0025*(fibre+grain)*close;
- float line=.019+.80*max(x-.018,0.)+.033*smoothstep(.051,.068,x);
- float jaw=(1.-smoothstep(line-.014,line+.004,fuzz))*smoothstep(.009,.040,z)*smoothstep(-.017,-.004,y);
- float stache=stroke(fuzz-(.048-.21*x),.004)*(1.-smoothstep(.018,.030,x))*(.48+.52*smoothstep(0.,.006,x));
- float chinHair=oval(vec2(x,y-.022),vec2(.007,.005));
- float beard=max(jaw,max(stache,chinHair));
- if(uBeard>2.5)beard*=1.-.72*smoothstep(.019,.035,x);
- if(uBeard>3.5)beard=max(beard*.83,jaw*.59);
- float strength=uBeard<.5?.13:uBeard<1.5?.52:uBeard>3.5?.92:1.;
- vec3 hair=uHair*(.29+.36*stubble);
- float density=mix(stubble,.96,(uBeard>1.5&&uBeard<2.5)?.61:.0);
- c=mix(c,hair,beard*strength*density);
- // Alt dudak ve burun altına hafif temas gölgesi.
- c*=1.-.18*oval(vec2(x,y-.023),vec2(.018,.004));
- c*=1.-.17*oval(vec2(x,y-.057),vec2(.015,.003));
- c+=.06*uSkin*oval(vec2(x-.007,y-.030),vec2(.011,.0018));
+ vec2 eye=vec2(x-EYE.x,y-EYE.y);
+ // Göz çukuru ve üst kapak kıvrımı.
+ float ball=length((vec3(x,y,z)-EYE)/vec3(.0157,.0143,.0147));
+ c*=mix(vec3(1.),vec3(.80,.70,.68),.62*oval(eye-vec2(-.006,.004),vec2(.021,.013)));
+ float crease=eye.y-(.0096-18.*eye.x*eye.x);
+ c*=1.-.30*bell(crease,.0011)*(1.-smoothstep(.012,.018,abs(eye.x)));
+ // Kirpik dibi: kapağın göz küresine değen kenarı.
+ float upper=smoothstep(-.0012,.0022,eye.y);
+ // Üst kirpik dışa doğru gürleşir.
+ float rim=1.-smoothstep(1.045,1.115+upper*(.045+2.2*max(eye.x,0.))+.4*px/.0147*.3,ball);
+ c=mix(c,mix(c*vec3(.85,.60,.56),vec3(.016,.011,.010),upper),rim*mix(.55,.9,upper));
+ // Göz altı: yaşla belirginleşen torba ve morluk.
+ c*=mix(vec3(1.),vec3(.84,.76,.80),(.30+.55*age)*oval(vec2(eye.x+.003,eye.y+.0105),vec2(.014,.0048)));
+ relief-=.00022*age*bell(eye.y+.0165-3.5*eye.x*eye.x,.0014)*(1.-smoothstep(.010,.017,abs(eye.x)));
+
+ // Kaş: içte yukarı, dışa doğru yatan kıllar; kenarı seyrelir.
+ float t=clamp((x-.009)/.046,0.,1.);
+ float arch=.1155+uDetail.x+.0050*sin(2.9*t)-.0008*t+.001*uStructure.w*sign(p.x);
+ float lean=mix(1.3,.16,smoothstep(0.,.45,t));
+ float hairU=(x-(y-arch)*min(1./lean,5.)*.55);
+ float strand=soft(vec3(hairU*1350.,(y-arch)*mix(150.,900.,smoothstep(.1,.6,t)),1.));
+ float thick=(.0050-.0030*t*t)*uDetail.y*(.55+.45*smoothstep(0.,.22,t));
+ float body=1.-smoothstep(thick*.30,thick*1.22,abs(y-arch)+(strand-.5)*.0016*close);
+ body*=smoothstep(.0070,.0165,x+(strand-.5)*.004)*(1.-smoothstep(.044,.057,x));
+ float hairs=mix(.80,.60+.42*smoothstep(.2,.75,strand),close);
+ c=mix(c,mix(uHair*.62,uSkin*.10,.18),clamp(body*hairs,0.,.94));
+ relief+=.0004*body*strand*close;
+
+ // Burun: kanat kıvrımı, delik, uç altı.
+ c*=1.-.30*oval(vec2(x-.0165,y-.0605),vec2(.0022,.0062));
+ c=mix(c,uSkin*vec3(.10,.05,.045),.86*oval(vec2(x-.0072,y-.0535),vec2(.0042,.0021))*smoothstep(.088,.098,z));
+ c*=1.-.24*oval(vec2(x,y-.0515),vec2(.013,.0036));
+ c*=1.-.13*oval(vec2(x-.0125,y-.084),vec2(.005,.016));
+
+ // Dudaklar: kenarı yumuşak, alt dudak daha dolgun ve ıslak.
+ float lx=x,u=clamp(lx/.0265,0.,1.);
+ float seam=.0340+.0011*sin(u*6.)-.0004;
+ float up=(.0060+.0010*sin(u*7.))*(1.-u*u);
+ float down=.0084*(1.-u*u*u);
+ float d=y-seam;
+ float lip=smoothstep(-down-.0011,-down+.0010,d)*(1.-smoothstep(up-.0009,up+.0009,d))
+          *smoothstep(.080,.092,z)*(1.-smoothstep(.0225,.0275,lx));
+ vec3 rosy=uSkin*mix(vec3(.88,.60,.60),mix(vec3(.60,.52,.54),vec3(.92,.64,.62),smoothstep(.001,-.004,d)),dark);
+ float lines=soft(vec3(p.x*1500.,y*160.,9.));
+ // Üst dudak aşağı bakar, alttakinden koyu durur.
+ rosy*=mix(1.,.80,smoothstep(-.0006,.0014,d));
+ c=mix(c,rosy*(.90+.16*lines*close),lip*.72);
+ relief+=lip*.00030*lines*close;lipMask=lip;
+ seamShade=bell(d,.0016)*(1.-smoothstep(.022,.030,lx))*smoothstep(.078,.09,z);
+ c*=1.-.80*bell(d,.0013)*(1.-smoothstep(.016,.0275,lx))*smoothstep(.078,.09,z);
+ c*=1.-.30*oval(vec2(lx-.0268,d),vec2(.0035,.0026));
+ c*=1.-.20*oval(vec2(x,y-.0205),vec2(.016,.0036));
+ c*=1.-.10*oval(vec2(x,y-.047),vec2(.0028,.0060));
+
+ // Gülünce ve yaşla derinleşen çizgiler.
+ float fold=x-(.0195+(.058-y)*.42);
+ float foldLine=bell(fold,.0022)*smoothstep(.026,.038,y)*(1.-smoothstep(.052,.060,y));
+ c*=1.-(.07+.10*age+.24*uJoy)*foldLine;
+ relief-=foldLine*(.0002+.0004*age+.0003*uJoy);
+ float brows=smoothstep(.126,.132,y)*(1.-smoothstep(.150,.156,y))*(1.-smoothstep(.030,.048,x))*front;
+ float furrow=smoothstep(.2,1.,sin((y+.0016*sin(p.x*70.+uStructure.w*3.))*760.))*brows*smoothstep(.35,1.,age)*soft(vec3(p.x*60.,y*700.,2.));
+ relief-=.00022*furrow;c*=1.-.05*furrow;
+ float crow=smoothstep(.72,1.,sin(atan(y-.099,x-.040)*17.))*oval(vec2(x-.056,y-.099),vec2(.006,.010))*(age*.7+uJoy);
+ c*=1.-.10*crow;
+
+ // Sakal: tıraş gölgesinden gür sakala. Yanakta seyrek, çenede sık.
+ float wob=(soft(p*330.)-.5)*.006+(soft(p*1100.)-.5)*.003*close;
+ float line=.019+.82*max(x-.019,0.)+.030*smoothstep(.051,.068,x);
+ float jawHair=(1.-smoothstep(line-.013,line+.004,y+wob))*smoothstep(.012,.040,z)*smoothstep(-.019,-.006,y);
+ float lipHair=bell(y+wob*.35-(.0460-.24*x),.0050)*(1.-smoothstep(.021,.030,x))*(.62+.38*smoothstep(0.,.005,x));
+ float soul=oval(vec2(x,y-.0205),vec2(.0075,.0050));
+ float full=max(jawHair*(1.-lip),max(lipHair*(1.-lip),soul));
+ float goatee=max(lipHair*(1.-lip),max(soul,jawHair*(1.-smoothstep(.018,.034,x))*(1.-lip)));
+ float mask=uBeard>2.5&&uBeard<3.5?goatee:full;
+ float kil=soft(vec3((x+y*.25)*1500.,y*430.,z*900.));
+ float amount=uBeard<.5?.10:uBeard<1.5?.34:uBeard<2.5?.93:uBeard<3.5?.80:.62;
+ float grown=smoothstep(.5,.9,amount);
+ float cov=mask*mix(amount,clamp(amount*(.80+.38*kil),0.,1.),close);
+ // Kısa sakalda kıl dibi deriden mavi-gri görünür.
+ vec3 beardInk=mix(uSkin*vec3(.40,.42,.46)+uHair*.25,uHair*(.52+.34*kil)+uSkin*.03,grown);
+ c=mix(c,beardInk,clamp(cov,0.,.96));
+ relief+=mask*grown*kil*.0007*close;
+ relief+=(pore*.00008+(soft(p*820.)-.5)*.00009)*close*(1.-lip);
  return c;
 }
 `;
@@ -251,7 +271,7 @@ export function blendNeck(shader: string, area: string) {
       vec3 radial=vec3(q.x,-.009,q.z+.021);
       vec3 neckNormal=normalize(transpose(mat3(uViewToHead))*radial);
       normal=normalize(mix(normal,neckNormal,join));
-      float tone=.74-.21*smoothstep(-.052,.012,q.z);
+      float tone=.88-.20*smoothstep(-.052,.012,q.z);
       diffuseColor.rgb=mix(diffuseColor.rgb,uSkin*tone,join);
       roughnessFactor=mix(roughnessFactor,.72,join);
     }
@@ -260,49 +280,87 @@ export function blendNeck(shader: string, area: string) {
   );
 }
 
-export function faceMaterial(mesh: THREE.Mesh, profile: Record<string, THREE.IUniform>) {
+/**
+ * Tenin ışığı: ışık derinin altında yayılıp gölge sınırını kırmızı kanalda daha geniş geçer.
+ * Her projektör için ayrı hesaplanır; yüz, ışığın geldiği yandan okunur.
+ */
+export const SKIN_LIGHT = THREE.ShaderChunk.lights_physical_pars_fragment.replace(
+  "reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );",
+  `if(softLight>0.){
+    float facing=dot(geometryNormal,directLight.direction);
+    vec3 spread=vec3(.34,.14,.09)*softLight;
+    vec3 through=max((facing+spread)/(1.+spread),0.);
+    irradiance=through*through*(1.+spread*.35)*directLight.color;
+  }
+  reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );`,
+);
+
+/** `distant`: aynı boya, kıl ve gözenek gürültüsü olmadan (uzakta zaten görünmez). */
+export function faceMaterial(
+  mesh: THREE.Mesh,
+  profile: Record<string, THREE.IUniform>,
+  distant = false,
+) {
   mesh.updateMatrix();
-  const mat = new THREE.MeshStandardMaterial({ roughness: 0.62 });
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.55 });
+  mat.customProgramCacheKey = () => (distant ? "match-face-far" : "match-face");
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, profile, { uRest: { value: mesh.matrix.clone() } });
     s.vertexShader =
       headVertex +
-      s.vertexShader.replace(
-        "#include <morphtarget_vertex>",
-        `
+      s.vertexShader
+        .replace(
+          "#include <morphnormal_vertex>",
+          `
+     #include <morphnormal_vertex>
+     // Mimik normali korunur, kafanın biçiminden gelen dönüş üstüne eklenir.
+     objectNormal=normalize(objectNormal+shapedNormal(gl_VertexID)-normalize(normal));
+   `,
+        )
+        .replace(
+          "#include <morphtarget_vertex>",
+          `
      #include <morphtarget_vertex>
      vRest=(uRest*vec4(position,1.)).xyz;
      vSurface=uv;
-     transformed+=(shapeHead(vRest)-vRest)/uRest[0][0];
+     transformed+=(shapedHead(gl_VertexID)-vRest)/uRest[0][0];
    `,
-      );
+        );
     s.fragmentShader =
-      headFragment +
+      (distant ? headFragment.replace("//BODY", "#define soft(p) .5") : headFragment) +
       s.fragmentShader
         .replace(
           "#include <roughnessmap_fragment>",
           `
       #include <roughnessmap_fragment>
-      // Efor arttıkça alın, burun ve elmacık kemikleri ışığı daha çok yansıtır.
+      // Alın, burun ve elmacık yağlı; terledikçe parlar. Gözenek parlamayı böler, ten plastik
+      // gibi düz ışımaz. Göz ve dudak ıslak.
       vec2 a=vec2(abs(vRest.x),vRest.y);
-      float sheen=oval(a-vec2(.025,.132),vec2(.042,.015))+
-                  oval(a-vec2(.043,.079),vec2(.023,.009))+
-                  oval(a-vec2(0.,.077),vec2(.012,.029));
-      float wet=clamp(sheen*(.44+uEffort),0.,1.)*smoothstep(.032,.066,vRest.z);
-      roughnessFactor=vSurface.x>.16?.38:mix(.61,.32,wet);
+      float sheen=oval(a-vec2(.018,.138),vec2(.034,.016))+oval(a-vec2(.043,.082),vec2(.016,.009))+
+                  oval(a-vec2(0.,.072),vec2(.009,.022))+.5*oval(a-vec2(0.,.006),vec2(.014,.008));
+      float wet=clamp(sheen*(.55+.8*uEffort),0.,1.)*smoothstep(.032,.066,vRest.z);
+      float damp=soft(vRest*620.),grain=soft(vRest*1900.);
+      roughnessFactor=vSurface.x>.16?(vSurface.x>.5?.35:.10)
+        :mix(.62,.34,wet*(.55+.65*damp))+.16*(grain-.5)-.20*lipMask;
       `,
+        )
+        .replace("#include <lights_physical_pars_fragment>", SKIN_LIGHT)
+        .replace(
+          "#include <lights_physical_fragment>",
+          "#include <lights_physical_fragment>\nsoftLight=vSurface.x<.16?1.:0.;\nif(softLight>0.){float open=smoothstep(.25,.75,vSurface.y)*(1.-.95*seamShade);material.specularF90=.7*open;material.specularColor*=open;}\nif(vSurface.x>.5){float open=smoothstep(.2,.46,uTone.w);material.specularF90=.15*open;material.specularColor*=.35*open;}",
         )
         .replace(
           "#include <opaque_fragment>",
           `
-      // Ciltte ortam ışığı ve kulak kenarındaki sıcak yansıma.
       if(vSurface.x<.16){
-        float rim=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
-        float skin=smoothstep(.02,.05,vRest.y)*(1.-smoothstep(.125,.157,vRest.y));
-        float ear=smoothstep(.065,.084,abs(vRest.x));
-        outgoingLight+=diffuseColor.rgb*skin*(vec3(.105,.062,.045)+rim*vec3(.32,.26,.21));
-        outgoingLight+=uSkin*vec3(.14,.032,.01)*ear*skin;
+        // Yüksek projektör yüzü alnın gölgesinde bırakır; aydınlık çimden dönen ışık onu doldurur.
+        // Işığa karşı kulak ve burun kanadı içinden kızarır; kenarda ince tüyün ışığı.
+        float thin=smoothstep(.074,.082,abs(vRest.x))*smoothstep(.05,.062,vRest.y);
+        float graze=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),4.);
+        outgoingLight+=diffuseColor.rgb*(vec3(.105,.078,.064)+thin*vec3(.16,.035,.02)+graze*(1.-seamShade)*vec3(.16,.15,.15));
       }
+      // Dişler dudağın gölgesinde gri kalmasın.
+      if(vSurface.x>.5)outgoingLight=outgoingLight*1.15+diffuseColor.rgb*.16;
       #include <opaque_fragment>
       `,
         )
@@ -313,7 +371,11 @@ export function faceMaterial(mesh: THREE.Mesh, profile: Record<string, THREE.IUn
      diffuseColor.rgb=portraitColor();
    `,
         );
-    s.fragmentShader = blendNeck(s.fragmentShader, "vRest.y<.048 && vSurface.x<.16");
+    // Kabartma boyundan önce uygulanır ki ense ile gövdenin birleştiği yer düz kalsın.
+    s.fragmentShader = blendNeck(s.fragmentShader, "vRest.y<.048 && vSurface.x<.16").replace(
+      "#include <normal_fragment_maps>",
+      "#include <normal_fragment_maps>\nif(vSurface.x<.16)normal=emboss(normal,-vViewPosition,relief,1.);",
+    );
   };
   return mat;
 }

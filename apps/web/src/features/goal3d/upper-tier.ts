@@ -4,7 +4,10 @@ import type { Kit } from "./players";
 
 // Üst tribündeki küçük siluetler aynı atlasa çizilir. Dört kenar ve köşeler
 // tek geometri kullanır, uzak sıralar için iskelet ya da ayrı ışık gerekmez.
-function terraceMap(kit: Kit, name: string | undefined, low: boolean) {
+/** Üst tribünün koltuk düzeni: doku ve önündeki insanlar aynı ızgarayı paylaşır. */
+export const TIER = { rows: 21, seats: 56, repeat: 18, depth: 16, from: 2.67, to: 13 };
+
+function terraceMap(kit: Kit, name: string | undefined, low: boolean, painted: boolean) {
   const canvas = document.createElement("canvas");
   // Çizim 1024×512 ölçüsündedir; güçlü cihazda iki kat keskin.
   const scale = low ? 1 : 2;
@@ -45,6 +48,14 @@ function terraceMap(kit: Kit, name: string | undefined, low: boolean) {
         continue;
       }
       if (r > 13 && j % 28 >= 12 && j % 28 <= 17) continue;
+      if (!painted) {
+        // İnsanlar ayrı çizilir (upper-crowd.ts): burada koltukları durur.
+        ctx.fillStyle = kit.primary;
+        ctx.fillRect(x - 6, y - 3, 12, 11);
+        ctx.fillStyle = "rgba(4,9,18,.62)";
+        ctx.fillRect(x - 6, y - 3, 12, 11);
+        continue;
+      }
       if (random() < 0.055) continue;
       const top = y + random() * 5;
       const shirt = shirts[Math.floor(random() * shirts.length)]!;
@@ -131,6 +142,8 @@ export function upperTier(
   names?: { home?: string; away?: string },
   endGap = END_GAP,
   lowPower = false,
+  /** Seyirci dokuya boyanır; değilse `upper-crowd.ts` ayrıca çizer. */
+  painted = true,
 ) {
   const vertices: number[] = [],
     uv: number[] = [],
@@ -144,7 +157,7 @@ export function upperTier(
   const mats = [home, away].map(
     (kit, i) =>
       new THREE.MeshBasicMaterial({
-        map: terraceMap(kit, i ? names?.away : names?.home, lowPower),
+        map: terraceMap(kit, i ? names?.away : names?.home, lowPower, painted),
         toneMapped: false,
       }),
   );

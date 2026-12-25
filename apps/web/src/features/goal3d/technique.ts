@@ -1,51 +1,9 @@
+import { chooseKind, STYLES, type StrikeContext } from "./shot-kinds";
 import type { DrivenShot } from "./strike";
 
-export type StrikeKind = "instep" | "placed" | "outside" | "low" | "knuckle";
-
-export interface StrikeContext {
-  position?: string;
-  foot: number;
-  power: number;
-  distance: number;
-  height: number;
-  freeKick: boolean;
-  penalty: boolean;
-  // Enine hız ve topun gövdeye göre açıklığı vuran ayağa doğru pozitif.
-  speed: number;
-  lateral: number;
-  offset: number;
-  nearest: number;
-  angle: number;
-}
+export type { StrikeContext, StrikeKind } from "./shot-kinds";
 
 const unit = (v: number) => Math.min(1, Math.max(0, v));
-
-function choose(s: StrikeContext, hurry: number): StrikeKind {
-  const wide = ["LW", "RW", "LM", "RM"].includes(s.position ?? "");
-  if (s.freeKick) {
-    // Yakındaki baraj çarpışması uçuş mesafesini kısaltabilir.
-    if (s.distance < 12) return "instep";
-    return s.distance >= 24 && s.power >= 0.9 && s.angle < 0.1 ? "knuckle" : "placed";
-  }
-  if (s.height <= 0.58 && (s.power >= 0.7 || hurry > 0.45)) return "low";
-  // Yalnız top vuruş bacağının dışına açılmış ve dönüş için alan daralmışsa.
-  if (
-    !s.penalty &&
-    s.distance >= 4 &&
-    s.distance < 21 &&
-    s.nearest < 1.9 &&
-    s.offset > 0.26 &&
-    s.lateral > (wide ? 0.65 : 1.05)
-  )
-    return "outside";
-  const range = wide || s.position === "AM" ? 19 : s.position === "ST" ? 16 : 14;
-  if (
-    (s.penalty && s.power < 0.92) ||
-    (s.distance < range && s.power < 0.97 && hurry < 0.73 && s.height < 1.85)
-  )
-    return "placed";
-  return "instep";
-}
 
 // Görsel profil. Mevki, koşu ve topun son konumu kayıtlı veridir.
 // Duruş değerleri radyan, destek ayağının topa uzaklığı metredir.
@@ -54,25 +12,19 @@ export function strikePlan(s: StrikeContext) {
   const run = s.freeKick || s.penalty ? 0 : unit(s.speed / 7);
   const cut = run * unit(Math.abs(s.lateral) / 3.5);
   const hurry = s.freeKick || s.penalty ? 0 : unit(0.7 * pressure + 0.55 * cut + 0.22 * run);
-  const kind = choose(s, hurry);
-  const inside = kind === "placed",
-    outside = kind === "outside";
-  const dead = kind === "knuckle",
-    low = kind === "low";
-  const arc = inside ? -0.039 : outside ? 0.031 : dead ? 0 : -0.005;
+  const kind = chooseKind(s, hurry);
+  const style = STYLES[kind];
   return {
+    ...style,
+    kind,
     run,
     hurry,
     bank: cut * Math.sign(s.lateral),
-    bend: s.foot * arc * unit((s.distance - 2) / 14),
-    back: (inside ? 0.76 : outside ? 0.79 : 1) * (1 - 0.32 * hurry),
-    follow: (dead ? 0.38 : inside ? 0.74 : low ? 0.69 : 1) * (1 - 0.2 * hurry),
-    kind,
-    // Yerden vuruşta iç üst yüzü aç. Havada bağcık vuruşu ayrı kalır.
-    opening: inside ? 1.024 : outside ? -0.51 : dead ? 0.035 : low ? 0.435 : 0.525,
-    pitch: inside ? 0.18 : outside ? 0.39 : low ? 0.42 : dead ? 0.47 : 0.49,
-    plantWidth: (inside ? 0.258 : outside ? 0.222 : 0.233) + 0.018 * run,
-    plantBack: (low ? -0.065 : inside ? -0.038 : -0.045) - 0.012 * run,
+    bend: s.foot * style.arc * unit((s.distance - 2) / 11),
+    back: style.back * (1 - 0.32 * hurry),
+    follow: style.follow * (1 - 0.2 * hurry),
+    plantWidth: style.plantWidth + 0.018 * run,
+    plantBack: style.plantBack - 0.012 * run,
   };
 }
 export type StrikePlan = ReturnType<typeof strikePlan>;

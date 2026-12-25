@@ -28,24 +28,18 @@ export const ATMOSPHERE = {
 
 /** Herhangi bir yeni gölge haritası veya tam ekran geçişi gerektirmez. */
 const lit = new WeakSet<THREE.MeshStandardMaterial>();
-export function daylight(
-  mat: THREE.MeshStandardMaterial,
-  turf = false,
-  /** Saha çizgileri (105×68 m): ayrı katman yerine çimin içinde, saha tek kez ışıklandırılır. */
-  marks?: THREE.Texture,
-) {
+export function daylight(mat: THREE.MeshStandardMaterial) {
   if (lit.has(mat)) return;
   lit.add(mat);
   const compile = mat.onBeforeCompile;
   const key = mat.customProgramCacheKey();
-  mat.customProgramCacheKey = () => key + "-day-" + Number(turf) + Number(!!marks);
+  mat.customProgramCacheKey = () => key + "-day";
   mat.onBeforeCompile = (shader, renderer) => {
     compile.call(mat, shader, renderer);
     shader.uniforms = Object.assign(shader.uniforms ?? {}, {
       uShelter: ATMOSPHERE.shelter,
       uWet: ATMOSPHERE.wet,
       uNight: ATMOSPHERE.night,
-      ...(marks ? { uMarks: { value: marks } } : {}),
     });
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -70,87 +64,6 @@ export function daylight(
       #include <opaque_fragment>
     `,
       );
-    if (!turf) return;
-    shader.fragmentShader =
-      `
-float turfHash(vec2 q){ vec3 h=fract(vec3(q.xyx)*vec3(.1031,.1030,.0973)); h+=dot(h,h.yzx+33.33); return fract((h.x+h.y)*h.z); }
-float tufts(vec2 q){
-  vec2 i=floor(q),f=fract(q);
-  f=f*f*(3.-2.*f);
-  return mix(mix(turfHash(i),turfHash(i+vec2(1.,0.)),f.x),mix(turfHash(i+vec2(0.,1.)),turfHash(i+vec2(1.)),f.x),f.y);
-}
-` + shader.fragmentShader;
-    if (marks)
-      shader.fragmentShader =
-        "#define PITCH_MARKS\nuniform sampler2D uMarks;\n" + shader.fragmentShader;
-    shader.fragmentShader = shader.fragmentShader.replace(
-      "#include <map_fragment>",
-      `
-      #include <map_fragment>
-      vec2 p=pitchPosition().xz;
-      #ifdef USE_MAP
-        // Çim bıçağı, biçme yönü ve metre ölçeğinde ton farkı için tek doku.
-        float leaf=clamp(diffuseColor.g/.23,.35,2.15);
-        vec3 sward=texture2D(map,mat2(.8,.6,-.6,.8)*p*.027).rgb;
-        float broad=clamp((sward.g-.23)*.67,-.11,.12);
-        float blade=texture2D(map,vec2(-p.y,p.x)*.76).g;
-        // Onlarca metrelik yumuşak lekeler (gerçek sahada sulama ve güneş farkı).
-        float macro=texture2D(map,mat2(.6,-.8,.8,.6)*p*.0049+vec2(.31,.17)).g;
-      #else
-        float leaf=1.;
-        float broad=0.;
-        float blade=.23;
-        float macro=.23;
-      #endif
-      // Biçme şeritleri (yayın görünümü, 2026-12-21): komşu şeritler ters yöne biçilir, bıçaklar
-      // biçme yönüne yatar. Kameraya doğru yatan şerit parlak, karşı yatan koyu görünür; kamera
-      // sahanın öbür ucuna dönünce şeritler yer değiştirir (üçte ikisi sabit, kalanı bakışa bağlı: yan kamerada da şerit görünsün).
-      vec2 toCam=normalize(cameraPosition.xz-p+vec2(1e-4));
-      float lane=mod(floor(p.x/5.25+.5),2.)*2.-1.;
-      float mow=lane*(.64+.36*toCam.x);
-      float cross=(mod(floor(p.y/5.67+.5),2.)*2.-1.)*toCam.y;
-      vec3 grass=vec3(.048,.19,.055)*(1.+.19*mow+.04*cross);
-      grass*=1.+(leaf-1.)*.45+broad*.6;
-      grass*=1.+clamp((blade-.23)*.9,-.15,.18);
-      // Yakın plan (Burak, 2026-12-22: "çim düz"): öbek öbek bıçaklar. Işığın geldiği yandaki
-      // komşusundan yüksek olan öbek parlar, alçak olan gölgede kalır; uzaklaşınca söner.
-      float detail=length(fwidth(p));
-      float grow=1.-smoothstep(.012,.06,detail);
-      if(grow>.01){
-        vec2 sunward=vec2(-.8,.6);
-        float near=1.-smoothstep(.005,.02,detail);
-        float tuft=tufts(p*17.)-tufts((p+sunward*.022)*17.);
-        float tip=tufts(p*vec2(58.,41.))-tufts((p+sunward*.007)*vec2(58.,41.));
-        float clump=tufts(p*5.3)-.5;
-        grass*=1.+grow*(.62*tuft+.26*clump)+near*.85*tip;
-        grass+=vec3(.010,.013,-.002)*near*max(0.,tip);
-      }
-      grass*=mix(.9,1.09,smoothstep(.12,.34,macro));
-      grass+=vec3(.007,.006,-.005)*smoothstep(-.06,.14,broad);
-      // Aşınma: kale ağzı, penaltı noktası ve orta yuvarlak; toprak rengine doğru, düzensiz.
-      float gx=52.5-abs(p.x);
-      float mouth=exp(-pow((gx-2.6)/2.6,2.)-pow(p.y/4.6,2.));
-      float spot=.6*exp(-pow((gx-11.)/1.1,2.)-pow(p.y/1.,2.));
-      float centre=.3*exp(-dot(p,p)/14.);
-      float wear=clamp((mouth+spot+centre)*(.45+2.2*(macro-.23)+3.*broad),0.,1.);
-      grass=mix(grass,vec3(.112,.118,.058)*(.78+.5*blade),wear*.62);
-      // Saha dışı: çim çizgilerin 6 m dışına kadar biçilmiş ve biraz koyu, sonra koyu yapay çim
-      // (önceden lacivert pist kale arkasında boş bir leke gibi duruyordu).
-      float outside=max(abs(p.x)-52.5,abs(p.y)-34.);
-      grass*=mix(1.,.82,smoothstep(-.1,.1,outside));
-      vec3 artificial=vec3(.021,.078,.038)*(.82+.36*blade)*(1.+.08*lane);
-      diffuseColor.rgb=mix(grass,artificial,smoothstep(5.8,6.,outside));
-      // Yağmur: ıslak çim biraz koyulaşır ama griye dönmez, yeşili derinleşir
-      // (parlaklık malzemenin pürüzlülüğünden gelir).
-      diffuseColor.rgb*=mix(vec3(1.),vec3(.84,.95,.82),uWet);
-      #ifdef PITCH_MARKS
-        vec2 at=vec2(p.x/105.+.5,.5-p.y/68.);
-        vec4 mark=texture2D(uMarks,at);
-        vec2 inside=step(vec2(0.),at)*step(at,vec2(1.));
-        diffuseColor.rgb=mix(diffuseColor.rgb,mark.rgb,mark.a*inside.x*inside.y);
-      #endif
-    `,
-    );
   };
 }
 
@@ -246,7 +159,8 @@ export function projectedShadows(
       fragmentShader: `varying vec2 vPoint;
      void main(){
        float fall=length(vec2(max(0.,abs(vPoint.x)-.56)*2.27,vPoint.y));
-       gl_FragColor=vec4(.018,.045,.075,${opacity.toFixed(3)}*(1.-smoothstep(.27,1.,fall)));
+       // Çimin kendi koyu yeşili: gölge haritasından gelen gölgeyle aynı renk dursun.
+       gl_FragColor=vec4(.020,.050,.018,${opacity.toFixed(3)}*(1.-smoothstep(.27,1.,fall)));
      }`,
     }),
     groups.length * spans.length * directions.length,
@@ -303,76 +217,4 @@ export function projectedShadows(
     mesh.instanceMatrix.needsUpdate = true;
   }
   return { mesh, update };
-}
-
-/**
- * Yakın planda birkaç santimetrelik çim yaprakları: krampon ve top çimin içinde durur. Kökler dünya
- * ızgarasına sabitlenir, kenarlarda yere iner. Bütün saha için geometri üretilmez. Renk zemininkiyle
- * aynı kuraldan (biçme şeridi, gece ışığı) gelir ki yama gibi durmasın.
- */
-const BLADE_PATCH = 14;
-export function turfBlades(count = 30000) {
-  const vertices = new Float32Array(count * 9);
-  const colour = new Float32Array(count * 9);
-  const anchors = new Float32Array(count * 6);
-  let seed = 2026;
-  const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
-  for (let i = 0; i < count; i++) {
-    const x = (random() - 0.5) * BLADE_PATCH,
-      z = (random() - 0.5) * BLADE_PATCH;
-    anchors.set([x, z, x, z, x, z], i * 6);
-    const l = random() * 0.026 + 0.022;
-    const w = 0.004 + random() * 0.006;
-    const turn = random() * Math.PI;
-    const wx = Math.cos(turn) * w,
-      wz = Math.sin(turn) * w;
-    const h = (random() - 0.5) * 0.022,
-      k = (random() - 0.5) * 0.022;
-    vertices.set([x - wx, 0, z - wz, x + wx, 0, z + wz, x + h, l, z + k], i * 9);
-    // Dip gölgede, uç ışıkta.
-    const v = 0.8 + 0.5 * random();
-    colour.set([0.034, 0.13, 0.038, 0.034, 0.13, 0.038, 0.085 * v, 0.29 * v, 0.078 * v], i * 9);
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.BufferAttribute(vertices, 3));
-  geo.setAttribute("color", new THREE.BufferAttribute(colour, 3));
-  geo.setAttribute("anchor", new THREE.BufferAttribute(anchors, 2));
-  // Işık gövdedeki gibi yukarıdan: yaprağın yüzü değil zeminin yönü (düz parlaklık).
-  const up = new Float32Array(count * 9);
-  for (let i = 1; i < up.length; i += 3) up[i] = 1;
-  geo.setAttribute("normal", new THREE.BufferAttribute(up, 3));
-  const mat = new THREE.MeshStandardMaterial({
-    vertexColors: true,
-    side: THREE.DoubleSide,
-    roughness: 0.95,
-  });
-  mat.onBeforeCompile = (s) => {
-    s.vertexShader =
-      "attribute vec2 anchor;\n" +
-      s.vertexShader.replace(
-        "#include <begin_vertex>",
-        `
-    #include <begin_vertex>
-    vec2 focus=modelMatrix[3].xz;
-    transformed.xz+=mod(anchor-focus+${BLADE_PATCH / 2}.,${BLADE_PATCH}.)-${BLADE_PATCH / 2}.-anchor;
-    vec3 field=(modelMatrix*vec4(transformed,1.)).xyz;
-    float edge=max(abs(field.x)-52.5,abs(field.z)-34.);
-    transformed.y*=1.-smoothstep(${BLADE_PATCH / 2 - 2.5},${BLADE_PATCH / 2 - 0.2},length(transformed.xz));
-    transformed.y-=.012+smoothstep(4.8,5.4,edge);
-    float lane=mod(floor(field.x/5.25+.5),2.)*2.-1.;
-    vec2 toCam=normalize(cameraPosition.xz-field.xz);
-    vColor.rgb*=1.+.19*lane*(.64+.36*toCam.x);
-    `,
-      );
-    s.fragmentShader = s.fragmentShader.replace(
-      "#include <normal_fragment_begin>",
-      "#include <normal_fragment_begin>\nnormal=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz);",
-    );
-  };
-  const mesh = new THREE.Mesh(geo, mat);
-  daylight(mat);
-  mesh.receiveShadow = true;
-  mesh.frustumCulled = false;
-  mesh.visible = false;
-  return mesh;
 }

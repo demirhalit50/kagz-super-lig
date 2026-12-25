@@ -1,5 +1,5 @@
 import { mirrorAir } from "./aerial";
-import { driveHeight } from "./strike";
+import { runOff } from "./shot-kinds";
 import { planCover } from "./cover";
 import { planFootwork } from "./duels";
 import type { MatchEvent, MatchLineups, PositionFrame } from "@kagz/shared";
@@ -7,7 +7,7 @@ import { eventCountAt } from "../match/replay";
 import { careActions } from "./care";
 import { finaleActions } from "./finale";
 import { partyActions } from "./party";
-import { playFrame, trackOf } from "./play-track";
+import { playFrame, trackOf, type PlayFrame } from "./play-track";
 import { overWall, wallActions } from "./wall";
 import { ballHeight, clipActions, shotFlights } from "./clip";
 
@@ -78,9 +78,14 @@ export function motionWindow(
     },
     /** Baraj sayılmadan topun yüksekliği (m). */
     flight(t: number, frame: PositionFrame): number {
-      const recorded = (frame.ballHeight ?? 0) / 10;
+      const recorded = (frame as PlayFrame).loft?.height ?? (frame.ballHeight ?? 0) / 10;
       for (const [release, end, path] of flights.values())
-        if (path && t >= (path.cross?.start ?? release) && t <= end) return driveHeight(path, t);
+        if (
+          path &&
+          t >= (path.cross?.start ?? release) &&
+          (t <= end || (path.missed && runOff(path, t - end)))
+        )
+          return ballHeight(recent, t, recorded, flights);
       const i = eventCountAt(recent, t) - 1;
       const e = recent[i];
       const next = recent[i + 1];
@@ -89,7 +94,8 @@ export function motionWindow(
       if (!e) return recorded;
       if (
         (e.type === "shot" && recent[i + 1]) ||
-        (recent[i - 1]?.type === "shot" && (e.type === "goal" || e.type === "save"))
+        (recent[i - 1]?.type === "shot" &&
+          (e.type === "goal" || (e.type === "save" && !(frame as PlayFrame).loft)))
       ) {
         return ballHeight(recent, t, recorded, flights);
       }

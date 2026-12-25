@@ -4,15 +4,21 @@ import { stepOffset } from "./placement";
 import { MatchPosture } from "./match-posture";
 import { LYING } from "./care";
 import type { KitCrest } from "./kit";
+import { kitWithImageNow } from "./kit-image";
 import { shotSteps } from "./shot-steps";
 import { airStep } from "./aerial";
+import { fullSwing } from "./cross-kinds";
 import { dribbleStep, runningStyle } from "./gait";
+import { stanceClip } from "./stance";
+import { PASS_STYLES, passGlance } from "./pass-kinds";
 import { dressPlayer } from "./appearance";
+import type { GuardCue } from "./defence";
 import type { DuelCue } from "./duels";
 import type { KitCollar, KitPattern, Side } from "@kagz/shared";
 import * as THREE from "three";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
+import { leapStep, type SetAct } from "./set-play";
 import { footballPose, strideLength } from "./football-pose";
 import {
   ACTION_LEAD,
@@ -86,12 +92,17 @@ export interface PlayerRig {
     inPossession?: boolean,
     start?: number,
     gesture?: Signal,
+    setPlay?: SetAct,
+    guard?: GuardCue,
   ): void;
 }
 
 /** Kalecinin forması: iki takımın ana renginden en uzak aday (kaleciler de birbirinden ayrı). */
 const KEEPER_COLORS = ["#22c55e", "#facc15", "#a855f7", "#111827", "#06b6d4", "#f472b6"];
 export function keeperKits(home: Kit, away: Kit): Record<Side, Kit> {
+  // Yüklenen forma şablondan başka renkteyse görülen renk esas alınır.
+  home = kitWithImageNow(home);
+  away = kitWithImageNow(away);
   const dist = (a: string, b: string) => {
     const x = new THREE.Color(a);
     const y = new THREE.Color(b);
@@ -540,7 +551,7 @@ function shootingStep(
   for (const a of actions) {
     const p = a.preparation,
       stance = a.stance;
-    if (!p || !stance || !a.target || a.side !== side || a.slot !== slot) continue;
+    if (!p || !stance || !fullSwing(a) || a.side !== side || a.slot !== slot) continue;
     const phase = t - p.release;
     if (phase < (p.runUp ? -2.45 : a.approachPlan ? -1.38 : -1.06) || phase > 1.34) continue;
     const foot = a.kick?.foot ?? -1;
@@ -622,11 +633,18 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
   };
   const has = (name: string) => gltf.animations.some((a) => a.name === name);
   const keeper = o.slot === 0;
-  // Bekleyiş Mixamo'da hazır duruş; orta hızda koşu Mixamo'nun koşusu. Kalecinin rahat beklemesi
-  // eskisi gibi, top yakınken hazır duruşu aşağıda.
+  // Bekleyiş bağlanma pozundan kurulan duruş (stance.ts): top uzaktayken ağırlık bir bacakta,
+  // yakındayken dizler yumuşak. Orta hızda koşu Mixamo'nun koşusu; kalecinin hazır duruşu aşağıda.
+  const standing = (stance: Parameters<typeof stanceClip>[1]) => {
+    const clip = stanceClip(gltf, stance);
+    return clip && mixer.clipAction(clip).play().setEffectiveWeight(0);
+  };
+  const relaxed = standing(variant % 3 === 1 ? "right" : "left");
+  const alert = standing("alert");
+  let alertness = 0;
   const loco = LOCO.map((l) =>
-    l.clip === "idle" && !keeper && has("readyIdle")
-      ? { clip: "readyIdle", speed: 0, action: action("readyIdle") }
+    l.clip === "idle" && relaxed
+      ? { clip: "stance", speed: 0, action: relaxed }
       : l.clip === "jog" && has("jogF")
         ? { clip: "jogF", speed: DIR_SPEED, action: action("jogF") }
         : { ...l, action: action(l.clip) },
@@ -757,6 +775,8 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       inPossession = false,
       start = 0,
       gesture,
+      setPlay,
+      guard,
     ) {
       // Seken topa ikinci vuruş, önceki hava mücadelesinin dönüşünden öncelikli.
       const step = !keeper && shootingStep(o.actions, o.side, o.slot, t, x, z);
@@ -766,6 +786,9 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         z = aerial.cz;
         if (aerial.weight) cue = undefined;
       }
+      // Korner ve taç sahnesi (set-play.ts): vuruşun ve hava mücadelesinin kendi planı önceliklidir.
+      const set = step || aerial?.weight ? undefined : setPlay;
+      if (set) cue = undefined;
       if (step) {
         x = step.x;
         z = step.z;
@@ -831,6 +854,9 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         gaze = 0;
       }
       const ballDist = Math.hypot(ball.x - x, ball.z - z);
+      // Savunma duruşu vuruş, düşüş ve hava topuyla çakışmaz.
+      if (keeper || step || aerial || set) guard = undefined;
+      const guarded = guard?.weight ?? 0;
       // Koşarken koştuğu yöne, dururken topa bakar. Kaleci hızlı koşmuyorsa hep topa bakar (yana
       // ve geri adım alır, sırtını dönmez); sekiz yönlü koşu varsa oyuncular da orta hıza kadar
       // topa bakarak koşar (geri geri, yana).
@@ -851,7 +877,11 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       } else if (dt > 0) {
         // Kısa adım döngüsünü kat edilen yola kilitle.
         jockeyPhase = (jockeyPhase + moved / (1.6 + speed * 0.24)) % 1;
-        const target = retreat ? (1 - smooth(3.4, 4.8, speed)) * (1 - smooth(13, 17, ballDist)) : 0;
+        const target = set?.back
+          ? 1
+          : retreat && !guard
+            ? (1 - smooth(3.4, 4.8, speed)) * (1 - smooth(13, 17, ballDist))
+            : 0;
         jockeyWeight += (target - jockeyWeight) * (1 - Math.exp(-dt * 9));
         if (jockeyWeight > 0.56) jockeyFacing = true;
         if (jockeyWeight < 0.32) jockeyFacing = false;
@@ -871,13 +901,13 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         defs[kind].manual || (kind === "volley" && !shots.has("volley"));
       const lasts = (a: ClipAction) =>
         a.duration ??
-        (a.target
+        (fullSwing(a)
           ? ACTION_LEAD[a.kind] + 0.48
           : manual(a.kind)
             ? ACTION_LEAD[a.kind] + 0.36
             : defs[a.kind].duration);
       const begins = (a: ClipAction) =>
-        a.target && a.kind === "kickLong" ? a.t + ACTION_LEAD.kickLong - 0.56 : a.t;
+        fullSwing(a) && a.kind === "kickLong" ? a.t + ACTION_LEAD.kickLong - 0.56 : a.t;
       let act = o.actions.find(
         (a) =>
           !a.passedKeeper &&
@@ -907,11 +937,11 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         if (next) act = next;
       }
       // Şut öncesindeki kontrol klibi destek adımını gizlemesin.
-      if (!keeper && act && !act.target && (act.kind === "receive" || manual(act.kind))) {
+      if (!keeper && act && !fullSwing(act) && (act.kind === "receive" || manual(act.kind))) {
         act =
           o.actions.find(
             (a) =>
-              a.target &&
+              fullSwing(a) &&
               a.side === o.side &&
               a.slot === o.slot &&
               t >= begins(a) &&
@@ -933,6 +963,14 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       if (
         act?.kind === "receive" &&
         (cue?.kind === "control" || cue?.kind === "cut" || cue?.kind === "carry")
+      )
+        act = undefined;
+      if (
+        set &&
+        (act?.kind === "throwIn" ||
+          act?.kind === "receive" ||
+          set.kind === "claim" ||
+          set.kind === "chest")
       )
         act = undefined;
       const walk =
@@ -966,14 +1004,21 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
           diveSide = side ? (side > 0 ? "Left" : "Right") : diveSideOf(x, z, act.toward ?? ball);
         }
       }
-      if (cue && cue.kind !== "carry" && !act && !keeper) want = turn(want, cue.yaw, cue.weight);
+      if (cue && cue.kind !== "carry" && !act && !keeper)
+        want = turn(want, cue.yaw + (cue.open ?? 0), cue.weight);
+      if (act) guard = undefined;
+      else if (guard) want = turn(want, guard.yaw, guarded);
       if (act?.stance) {
-        const plant = act.target ? -0.18 : -0.09;
+        const plant = fullSwing(act) ? -0.18 : -0.09;
         want =
           act.stance.yaw +
-          act.stance.approach * (1 - smooth(act.target ? -0.49 : -0.23, plant, strikePhase));
+          (act.pass?.body ?? 0) +
+          act.stance.approach * (1 - smooth(fullSwing(act) ? -0.49 : -0.23, plant, strikePhase));
       }
       if (reset) yaw = want;
+      else if (guarded > 0.35 && !act && (!cue || cue.kind === "press"))
+        // Karşılayan savunmacı koştuğu yöne değil rakibe dönüktür, geri geri ve yana kapatır.
+        yaw = turn(yaw, want, 1 - Math.exp(-Math.max(0, dt) * 7));
       else if (act || (cue && cue.kind !== "carry") || keeper)
         yaw = turn(yaw, want, 1 - Math.exp(-Math.max(0, dt) * (act?.toward || cue ? 18 : 8)));
       else {
@@ -989,10 +1034,11 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         yaw = turn(
           yaw,
           want,
-          smooth(act.target ? -0.39 : -0.21, act.target ? -0.21 : -0.11, strikePhase),
+          smooth(fullSwing(act) ? -0.39 : -0.21, fullSwing(act) ? -0.21 : -0.11, strikePhase),
         );
       if (walk) yaw = turn(yaw, walk.heading, walk.steps.pose);
       if (aerial) yaw = turn(yaw, aerial.yaw, aerial.weight);
+      if (set && !act) yaw = turn(yaw, set.yaw, set.turn);
       appearance.updateExpression(
         t,
         speed,
@@ -1050,7 +1096,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         g.position.z += dz * hold;
       }
       const playing =
-        act && def && !proceduralSave && !act.target && !act.air?.striker && !manual(act.kind)
+        act && def && !proceduralSave && !fullSwing(act) && !act.air?.striker && !manual(act.kind)
           ? shotWeights(act.kind, el, pick(act), def)
           : [];
       const shotW = playing.reduce((sum, w) => sum + w.weight, 0);
@@ -1096,9 +1142,16 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
           a.timeScale = Math.min(1.5, Math.max(0.6, s / DIR_SPEED));
         }
       }
+      if (alert) {
+        const target = keeper ? 0 : 1 - smooth(8, 17, ballDist);
+        alertness = reset
+          ? target
+          : alertness + (target - alertness) * (1 - Math.exp(-Math.max(0, dt) * 3));
+        alert.setEffectiveWeight(locoW[0]! * alertness * rest);
+      }
       for (let i = 0; i < loco.length; i++) {
         const l = loco[i]!;
-        l.action?.setEffectiveWeight(locoW[i]! * (i === 0 ? 1 : fwd) * rest);
+        l.action?.setEffectiveWeight(locoW[i]! * (i === 0 ? 1 - alertness : fwd) * rest);
         if (l.action && l.speed > 0) {
           if (nativeStride) {
             l.action.timeScale = 0;
@@ -1118,7 +1171,12 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       mixer.update(snap ? 0 : Math.max(0, dt));
 
       const strideCue = !cue || cue.kind === "carry" || cue.kind === "press";
-      const bracing = cue?.kind === "brace" || cue?.kind === "stumble";
+      const bracing =
+        cue?.kind === "brace" ||
+        cue?.kind === "stumble" ||
+        cue?.kind === "lunge" ||
+        cue?.kind === "wrongfoot" ||
+        !!cue?.trap;
       if (reset || keeper || act || (!strideCue && !bracing)) football.releaseFoot();
       posture.update(
         t,
@@ -1138,7 +1196,16 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
           if (!cue.high) football.duel(cue);
           if (bracing) football.braceFeet(speed);
         } else {
-          const glance = ballDist > 1 ? turn(yaw, Math.atan2(ball.x - x, ball.z - z), 1) - yaw : 0;
+          // Ortadan önce başını kaldırıp ceza sahasına bakar, son adımda topa döner.
+          const aim = step && step.action?.loft && step.phase !== undefined ? step.action : null;
+          const scan =
+            aim && step && step.phase !== undefined
+              ? smooth(-1.25, -1, step.phase) * (1 - smooth(-0.7, -0.5, step.phase))
+              : 0;
+          const watch = ballDist > 1 ? turn(yaw, Math.atan2(ball.x - x, ball.z - z), 1) - yaw : 0;
+          const glance = aim?.stance
+            ? THREE.MathUtils.lerp(watch, turn(yaw, aim.stance.yaw, 1) - yaw, scan)
+            : watch;
           gaze +=
             (THREE.MathUtils.clamp(glance, -0.58, 0.58) - gaze) *
             (1 - Math.exp(-Math.max(0, dt) * 8));
@@ -1155,10 +1222,14 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
             anticipation,
             braking,
             Math.sin(t * (2.25 + initialStride * 0.4) + initialStride * 2 * Math.PI),
-            THREE.MathUtils.clamp(
-              Math.atan2(ball.y - 1.62, Math.max(1, ballDist)) * 0.42,
-              -0.24,
-              0.36,
+            THREE.MathUtils.lerp(
+              THREE.MathUtils.clamp(
+                Math.atan2(ball.y - 1.62, Math.max(1, ballDist)) * 0.42,
+                -0.24,
+                0.36,
+              ),
+              0.14,
+              scan,
             ),
             nativeStride ? cadence : 0,
             launch,
@@ -1179,6 +1250,31 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
               );
           }
         }
+        // Pastan önce hedefi tarar, vurduktan sonra topu izler.
+        const pass =
+          (!cue || cue.kind === "carry") &&
+          o.actions.find(
+            (a) =>
+              a.pass &&
+              a.stance &&
+              a.preparation &&
+              a.side === o.side &&
+              a.slot === o.slot &&
+              Math.abs(t - a.preparation.release - 0.2) < 1.4,
+          );
+        if (pass && pass.stance && pass.preparation) {
+          const phase = t - pass.preparation.release;
+          const { scan, follow } = passGlance(phase);
+          const show = pass.pass?.point
+            ? smooth(0.36, 0.6, phase) * (1 - smooth(1, 1.4, phase))
+            : 0;
+          football.pass.look(
+            turn(yaw, pass.stance.yaw, 1) - yaw,
+            Math.max(scan, follow) * (1 - smooth(6, 8.5, speed)),
+            show * (1 - smooth(4.5, 7, speed)),
+          );
+        }
+        if (!cue || cue.kind === "press") football.guard(guard, x, z, yaw, t, dt, reset);
         if (cue?.pressure) football.pressure(cue.pressure, yaw);
       }
       if (act?.kind === "wallJump") {
@@ -1200,8 +1296,11 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         football.drive(walk.action, walk.phase, style, fatigue);
         football.approach(walk.action, walk.phase, walk.steps);
       } else if (act?.target || act?.stance) {
-        if (act.target) football.drive(act, strikePhase, style, fatigue);
-        else football.kick(act.kind, t - act.t, lasts(act), act.kick);
+        if (fullSwing(act)) football.drive(act, strikePhase, style, fatigue);
+        else {
+          football.kick(act.kind, t - act.t, lasts(act), act.kick);
+          football.pass.body(act, strikePhase);
+        }
         const stance = act.stance;
         const foot = act.kick?.foot ?? -1;
         const support = toes[foot === 1 ? 1 : 0];
@@ -1211,16 +1310,18 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
           const pin =
             smooth(
               begins(act) - act.t - ACTION_LEAD[act.kind],
-              act.target ? -0.19 : -0.093,
+              fullSwing(act) ? -0.19 : -0.093,
               strikePhase,
             ) *
-            (1 - smooth(act.target ? 0.14 : 0.06, act.target ? 0.48 : 0.36, strikePhase));
-          const sin = Math.sin(stance.yaw),
-            cos = Math.cos(stance.yaw);
+            (1 - smooth(fullSwing(act) ? 0.14 : 0.06, fullSwing(act) ? 0.48 : 0.36, strikePhase));
+          const axis = stance.yaw + (act.pass?.frame ?? 0);
+          const sin = Math.sin(axis),
+            cos = Math.cos(axis);
           support.getWorldPosition(boot);
           const inside = act.kick?.pass || act.passTarget !== undefined;
-          const back = act.technique?.plantBack ?? (inside ? 0.025 : 0.19),
-            across = foot * (act.technique?.plantWidth ?? (inside ? 0.26 : 0.29));
+          const style = act.technique ?? (act.pass && PASS_STYLES[act.pass.kind]);
+          const back = style?.plantBack ?? (inside ? 0.025 : 0.19),
+            across = foot * (style?.plantWidth ?? (inside ? 0.26 : 0.29));
           g.position.x += pin * (stance.x - back * sin - across * cos - boot.x);
           g.position.z += pin * (stance.z - back * cos + across * sin - boot.z);
           football.meetBall(act, strikePhase);
@@ -1345,6 +1446,9 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       if (conceded?.lineAt !== undefined) {
         const variety = ((conceded.variant ?? 0) + Math.floor(conceded.lineAt / 0.7)) % 3;
         football.afterGoal(t - conceded.lineAt, variety, conceded.reach?.side || 1);
+      } else if (set && !act && !recovery) {
+        if (set.kind === "leap") football.aerial(leapStep(set));
+        else football.setPlay(set);
       } else if (gesture && !act && !step && !aerial && !cue && !recovery) {
         football.signal(gesture, turn(yaw, facing, 1) - yaw, speed);
       }
@@ -1400,7 +1504,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
             across = THREE.MathUtils.clamp(across, lateral - width, lateral + width);
           }
           // Keskin dönüşte eski yön topu oyuncunun arkasına taşımasın.
-          ahead = THREE.MathUtils.clamp(ahead, 0.25, 1.48);
+          ahead = THREE.MathUtils.clamp(ahead, 0.25, 1.55);
           across = THREE.MathUtils.clamp(across, -0.48, 0.48);
           // Küçük sekme yalnız açık alanda, iki dokunuşun arasında oluşur.
           const skip =
@@ -1428,7 +1532,14 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       } else if (cue?.trap && !act && !keeper && football.receive(cue, ball)) {
         // Alıcı ayağını topa götürdü. Eski burun düzeltmesi ikinci kez çekmesin.
         contact.weight = 0;
-      } else if (cue && !act && !keeper && ["control", "cut", "slide", "poke"].includes(cue.kind)) {
+      } else if (
+        cue &&
+        !cue.miss &&
+        !act &&
+        !keeper &&
+        ["control", "cut", "slide", "poke"].includes(cue.kind)
+      ) {
+        if (cue.kind === "poke" || cue.kind === "slide") football.pokeBall(cue, ball, yaw);
         const toe = toes[cue.foot === 1 ? 0 : 1];
         if (toe) {
           toe.getWorldPosition(contact.point);

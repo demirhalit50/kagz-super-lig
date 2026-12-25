@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import type { MatchEvent, MatchLineups, PositionFrame } from "@kagz/shared";
-import { alignActions, ballHeight, clipActions, shotPosition, shotFlights } from "./clip";
+import { alignActions, ballHeight, clipActions, shotPosition, shotFlights, toWorld } from "./clip";
+import { playFrame } from "./play-track";
 import { contactClock, driveHeight, drivePath, drivePosition, driveProgress } from "./strike";
 import { motionWindow } from "./motion";
 
@@ -55,7 +56,9 @@ it("canlı akış ve tekrar aynı vuruşu kullanır, devre değişince sadece sa
   const stance = m.actions[0]!.stance!;
   expect(stance.x).toBeCloseTo(-path.x);
   expect(stance.yaw).toBeCloseTo(actions[0]!.stance!.yaw + Math.PI);
-  expect(shotPosition(m.actions, t, 0, 0, true)).toEqual(drivePosition(path, t, -1));
+  shotPosition(m.actions, t, 0, 0, true).forEach((v, k) =>
+    expect(v).toBeCloseTo(drivePosition(path, t, -1)[k]!, 9),
+  );
   expect(m.height(t, frames[5]!)).toBeCloseTo(driveHeight(path, t));
   expect(ballHeight(events, t, 0, shotFlights(events, actions))).toBeCloseTo(
     m.height(t, frames[5]!),
@@ -105,7 +108,14 @@ it("kısa pasta top krampon temasını bekler, ilk 400 ms sonunda kayıtla birle
   expect(a.kind).toBe("kick");
   expect(a.stance).toBeDefined();
   const path = a.drive!;
-  expect(shotPosition(m.actions, path.release - 0.04, 100, 42)[0]).toBeCloseTo(a.stance!.x);
+  // Sürülen top kayıttaki yolundan gelir, temasta tam kramponun önündedir.
+  const at = (t: number) => {
+    const [x, y] = playFrame(frames, t, 0.5)!.ball;
+    return shotPosition(m.actions, t, ...toWorld(x, y))[0];
+  };
+  expect(at(path.release - 0.04)).toBeLessThanOrEqual(a.stance!.x + 1e-6);
+  expect(a.stance!.x - at(path.release - 0.04)).toBeLessThan(0.35);
+  expect(at(path.release)).toBeCloseTo(a.stance!.x);
   expect(shotPosition(m.actions, path.end, 0, 0)[0]).toBeCloseTo(path.x + path.dx);
   expect(shotPosition(m.actions, path.end + 0.01, 4, 6)).toEqual([4, 6]);
 });

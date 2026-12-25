@@ -1,3 +1,4 @@
+import type { CornerScene } from "./corner-scene";
 import {
   PITCH_LENGTH,
   PITCH_WIDTH,
@@ -113,6 +114,9 @@ function pathOf(frames: readonly PositionFrame[], interval: number) {
   return data;
 }
 
+/** Kornerde çizgiden fazladan açıldığı mesafe (dm). */
+const BEHIND_FLAG = 22;
+
 export interface AssistantPose {
   x: number;
   y: number;
@@ -130,6 +134,7 @@ export function assistantAt(
   ball: readonly [number, number],
   t: number,
   who: 0 | 1,
+  corners: readonly CornerScene[] = [],
 ): AssistantPose {
   const data = pathOf(frames, interval)[who];
   const last = data.length / 2 - 1;
@@ -146,6 +151,16 @@ export function assistantAt(
     raise: 0,
     aim: [0, 0, 1],
   };
+  // Kendi köşesinden kornerde bayrak direğinin arkasına, kale çizgisi hizasına açılır: atanın koşu
+  // yolunda ve yayın kamerasının önünde durmaz.
+  const corner = corners.find((c) => t > c.from - 2 && t < c.land + 2.5);
+  if (corner && corner.y > PITCH_WIDTH / 2 === (who === 1)) {
+    const k =
+      smooth(corner.from - 2, corner.from + 1, t) * (1 - smooth(corner.land, corner.land + 2.5, t));
+    const right = corner.x > PITCH_LENGTH / 2;
+    pose.x += ((right ? PITCH_LENGTH + 4 : -4) - pose.x) * k;
+    pose.y += (who === 0 ? -1 : 1) * BEHIND_FLAG * k;
+  }
   let lo = 0;
   let hi = flags.length;
   while (lo < hi) {

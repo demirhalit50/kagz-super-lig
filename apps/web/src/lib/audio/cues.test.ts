@@ -58,10 +58,11 @@ describe("maç sesleri", () => {
       ev("shot", 7, { xg: 0.02 }),
       ev("miss", 8, { woodwork: "post" }),
     ];
-    expect(cueForEvent(events, 1)).toBeNull();
+    expect(cueForEvent(events, 1)).toBe("clap");
     expect(cueForEvent(events, 3)).toBe("chance");
-    expect(cueForEvent(events, 5)).toBe("bigChance");
+    expect(cueForEvent(events, 5)).toBe("bigSave");
     expect(cueForEvent(events, 7)).toBe("bigChance");
+    expect(cueForEvent([ev("shot", 1, { xg: 0.05 }), ev("miss", 2)], 1)).toBe("sigh");
   });
 
   it("2D: yalnızca yeni açılan olaylar; geri gidişte ve büyük atlamada sessiz", () => {

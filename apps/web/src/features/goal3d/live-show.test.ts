@@ -8,16 +8,18 @@ import { describePlay, playFrame, trackOf } from "./play-track";
 import { wallSize } from "./wall";
 
 // Mock maçlar gerçek motordan gelir (staging.test.ts ile aynı desen).
-const matches = mock
-  .fixturesWithScores()
-  .filter((f) => f.score)
-  .slice(0, 4)
-  .map((f) => {
-    const { events, lineups } = mock.matchDetail(f);
-    const { frames } = mock.matchReplay(f);
-    describePlay(frames, events, lineups, true);
-    return { events, lineups, frames, track: trackOf(frames, 0.5) };
-  });
+const load = (from: number, to: number) =>
+  mock
+    .fixturesWithScores()
+    .filter((f) => f.score)
+    .slice(from, to)
+    .map((f) => {
+      const { events, lineups } = mock.matchDetail(f);
+      const { frames } = mock.matchReplay(f);
+      describePlay(frames, events, lineups, true);
+      return { events, lineups, frames, track: trackOf(frames, 0.5) };
+    });
+const matches = load(0, 4);
 const spot = (f: ReturnType<typeof playFrame>, side: Side, slot: number) =>
   [f![side][2 * slot]!, f![side][2 * slot + 1]!] as const;
 
@@ -105,9 +107,23 @@ describe("serbest vuruş barajı", () => {
     }
   });
 
-  it("kaleye giden top barajın üstünden aşar", () => {
-    const over = walls.filter((v) => v.w.direct && v.w.over);
-    expect(over.length).toBeGreaterThan(1);
+  // Maç başına ~1 direkt vuruş var, çoğu baraja çarpar: aşan top için dört maç yetmeyebilir.
+  it("kaleye giden top barajın üstünden aşar, yanından geçer ya da barajda kalır", () => {
+    const more = load(4, 8).flatMap((m) => m.track.walls.map((w) => ({ ...m, w })));
+    const direct = [...walls, ...more].filter((v) => v.w.direct);
+    const over = direct.filter((v) => v.w.over);
+    expect(over.length).toBeGreaterThan(0);
+    for (const { events, track, w } of direct) {
+      if (w.over) continue;
+      const shot = events.findIndex((e) => e.type === "shot" && Math.abs(e.t - w.kick) < 4);
+      if (events[shot + 1]?.type === "block") continue;
+      // Aşmayan ve çarpmayan top barajın yanından geçmiştir, içinden değil.
+      const leg = track.legs.find((l) => !l.fetch && Math.abs(l.a.t - w.kick) < 0.05)!;
+      const [ux, uy] = [(w.x - w.ballX) / 91.5, (w.y - w.ballY) / 91.5];
+      const [dx, dy] = [leg.b.x - leg.a.x, leg.b.y - leg.a.y];
+      const beside = Math.abs(((dy * ux - dx * uy) * 91.5) / (dx * ux + dy * uy));
+      expect(beside).toBeGreaterThan((w.slots.length / 2) * 7.4 + 8);
+    }
     for (const { events, lineups, frames, w } of over) {
       const t = w.over!.t;
       const motion = motionWindow(events, lineups, frames, 0.5, Math.floor(t), false);

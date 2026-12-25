@@ -4,6 +4,21 @@ Hamıbıra kararı, 2026-12-03: 3D gol tekrarındaki kapsül figürler insan mod
 
 Bu belgedeki linkler, fiyatlar ve animasyon adları 2026-12-03'te sitelerden okundu. itch.io'daki ücretli paketlerin lisans sayfaları açılamadı; satın almadan önce lisans okunmalı.
 
+## Yüz ve saç (2026-12-23)
+
+- **Kimlik** `face-look.ts`'dedir: ten, saç ve göz rengi birlikte seçilir (koyu tende sarı saç ve camgöbeği göz yüzü maskeye çeviriyordu), kesim ve yüz oranları oyuncunun kendi dizisinden gelir. Eski dizinin sırası korunur; tanınan oyuncunun ten tonu yerinde kalır. Gerçek kişiye benzetme yoktur.
+- **Biçim (2026-12-24)** `head-bake.ts`: kafa artık tek ağın kodla çekiştirilmiş hâli değil, MakeHuman'ın CC0 hedeflerinin karışımıdır. `scripts/face-types.mjs` köken, yaş ve kemik yapısı ayrı 10 kafa tipi ile 21 tek ölçüyü (burun, çene, elmacık, kapak, dudak, asimetri…) tanımlar; oyuncu tenine uyan iki tipi ve ölçüleri karıştırır. Karışım kimlik değişince bir kez işlemcide hesaplanır, küçük bir dokuya yazılır; yüz, uzak baş ve saç kabuğu oradan okur. Boya dinlenme koordinatında kaldığı için kaş ve dudak biçimle birlikte gider.
+- **Uzaklık** Uzakta da aynı kafa çizilir (10.072 yerine 1.960 üçgen, gürültüsüz boya); paket modelin yüzü yalnızca `face.glb` yüklenemezse görünür. Dudaklar sadeleştirmede kilitlidir, yoksa ağız yırtılır. Geçişte pay vardır (`scene.ts`: çıkış ×1,06, dönüş ×0,9).
+- **Ten** `face.ts`: her projektörün ışığı derinin altında yayılır (`SKIN_LIGHT`), gölge sınırı kırmızı kanalda daha geniştir; alın sarımsı, orta yüz kızıl, alt yüz soğuktur. Gözenek parlamayı böler. Fotoğraf ten dokusu yoktur: MakeHuman'ın ten görselleri ayrı depodadır (`makehuman-assets`), erişilemedi ve CC0 olduğu dosyadan doğrulanamadı.
+- **Saç** `hair.ts`: kafa derisinin 14 kat kopyasından oluşan kabuk. Boy, sıfır, tarama yönü ve doku gölgelendiricide uygulanır; tek geometri bütün oyuncularda ortaktır. Uzakta 3 kat, seyrek dizinle çizilir. Sıyıran açıdaki ayna payı kısıktır; yoksa saçın kenarı gece gri parlar. Kabukta türevle kabartma kullanılmaz: katmanlar arasında türev kopar ve siyah saç kumlanır. Topuz ve burgular ayrı parçadır (`hairPiece`).
+- **İfade** `expression`: ağın kendi göz açıklığı şaşkın durur, dinlenirken kapak hafif iner ve ağız kapanır.
+
+## Beden, şort ve ayakta duruş (2026-12-23)
+
+- **Belden aşağısı koddan üretilir** (`lower-body.ts`): bacak, şort ve pantolon ayrı, iskelete kemikli yüzeylerdir. Paket modelin boyanıp şişirilen şortu, çorabı ve ayakkabısı çizilmez. Şort, bacak ve formanın eteği kalçada aynı kemik kuralını (`hipWeights`) kullanır; bacak kalkınca iç içe geçmezler.
+- **Giydirme** `bottoms.ts`'dedir: şortun boyası ve kıvrımı, kalkan bacakta kumaşın sarkması, formanın eteğinin belin altına inmesi (`shirtDrop`; tasarımın yeri değişmez) ve iskelet ölçüsü (`athleteFrame`: omuz dar, kol biraz uzun, el küçük).
+- **Duruş** `stance.ts`: bekleme klibi yerine bağlanma pozundan kurulan duruş; ayaklar sabit basar, ağırlık bir bacaktadır. Top 8–17 m yaklaşınca dizler yumuşar. Mixamo'nun `readyIdle` klibi artık kullanılmaz.
+
 ## Verkaç ve ara pası
 
 - **V13** · Motor 0.53.0 açık oyunda pas başarılıysa kısa pas ve ceza sahasına pasla girme tercihlerinde önceki pasöre dönüşü, ara pası ve hızlı geçişte açık koridora koşabilen alıcıyı değerlendirir. Pasörün görüşü ve tekniği, koşucunun pozisyon alması, çalışma oranı, kararları ve hızı etkilidir. Koşu için beş yön değerlendirilir. Yerini koruyan oyuncuya ve geride kalan beke ileri koşu verilmez.
@@ -116,8 +131,8 @@ Seçenek A (ücretsiz CC0) uygulandı. `apps/web/public/3d/`: `player.glb` (oyun
 - **Model:** `Superhero_Male`; gövde bağlanma pozundaki yüksekliğe göre forma, şort, tozluk, krampon ve ten bölgelerine ayrıldı, her bölge ayrı malzeme. Forma deseni (`kitPattern`: düz, çizgili, ikiye bölünmüş, çapraz şerit, göğüs bandı) gölgelendiricide çizilir: ana renk zemin, ikinci renk desen; şort ikinci renk, tozluk ana renk. İki saç modeli ve dört ten rengi oyunculara yuvaya göre (rastgelesiz) dağıtılır.
 - **Kaleci forması:** iki takımın ana renginden en uzak hazır renk; iki kaleci de birbirinden ayrı (`players.ts` › `keeperKits`). GAME_DESIGN'da kural yok, görsel seçim.
 - **Animasyonlar:** duruş, yürüme, koşu, sprint hıza göre karışır; animasyon hızı oyuncunun hızına göre ölçeklenir. Olaylardan (`clip.ts` › `clipActions`): pas / orta / şut / duran top → vuruş (bacak elle döndürülür; ücretsiz sette futbol vuruşu yok), havadan gelen topa şut → kafa (zıplama), kurtarış ve yenilen gol → kaleci uçuşu (yuvarlanma), müdahale ve faul → kayma, faule uğrayan → düşme, golü atan → sevinç. Hepsi maç saatine bağlı: ağır çekimde yavaşlar, durunca durur.
-- **Stadyum:** panorama hem arka plan hem ışık kaynağı; zemin 400 m çim dokusu, üstünde saha çizgileri ve biçim şeritleri.
-- **Yedekler:** model yüklenemezse kapsül, panorama yoksa koyu arka plan, çim yoksa düz yeşil.
+- **Stadyum:** panorama hem arka plan hem ışık kaynağı; zemin 400 m, çimi `turf.ts` kodla üretir (yaprak dokusu, sahanın ton ve yıpranma haritası, çizgiler; yakın planda gerçek yapraklar). `grass.webp` yalnızca sahaya çıkış sahnesinde kullanılır.
+- **Yedekler:** model yüklenemezse kapsül, panorama yoksa koyu arka plan, çim dokusu yoksa çıkış sahnesinde düz yeşil.
 - **Yeniden üretmek:** paketler indirilip bir klasöre açılır, `node apps/web/scripts/build-3d.mjs "<klasör>"`. Panorama ve çim bir kez `sharp` ile küçültüldü (4096×2048 JPG kalite 78, 512×512 WebP kalite 80).
 - **Sonraya kalanlar:** 3D tribün ve seyirci, Mixamo'dan kafa ve kaleci hareketleri (kararlar gereği).
 

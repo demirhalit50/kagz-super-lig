@@ -7,7 +7,7 @@ import {
   type Side,
 } from "@kagz/shared";
 
-import { playFrame } from "./play-track";
+import { ongoing, playFrame, trackOf } from "./play-track";
 
 export interface Movement {
   events?: MatchEvent[];
@@ -42,10 +42,73 @@ function separationAngle(motion: Movement, t: number, a: Slot, b: Slot) {
   return from.angle + arc * clamp((t - from.t) / (to.t - from.t), 1);
 }
 
+/**
+ * İkilinin kayıttaki en yakın geçişi: bağıl koşunun ekseni (birim) ve hangi yandan geçtikleri.
+ * Karşılaşma boyunca sabittir. Bağıl hız azsa (yan yana koşu) ağırlığı söner.
+ */
+function crossing({ frames, interval }: Movement, t: number, a: Slot, b: Slot) {
+  const rel = (i: number) => {
+    const f = frames[i];
+    return f && [f[a.side][a.j]! - f[b.side][b.j]!, f[a.side][a.j + 1]! - f[b.side][b.j + 1]!];
+  };
+  /** `i`–`i+1` aralığındaki en yakın an. */
+  const nearest = (i: number) => {
+    const p = rel(i);
+    const q = rel(i + 1);
+    if (!p || !q) return;
+    const vx = q[0]! - p[0]!;
+    const vz = q[1]! - p[1]!;
+    const n = vx * vx + vz * vz;
+    const u = n ? clamp(-(p[0]! * vx + p[1]! * vz) / n, 1) : 0;
+    return { d: Math.hypot(p[0]! + u * vx, p[1]! + u * vz), at: i + u };
+  };
+  let i = Math.min(frames.length - 2, Math.max(0, Math.floor(t / interval)));
+  let best = nearest(i);
+  if (!best) return;
+  const step = (nearest(i + 1)?.d ?? Infinity) < best.d ? 1 : -1;
+  for (let n = 0; n < 4; n++) {
+    const next = nearest(i + step);
+    if (!next || next.d >= best.d) break;
+    best = next;
+    i += step;
+  }
+  // Eksen, en yakın anın yarım kayıt öncesiyle sonrasından: kayıt sınırında yön değiştirmez.
+  const spot = (at: number) => {
+    const u = clamp(at, frames.length - 1);
+    const p = rel(Math.floor(u))!;
+    const q = rel(Math.min(frames.length - 1, Math.floor(u) + 1))!;
+    const k = u - Math.floor(u);
+    return [p[0]! + (q[0]! - p[0]!) * k, p[1]! + (q[1]! - p[1]!) * k];
+  };
+  const from = spot(best.at - 0.5);
+  const to = spot(best.at + 0.5);
+  const now = spot(best.at);
+  const speed = Math.hypot(to[0]! - from[0]!, to[1]! - from[1]!);
+  const weight = clamp((speed / interval - 14) / 14, 1);
+  if (!weight) return;
+  const vx = (to[0]! - from[0]!) / speed;
+  const vz = (to[1]! - from[1]!) / speed;
+  return { vx, vz, weight, sign: now[0]! * vz - now[1]! * vx < -0.15 ? -1 : 1 };
+}
+
 /** Görüntü karesinde omuz mesafesini koru. Hızları önceki çizimden değil maç
  * saatinin iki yanından ölç ki geri sarma ve ağır çekim aynı yolu izlesin. */
 export function spacePlayers(frame: PositionFrame, t: number, mirror: number, motion?: Movement) {
   const players = [];
+  // Çalım ve müdahalede ikilinin arası sahnede kurulur (encounter.ts).
+  const scenes = motion?.frames.length
+    ? ongoing(trackOf(motion.frames, motion.interval).encounters, t)
+    : [];
+  const met = (a: Slot, b: Slot) =>
+    scenes.some(({ attacker: p, defender: q }) =>
+      [
+        [a, b],
+        [b, a],
+      ].some(
+        ([m, n]) =>
+          m!.side === p.side && m!.j === 2 * p.slot && n!.side === q.side && n!.j === 2 * q.slot,
+      ),
+    );
   for (const side of ["home", "away"] as const) {
     const coords = frame[side];
     for (let j = 0; j < coords.length - 1; j += 2) {
@@ -75,6 +138,7 @@ export function spacePlayers(frame: PositionFrame, t: number, mirror: number, mo
   let before: PositionFrame | null = null,
     after: PositionFrame | null = null;
   let changed = false;
+  const apartness = new Map<number, number>();
   // İlk geçişte kesişen koşulara yandan yol aç. Sonraki geçişler sıkışık gruplarda
   // bir oyuncuyu ayırırken ötekinin içine itmemek için.
   for (let pass = 0; pass < 6; pass++) {
@@ -108,7 +172,11 @@ export function spacePlayers(frame: PositionFrame, t: number, mirror: number, mo
             const vx = velocity(a.side, a.j) - velocity(b.side, b.j);
             const vz = velocity(a.side, a.j + 1) - velocity(b.side, b.j + 1);
             const speed = Math.hypot(vx, vz);
-            if (speed <= 5 && d < 4) {
+            const apart = Math.hypot(
+              before[a.side][a.j]! - before[b.side][b.j]!,
+              before[a.side][a.j + 1]! - before[b.side][b.j + 1]!,
+            );
+            if (speed <= 5 && d < 4 && apart < 12) {
               const angle = separationAngle(motion, t, a, b);
               const mix = clamp((d - 2) / 2, 1);
               const x = mirror * Math.cos(angle) * (1 - mix) + (dx / Math.max(d, 0.01)) * mix;
@@ -120,19 +188,36 @@ export function spacePlayers(frame: PositionFrame, t: number, mirror: number, mo
                 push = width - dx * nx - dz * nz;
               }
             }
-            if (speed > 5 && speed < 55) {
-              const across = (dx * vz - dz * vx) / speed;
-              const along = (dx * vx + dz * vz) / speed;
-              // Tam karşılaşmada eşitliği sabit yuva sırasıyla boz.
-              const sign = across < -0.15 ? -1 : 1;
-              const room = width * Math.max(0, 1 - (along / 18) ** 2) ** 2;
-              if (Math.abs(across) < room) {
-                nx = (sign * vz) / speed;
-                nz = (-sign * vx) / speed;
-                push = room - across * sign;
+            // Yan yana geçişin yönü ve ekseni karşılaşmanın kendisinden gelir: anlık hızdan
+            // çıkarılırsa ikili tam kesişirken yan bir karede ters dönüp oyuncuyu sıçratıyordu.
+            const cross = met(a, b) ? undefined : crossing(motion, t, a, b);
+            if (cross) {
+              const { vx, vz, sign } = cross;
+              const across = mirror * (dx * vz - dz * vx);
+              const along = mirror * (dx * vx + dz * vz);
+              const reach =
+                Math.max(0, 1 - (along / 18) ** 2) ** 2 *
+                (1 - clamp((Math.abs(across) - width) / (18 - width), 1)) *
+                cross.weight;
+              // Yerleşim ikiliyi öteki yana aldıysa o yandan geçer: yan, 6 dm içinde değişir.
+              const lane = Math.max(-1, Math.min(1, 1 + (across * sign) / 3));
+              if (Math.abs(across) < width) {
+                const room = reach * (lane * width - across * sign);
+                const way = mirror * sign * Math.sign(room);
+                nx = way * vz;
+                nz = -way * vx;
+                push = Math.abs(room);
               }
             }
           }
+        }
+        if (pass) {
+          // Üst üste binip geçen ikili bir karede yer değiştirmesin: istenen ara, ikilinin o anki
+          // açıklığıyla birlikte büyür ve geçişler boyunca aynı kalır.
+          const key = 22 * i + k;
+          let want = apartness.get(key);
+          if (want === undefined) apartness.set(key, (want = d + (width - d) * Math.min(1, d / 5)));
+          push = want - d;
         }
         if (push < 0.005) continue;
         const share = a.mobility / (a.mobility + b.mobility);

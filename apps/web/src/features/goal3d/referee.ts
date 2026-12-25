@@ -1,3 +1,4 @@
+import { kitWithImageNow } from "./kit-image";
 import { PITCH_LENGTH, PITCH_WIDTH, type PositionFrame, type Side } from "@kagz/shared";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import * as THREE from "three";
@@ -237,6 +238,8 @@ export function refereeAt(
 /** Hakem forması: siyah; takımlardan biri koyu giyiyorsa ikisine de benzemeyen parlak renk. */
 const REFEREE_COLORS = ["#15171c", "#e8ff3a", "#22d3ee", "#ff7a59"];
 export function refereeKit(home: Kit, away: Kit): Kit {
+  home = kitWithImageNow(home);
+  away = kitWithImageNow(away);
   const rgb = (v: string) => new THREE.Color(v).convertLinearToSRGB();
   const far = (c: string) =>
     Math.min(
