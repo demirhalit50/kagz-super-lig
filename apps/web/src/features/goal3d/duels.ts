@@ -58,6 +58,8 @@ export interface DuelCue {
   weight: number;
   elapsed: number;
   trap?: boolean;
+  /** Boşa kayan savunmacı: ayağı topa değmez, topu çekmez. */
+  miss?: boolean;
   foot: number;
   yaw: number;
   cushion?: number;
@@ -653,6 +655,7 @@ export function groundPlay(
         cues[p.side][p.slot] = {
           kind: action,
           trap: trap && action === "control",
+          miss: action === "slide" && !slide,
           cushion,
           how,
           open,

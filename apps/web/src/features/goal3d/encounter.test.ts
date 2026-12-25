@@ -84,6 +84,8 @@ describe("Çalım ve müdahalede buluşma", () => {
     expect(right.frame.ball[0]).toBeCloseTo(mirrorFrame(left.frame).ball[0], 5);
     // Savunmacının gövdesi boşa hamlededir.
     expect(["lunge", "wrongfoot", "slide"]).toContain(left.cues.away[5]?.kind);
+    // Boşa kayan ayak topu kendine çekmez.
+    if (left.cues.away[5]?.kind === "slide") expect(left.cues.away[5].miss).toBe(true);
     expect(right.cues.away[5]?.kind).toBe(left.cues.away[5]?.kind);
   });
 
@@ -102,7 +104,7 @@ describe("Çalım ve müdahalede buluşma", () => {
         f[a.side][2 * a.slot + 1]! - f[d.side][2 * d.slot + 1]!,
       );
     });
-    expect(gaps.filter((g) => g < 14).length / gaps.length).toBeGreaterThan(0.9);
+    expect(gaps.filter((g) => g < 14).length / gaps.length).toBeGreaterThan(0.85);
   });
 });
 

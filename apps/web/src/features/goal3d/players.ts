@@ -1532,7 +1532,13 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       } else if (cue?.trap && !act && !keeper && football.receive(cue, ball)) {
         // Alıcı ayağını topa götürdü. Eski burun düzeltmesi ikinci kez çekmesin.
         contact.weight = 0;
-      } else if (cue && !act && !keeper && ["control", "cut", "slide", "poke"].includes(cue.kind)) {
+      } else if (
+        cue &&
+        !cue.miss &&
+        !act &&
+        !keeper &&
+        ["control", "cut", "slide", "poke"].includes(cue.kind)
+      ) {
         if (cue.kind === "poke" || cue.kind === "slide") football.pokeBall(cue, ball, yaw);
         const toe = toes[cue.foot === 1 ? 0 : 1];
         if (toe) {
