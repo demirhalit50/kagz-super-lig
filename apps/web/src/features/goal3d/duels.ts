@@ -44,7 +44,29 @@ type Contact = {
   /** İkilinin buluştuğu sahne (encounter.ts): temas anı ve türü oradan gelir. */
   scene?: Encounter;
 };
+// Sadece kayıtlı koşu hattı açıksa uzun dokunuşa izin ver.
+// Önümüzdeki 4 m boyunca rakipleri ve çizgileri kontrol et (kayıt birimi dm).
+export function laneFreedom(frame: PositionFrame, who: Player, dx: number, dz: number) {
+  const distance = Math.hypot(dx, dz);
+  if (distance < 3 || distance > 24) return 0;
+  const [x, z] = position(frame, who);
+  const ux = dx / distance,
+    uz = dz / distance;
+  const endX = x + ux * 40,
+    endZ = z + uz * 40;
+  let space = Math.min(endX, PITCH_LENGTH - endX, endZ, PITCH_WIDTH - endZ);
+  const opponents = frame[who.side === "home" ? "away" : "home"];
+  for (let i = 0; i + 1 < opponents.length; i += 2) {
+    const rx = opponents[i]! - x,
+      rz = opponents[i + 1]! - z;
+    const along = Math.max(0, Math.min(40, rx * ux + rz * uz));
+    space = Math.min(space, Math.hypot(rx - along * ux, rz - along * uz));
+  }
+  return ease(12, 32, space);
+}
+
 export interface DuelCue {
+  freedom?: number;
   high?: "chest" | "thigh";
   pressure?: {
     x: number;
@@ -53,6 +75,9 @@ export interface DuelCue {
     impact: number;
     shield: boolean;
     release?: number;
+    // İki oyuncunun ortak koşu ve sıkışma oranı (0..1).
+    chase?: number;
+    squeeze?: number;
   };
   kind: Contact["kind"] | DuelAct | "press" | "brace" | "stumble" | "reach" | "slide" | "carry";
   weight: number;
@@ -821,9 +846,20 @@ export function groundPlay(
       frame.ball[1] < PITCH_WIDTH
     ) {
       let weight = low * (1 - ease(7, 10, gap));
+      let freedom = 0;
       for (const time of [frame.t - 0.16, frame.t + 0.16]) {
         const sample = playFrame(motion.frames, time, motion.interval)!;
-        const relative = minus(sample.ball, position(sample, carrier));
+        const sampled = position(sample, carrier);
+        if (time > frame.t) {
+          const here = position(frame, carrier);
+          freedom = laneFreedom(
+            frame,
+            carrier,
+            mirror * (sampled[0] - PITCH_LENGTH / 2) + PITCH_LENGTH / 2 - here[0],
+            mirror * (sampled[1] - PITCH_WIDTH / 2) + PITCH_WIDTH / 2 - here[1],
+          );
+        }
+        const relative = minus(sample.ball, sampled);
         const drift = Math.hypot(relative[0] * mirror - delta[0], relative[1] * mirror - delta[1]);
         weight *= (1 - ease(0.8, 4, drift)) * (1 - ease(1, 3, sample.ballHeight ?? 0));
       }
@@ -834,6 +870,7 @@ export function groundPlay(
       if (weight > 0)
         cues[side][slot] = {
           kind: "carry",
+          freedom,
           foot: slot % 2 ? 1 : -1,
           weight,
           elapsed: 0,
@@ -879,6 +916,18 @@ export function groundPlay(
         const after = playFrame(motion.frames, frame.t + 0.2, motion.interval)!;
         const nextGap = length(minus(position(after, rival), position(after, carrier)));
         const release = ease(0.7, 5.2, (nextGap - best) / 2) * (1 - impact);
+        // Aynı hızda omuz omuza koşan çiftin bacaklarını duran
+        // boğuşma pozunda dondurma. Konum sıçramalarını dışarıda tut.
+        const run = (p: Player) => minus(position(after, p), position(before, p));
+        const a = run(carrier),
+          b = run(rival);
+        const common = Math.min(length(a), length(b));
+        const chase =
+          Math.max(length(a), length(b)) > 50
+            ? 0
+            : ease(4, 16, common) *
+              ease(0.25, 0.88, (a[0] * b[0] + a[1] * b[1]) / Math.max(1, length(a) * length(b)));
+        const squeeze = 1 - ease(5.8, 9.5, best);
         const load = low * (1 - ease(7.4, 12, best)) * (1 - ease(8, 13, gap));
         function engage(p: Player, sign: number) {
           const cue: DuelCue = cues[p.side][p.slot] ?? {
@@ -888,7 +937,16 @@ export function groundPlay(
             foot: 1,
             yaw: 0,
           };
-          cue.pressure = { x: sign * dx, z: sign * dz, load, impact, release, shield: sign > 0 };
+          cue.pressure = {
+            x: sign * dx,
+            z: sign * dz,
+            load,
+            impact,
+            release,
+            chase,
+            squeeze,
+            shield: sign > 0,
+          };
           cues[p.side][p.slot] = cue;
         }
         engage(carrier, 1);

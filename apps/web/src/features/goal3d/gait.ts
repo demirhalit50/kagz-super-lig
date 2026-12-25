@@ -118,3 +118,45 @@ export function dribbleStep(
     touch,
   };
 }
+
+// Sol ayağın destek ortasını ortak faza getir. Paket modelin adımı ile
+// sekiz yönlü kliplerdeki krampon yüksekliklerinden ölçülen döngü farkları.
+const phaseShift: Record<string, number> = {
+  jogF: 0.27,
+  jogFL: 0.78,
+  jogL: 0.49,
+  jogBL: 0.44,
+  jogB: 0.5,
+  jogBR: 0.04,
+  jogR: 0.94,
+  jogFR: 0.86,
+};
+
+export function locomotionPhase(clip: string, stride: number) {
+  return (stride + (phaseShift[clip] ?? 0)) % 1;
+}
+
+// Açık alanda bir uzun dokunuş + bir topsuz adım. Yüksek hızda bile
+// yön değiştiren veya baskı gören oyuncu tekrar çift ayak kontrolüne döner.
+export function carryCycle(
+  stride: number,
+  speed: number,
+  foot: number,
+  pressure: number,
+  brake: number,
+  cut: number,
+  freedom = 0,
+) {
+  const sprint = THREE.MathUtils.smoothstep(speed, 4.1, 6.6);
+  const free = freedom * sprint * (1 - pressure) ** 2 * (1 - brake) * (1 - Math.abs(cut));
+  // Krampon öne döndükten sonra, yere basmadan hemen önce buluş.
+  const short = dribbleStep(stride, speed, foot, pressure, brake, cut);
+  const u = (stride + (foot > 0 ? 0.035 : 0.535)) % 1;
+  const hit = 1 - THREE.MathUtils.smoothstep(Math.min(u, 1 - u), 0.018, 0.123);
+  const roll = 4 * u * (1 - u) * (1.22 - 0.44 * u);
+  return {
+    reach: THREE.MathUtils.lerp(short.reach, 0.56 + 0.93 * roll, free),
+    side: THREE.MathUtils.lerp(short.side, foot * (1 - 0.63 * roll), free),
+    touch: THREE.MathUtils.lerp(short.touch, hit, free),
+  };
+}

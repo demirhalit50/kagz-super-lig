@@ -9,7 +9,7 @@ import { kitWithImageNow } from "./kit-image";
 import { shotSteps } from "./shot-steps";
 import { airStep } from "./aerial";
 import { fullSwing } from "./cross-kinds";
-import { dribbleStep, runningStyle } from "./gait";
+import { carryCycle, locomotionPhase, runningStyle } from "./gait";
 import { stanceClip } from "./stance";
 import { PASS_STYLES, passGlance } from "./pass-kinds";
 import { dressPlayer } from "./appearance";
@@ -708,6 +708,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
   const posture = new MatchPosture(o.playerId ?? o.side + o.slot);
   const initialStride = (variant % 10) / 10;
   let stride = initialStride;
+  let cycleLength = strideLength(0);
   let identity = o.playerId;
   let style = identity ? runningStyle(identity) : undefined;
   let anticipation = 0;
@@ -830,17 +831,16 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         // İlk adımda gecikmeli gövde hızını kullanmak ayakların hızla patinaj yapmasına yol açar.
         // İlk birkaç adım ve frenleme adımları kısa ve sık olur.
         const burst = smooth(0.35, 2.8, Math.abs(measured - old));
-        stride =
-          (stride +
-            (moved * cadence) /
-              (strideLength(measured) *
-                (1 -
-                  0.14 * Math.max(burst, launch) -
-                  0.095 * braking -
-                  0.15 * Math.abs(anticipation) -
-                  0.075 * fatigue -
-                  (cue?.kind === "carry" ? 0.06 * cue.weight : 0)))) %
-          1;
+        // Aynı uzunluk hem fazı hem de tabanın yer hızını belirler.
+        cycleLength =
+          (strideLength(measured) / cadence) *
+          (1 -
+            0.14 * Math.max(burst, launch) -
+            0.095 * braking -
+            0.15 * Math.abs(anticipation) -
+            0.075 * fatigue -
+            (cue?.kind === "carry" ? 0.06 * cue.weight : 0));
+        stride = (stride + moved / cycleLength) % 1;
         const before = heading;
         if (moved > 1e-4) {
           const direction = Math.atan2(x - last.x, z - last.y);
@@ -853,6 +853,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       } else if (reset) {
         speed = acceleration = bank = anticipation = braking = launch = 0;
         heading = 0;
+        cycleLength = strideLength(0);
         stride = initialStride;
         gaze = 0;
       }
@@ -1009,6 +1010,18 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       }
       if (cue && cue.kind !== "carry" && !act && !keeper)
         want = turn(want, cue.yaw + (cue.open ?? 0), cue.weight);
+      // Neredeyse ayağın altındaki topun açısı kararsızdır. Sürüşte
+      // gövdeyi gidişe aç, baskı tarafına omuz ver, topu dışta tut.
+      if (!keeper && !act && cue?.kind === "carry") {
+        const p = cue.pressure;
+        const side = p ? p.x * Math.cos(heading) - p.z * Math.sin(heading) : 0;
+        const shield = (p?.load ?? 0) * side;
+        want = turn(
+          want,
+          heading + 0.36 * anticipation - 0.57 * shield,
+          cue.weight * smooth(0.35, 1.7, speed),
+        );
+      }
       if (act) guard = undefined;
       else if (guard) want = turn(want, guard.yaw, guarded);
       if (act?.stance) {
@@ -1142,7 +1155,11 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
           const a = dirs[i]!.action;
           if (!a) continue;
           a.setEffectiveWeight(movingW * dw[i]! * rest);
-          a.timeScale = Math.min(1.5, Math.max(0.6, s / DIR_SPEED));
+          if (keeper) a.timeScale = Math.min(1.5, Math.max(0.6, s / DIR_SPEED));
+          else {
+            a.timeScale = 0;
+            a.time = locomotionPhase(dirs[i]!.clip, stride) * a.getClip().duration;
+          }
         }
       }
       if (alert) {
@@ -1156,9 +1173,9 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         const l = loco[i]!;
         l.action?.setEffectiveWeight(locoW[i]! * (i === 0 ? 1 - alertness : fwd) * rest);
         if (l.action && l.speed > 0) {
-          if (nativeStride) {
+          if (nativeStride || !keeper) {
             l.action.timeScale = 0;
-            l.action.time = stride * l.action.getClip().duration;
+            l.action.time = locomotionPhase(l.clip, stride) * l.action.getClip().duration;
           } else l.action.timeScale = Math.min(1.5, Math.max(0.6, s / l.speed));
         }
       }
@@ -1234,8 +1251,9 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
               0.14,
               scan,
             ),
-            nativeStride ? cadence : 0,
+            cycleLength,
             launch,
+            heading - yaw,
           );
           football.jockey(jockeyPhase, speed, heading - yaw, jockeyWeight);
           if (!cue) {
@@ -1278,7 +1296,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
           );
         }
         if (!cue || cue.kind === "press") football.guard(guard, x, z, yaw, t, dt, reset);
-        if (cue?.pressure) football.pressure(cue.pressure, yaw);
+        if (cue?.pressure) football.pressure(cue.pressure, yaw, stride);
       }
       if (act?.kind === "wallJump") {
         const p = THREE.MathUtils.clamp((el - 0.12) / (WALL_JUMP_SECONDS - 0.24), 0, 1);
@@ -1465,13 +1483,14 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       } else if (cue && !act && !keeper && cue.kind === "carry") {
         const pressure = cue.pressure;
         const load = pressure?.load ?? 0;
-        const { side, reach, touch } = dribbleStep(
+        const { side, reach, touch } = carryCycle(
           stride,
           speed,
           cue.foot,
           load,
           braking,
           anticipation,
+          cue.freedom,
         );
         const toe = toes[side >= 0 ? 0 : 1];
         if (toe) {

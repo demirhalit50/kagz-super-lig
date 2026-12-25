@@ -34,12 +34,12 @@ function shadowMesh() {
         varying vec2 vAt;varying float vDark;
         void main(){
           float h=uGround.y;
-          bool cast=position.y>.5;
-          float r=cast?(.23+.055*h)*uSize:(.155+.35*h)*uSize;
-          vec2 off=cast?vec2(.97,-.67)*h:vec2(0.);
-          vDark=cast?.80/(1.+.14*h):.86*exp(-h*7.);
+          bool castLayer=position.y>.5;
+          float r=castLayer?(.23+.055*h)*uSize:(.155+.35*h)*uSize;
+          vec2 off=castLayer?vec2(.97,-.67)*h:vec2(0.);
+          vDark=castLayer?.80/(1.+.14*h):.86*exp(-h*7.);
           vAt=position.xz;
-          vec3 w=vec3(uGround.x+off.x+position.x*r,cast?.013:.015,uGround.z+off.y+position.z*r);
+          vec3 w=vec3(uGround.x+off.x+position.x*r,castLayer?.013:.015,uGround.z+off.y+position.z*r);
           gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);
         }`,
       fragmentShader: `

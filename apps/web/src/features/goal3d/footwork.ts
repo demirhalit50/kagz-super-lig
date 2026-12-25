@@ -70,8 +70,13 @@ export function footwork(root: THREE.Object3D, remember: (name: string) => void)
     cut: number,
     brake: number,
     drive: number,
+    travel: number,
   ) {
-    const yaw = group.rotation.y,
+    // Kalça viraja erken döner. Basan ayak gerçek ilerleme ekseninde
+    // geriye çalışır, dış ayak yeni yöne doğru itiş yapar.
+    const yaw =
+        group.rotation.y +
+        THREE.MathUtils.clamp(Math.atan2(Math.sin(travel), Math.cos(travel)), -0.66, 0.66),
       sin = Math.sin(yaw),
       cos = Math.cos(yaw);
     const support = (0.77 + 0.04 * sprint) / stride;
