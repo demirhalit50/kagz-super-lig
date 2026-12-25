@@ -90,6 +90,7 @@ export async function startMatchdayJobs(
         summary.auctionsClosed.length ||
         summary.auctionPoolsToppedUp.length ||
         summary.sponsorsAssigned ||
+        summary.youthWeekly ||
         summary.tournaments.opened !== null ||
         summary.tournaments.drawn.length ||
         summary.tournaments.cancelled.length ||

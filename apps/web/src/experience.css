@@ -77,24 +77,6 @@
     font-size: 6.5rem;
   }
 }
-.home-match-pair {
-  background: radial-gradient(
-    ellipse at 18% 38%,
-    color-mix(in srgb, var(--club-color, var(--color-home)) 18%, transparent),
-    transparent 72%
-  );
-  border-radius: 1rem;
-}
-.home-match-pair .club-showcase {
-  box-shadow: 0 10px 40px -18px color-mix(in srgb, var(--hero-color) 50%, transparent);
-}
-.fixture-card:has(.kickoff-hour)::before {
-  opacity: 0.61;
-  filter: saturate(0.85);
-}
-.fixture-card:has(.kickoff-hour) {
-  border-color: color-mix(in srgb, var(--club-color, var(--color-home)) 50%, #5f7792);
-}
 .kickoff-hour {
   background: linear-gradient(95deg, #1a2b40, #123836);
   border: 1px solid #81e3c02b;
@@ -104,4 +86,62 @@
 .kickoff-hour span:last-child {
   color: #87edc3;
   letter-spacing: 0.04em;
+}
+
+/* Stadyum fotoğrafı (ScenePhoto): fotoğraf, üstünde kulüp rengi, altta zemine geçiş. */
+.scene-photo {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  background: var(--scene) 62% 0 / cover;
+}
+@media (min-width: 768px) {
+  .scene-photo {
+    background-position-y: var(--scene-y);
+  }
+}
+.scene-photo::before,
+.scene-photo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.scene-photo::before {
+  background: linear-gradient(180deg, var(--scene-color), transparent 75%);
+  mix-blend-mode: color;
+  opacity: 0.85;
+}
+.scene-photo::after {
+  background: linear-gradient(
+    180deg,
+    rgb(7 11 20 / 0.6),
+    rgb(7 11 20 / 0.1) 30%,
+    rgb(7 11 20 / 0.45) 60%,
+    var(--color-background) 98%
+  );
+}
+.scene-photo-pair::before {
+  background: linear-gradient(90deg, var(--scene-color), transparent 50%, var(--scene-away));
+  mix-blend-mode: normal;
+  opacity: 0.8;
+}
+.scene-photo-pair::after {
+  background: linear-gradient(180deg, rgb(7 11 20 / 0.35), rgb(7 11 20 / 0.55));
+}
+/* Fotoğraf üstündeki yazı her renkte okunsun. */
+.scene-text {
+  text-shadow: 0 1px 10px rgb(0 0 0 / 0.75);
+}
+
+/* Haberler: gazete kâğıdı. */
+.newspaper {
+  --paper: #f4efe4;
+  --ink: #17191f;
+  --ink-soft: #565248;
+  background: var(--paper);
+  color: var(--ink);
+}
+.newspaper .rule {
+  border-color: color-mix(in srgb, var(--ink) 30%, transparent);
 }

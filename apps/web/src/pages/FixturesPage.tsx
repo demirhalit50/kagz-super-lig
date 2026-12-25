@@ -1,24 +1,23 @@
 import { MatchBroadcastPreview } from "@/features/home/MatchBroadcastPreview";
 import { usePreviousPositions } from "@/features/league/weekly-movement";
 import { KAGZ_FULL_NAME } from "@/components/brand/Logo";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { ChevronRight } from "lucide-react";
-import { Card } from "@/components/ui/card";
+import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { CupView } from "@/features/cup/CupView";
 import { DivisionTabs, PlayoffCard, useDivisionChoice, zoneFor } from "@/features/league/Divisions";
 import { StandingsTable } from "@/features/league/StandingsTable";
-import { liveScoreOf, useRoundLiveScores } from "@/features/league/live-scores";
+import { liveScoreOf, useRoundLiveScores, useRoundLiveTable } from "@/features/league/live-scores";
 import { useClubs, useFixtures, useMe, useStandings } from "@/hooks/queries";
 import { formatKickoff } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { ErrorBox, LoadingList, PageTitle } from "./common";
+import { ErrorBox, LoadingList } from "./common";
 import { LeadersCard } from "@/features/league/LeadersCard";
 import { PlayerValues } from "@/features/league/PlayerValues";
 import { RecentTransfers } from "@/features/league/RecentTransfers";
 import { SquadValues } from "@/features/league/SquadValues";
 import { isFeatureReady } from "@/lib/features";
-import { FixtureRow } from "./HomePage";
+import { LiveTable, MatchTile, OwnMatchPoster } from "@/features/fixtures/MatchTiles";
 
 const ALL_VIEWS = [
   { key: "fixtures", label: "Fikstür" },
@@ -48,8 +47,9 @@ export function FixturesPage() {
 
   return (
     <div>
-      <p className="text-xs font-semibold tracking-wide text-muted uppercase">{KAGZ_FULL_NAME}</p>
-      <PageTitle>{VIEWS.find((v) => v.key === view)!.label}</PageTitle>
+      <h1 className="sr-only">
+        {KAGZ_FULL_NAME}: {VIEWS.find((v) => v.key === view)!.label}
+      </h1>
       <div
         role="tablist"
         aria-label="Lig"
@@ -214,22 +214,13 @@ function FixturesView() {
     }
   }, [list, round, rounds]);
 
-  // Seçili hafta şeridin ortasına gelsin (uzun sezonda 20. hafta ekran dışında kalmasın).
-  const selectedWeek = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    selectedWeek.current?.scrollIntoView?.({ block: "nearest", inline: "center" });
-  }, [round]);
-
   const inRound = list.filter((f) => f.round === round);
   // Haftada canlı maç varsa tüm maçların anlık skoru (maça tıklamadan görünür).
   const liveScores = useRoundLiveScores(inRound);
-  const weekState = (r: number) => {
-    const fs = list.filter((f) => f.round === r);
-    if (fs.some((f) => f.status === "live")) return "live" as const;
-    if (fs.every((f) => f.status === "played" || f.status === "cancelled"))
-      return "played" as const;
-    return "upcoming" as const;
-  };
+  const liveRows = useRoundLiveTable(inRound);
+  const at = rounds.indexOf(round ?? -1);
+  const ownClubId = me.data?.user?.clubId ?? null;
+  const own = inRound.find((f) => f.homeClubId === ownClubId || f.awayClubId === ownClubId);
   const finished = inRound.filter(
     (f) => f.status === "played" || liveScoreOf(f, liveScores)?.phase === "finished",
   ).length;
@@ -246,72 +237,60 @@ function FixturesView() {
   return (
     <>
       {two && division && <DivisionTabs division={division} onChange={setDivision} />}
-      <div
-        className="-mx-4 mb-4 flex gap-1.5 overflow-x-auto px-4 pt-0.5 pb-1.5"
-        role="tablist"
-        aria-label="Hafta"
-      >
-        {rounds.map((r) => {
-          const state = weekState(r);
-          return (
-            <button
-              key={r}
-              ref={r === round ? selectedWeek : undefined}
-              role="tab"
-              aria-selected={r === round}
-              onClick={() => setRound(r)}
-              className={cn(
-                "relative flex min-h-11 min-w-11 shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg border px-2 font-display text-sm font-bold tabular-nums",
-                r === round
-                  ? "border-home bg-home/15 text-home"
-                  : state === "played"
-                    ? "border-border text-foreground/75"
-                    : "border-border text-muted",
-              )}
-            >
-              {r}
-              <span
-                aria-hidden
-                className={cn(
-                  "size-1.5 rounded-full",
-                  state === "live"
-                    ? "bg-success ring-2 ring-success/20"
-                    : r === round
-                      ? "bg-home"
-                      : state === "played"
-                        ? "bg-surface-3"
-                        : "bg-transparent",
-                )}
-              />
-              <span className="sr-only">
-                {state === "live" ? ", canlı maç var" : state === "played" ? ", oynandı" : ""}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-      <Card className="@container overflow-hidden">
-        {inRound[0] && (
-          <div className="flex items-baseline justify-between gap-3 border-b border-border px-3 py-2.5 sm:px-4">
-            <h2 className="font-display text-base font-bold">{round}. hafta</h2>
-            <p className="min-w-0 truncate text-xs text-muted">
-              {formatKickoff(inRound[0].scheduledAt).split(" ").slice(0, -1).join(" ")}
-              {progress && ` · ${progress}`}
-            </p>
-          </div>
-        )}
-        <div className="grid grid-cols-1 gap-2 p-2 @2xl:grid-cols-2 sm:p-3">
-          {inRound.map((f) => (
-            <FixtureRow
-              key={f.id}
-              fixture={f}
-              clubs={byId}
-              live={liveScoreOf(f, liveScores)}
-              ownClubId={me.data?.user?.clubId ?? null}
-            />
-          ))}
+      <div className="mb-3 flex items-center gap-2">
+        <div className="relative min-w-0 flex-1">
+          <h2 className="flex items-center gap-1 font-display text-2xl font-bold">
+            {round}. hafta <ChevronDown className="size-5 text-muted" aria-hidden />
+          </h2>
+          <p className="truncate text-xs text-muted">
+            {inRound[0] && formatKickoff(inRound[0].scheduledAt).split(" ").slice(0, -1).join(" ")}
+            {progress && ` · ${progress}`}
+          </p>
+          {/* Başlığa dokununca bütün haftalar telefonun kendi listesinde açılır. */}
+          <select
+            aria-label="Hafta seç"
+            value={round ?? ""}
+            onChange={(e) => setRound(Number(e.target.value))}
+            className="absolute inset-0 size-full cursor-pointer opacity-0 focus-visible:opacity-100"
+          >
+            {rounds.map((r) => (
+              <option key={r} value={r}>
+                {r}. hafta
+              </option>
+            ))}
+          </select>
         </div>
-      </Card>
+        {(
+          [
+            ["Önceki hafta", ChevronLeft, rounds[at - 1]],
+            ["Sonraki hafta", ChevronRight, rounds[at + 1]],
+          ] as const
+        ).map(([label, Icon, target]) => (
+          <button
+            key={label}
+            type="button"
+            aria-label={label}
+            disabled={target === undefined}
+            onClick={() => target !== undefined && setRound(target)}
+            className="flex size-12 items-center justify-center rounded-xl bg-surface-2 hover:bg-surface-3 disabled:opacity-35"
+          >
+            <Icon className="size-5" aria-hidden />
+          </button>
+        ))}
+      </div>
+      <div className="flex flex-col gap-4 lg:grid lg:grid-cols-2 lg:items-start">
+        <div className="flex flex-col gap-4">
+          {own && <OwnMatchPoster fixture={own} clubs={byId} live={liveScoreOf(own, liveScores)} />}
+          <div className="grid grid-cols-2 gap-2.5" role="group" aria-label="Haftanın maçları">
+            {inRound
+              .filter((f) => f !== own)
+              .map((f) => (
+                <MatchTile key={f.id} fixture={f} clubs={byId} live={liveScoreOf(f, liveScores)} />
+              ))}
+          </div>
+        </div>
+        {liveRows && <LiveTable rows={liveRows} clubs={byId} ownClubId={ownClubId} />}
+      </div>
       <div className="mt-3">
         <MatchBroadcastPreview />
       </div>

@@ -115,6 +115,8 @@ export const FEATURES = {
       "getYouthTraining",
       "getYouthLeague",
       "saveYouthLineup",
+      "getYouthProspects",
+      "acceptYouthProspect",
       "saveYouthTraining",
       "saveAgeOutDecision",
       "moveSquadPlayer",

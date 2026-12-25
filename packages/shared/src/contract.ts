@@ -253,8 +253,10 @@ import { MatchVerificationSchema } from "./verification";
 import {
   MoveSquadBodySchema,
   SaveAgeOutDecisionBodySchema,
+  AcceptYouthProspectBodySchema,
   SaveYouthLineupBodySchema,
   YouthLeagueSchema,
+  YouthProspectsSchema,
   YouthSquadSchema,
 } from "./youth";
 
@@ -1324,6 +1326,23 @@ export const contractPart1 = {
     path: "/clubs/:clubId/youth/decisions/:playerId",
     params: z.object({ clubId: IdSchema, playerId: IdSchema }).strict(),
     body: SaveAgeOutDecisionBodySchema,
+    response: YouthSquadSchema,
+    access: "user",
+  }),
+  /** Avcının genç önerileri (youth.ts › `YouthProspectsSchema`). Yalnızca sahibi (403). */
+  getYouthProspects: endpoint({
+    method: "GET",
+    path: "/clubs/:clubId/youth/prospects",
+    params: z.object({ clubId: IdSchema }).strict(),
+    response: YouthProspectsSchema,
+    access: "user",
+  }),
+  /** Öneriyi PAF'a al. 403; 404 `prospect_not_found`; 409 `ACCEPT_PROSPECT_ERROR_CODES`. */
+  acceptYouthProspect: endpoint({
+    method: "POST",
+    path: "/clubs/:clubId/youth/prospects/:prospectId",
+    params: z.object({ clubId: IdSchema, prospectId: IdSchema }).strict(),
+    body: AcceptYouthProspectBodySchema,
     response: YouthSquadSchema,
     access: "user",
   }),

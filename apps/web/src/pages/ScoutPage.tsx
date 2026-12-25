@@ -2,7 +2,7 @@ import type { ClubScout } from "@kagz/shared";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ScoutFillNote, ScoutOutlookFacts } from "@/features/scout/ScoutOutlook";
+import { ScoutFillNote, ScoutOutlookFacts, ScoutWeeklyNote } from "@/features/scout/ScoutOutlook";
 import { ScoutShortlist } from "@/features/scout/ScoutShortlist";
 import { Fact } from "@/features/squad/PlayerSheet";
 import { useClubs, useClubScout, useFireScout, useMe, useScouts } from "@/hooks/queries";
@@ -26,7 +26,8 @@ export function ScoutPage() {
       <PageTitle>Yetenek avcısı</PageTitle>
       <p className="-mt-2 text-sm text-muted">
         Avcının yeteneği (100 üzerinden), her sezon başında PAF'a gelen gençlerin ortalama
-        potansiyelini ve wonderkid ihtimalini belirler. Genç sayısını altyapı tesisi belirler.
+        potansiyelini ve wonderkid ihtimalini belirler; o gençlerin sayısını altyapı tesisi
+        belirler. Avcı ayrıca her hafta PAF'a yeni gençler önerir.
       </p>
       {!clubId ? (
         <NoClubPlaceholder />
@@ -58,6 +59,7 @@ function OwnScout({ club }: { club: ClubScout }) {
           <p>Avcısı olmayan kulübe gençler yine gelir ama en zayıf seviyede.</p>
           <ScoutOutlookFacts outlook={outlook} />
           <ScoutFillNote outlook={outlook} />
+          <ScoutWeeklyNote outlook={outlook} />
           <p>Aşağıdaki bu haftanın adaylarından biriyle anlaşarak avcı tutabilirsin.</p>
         </CardContent>
       </Card>
@@ -85,6 +87,7 @@ function OwnScout({ club }: { club: ClubScout }) {
           <h3 className="text-sm font-semibold">Gelecek sezonun gençleri</h3>
           <ScoutOutlookFacts outlook={outlook} />
           <ScoutFillNote outlook={outlook} />
+          <ScoutWeeklyNote outlook={outlook} />
         </div>
 
         {!confirming ? (

@@ -1,7 +1,4 @@
 import { NEWS_KIND_LABELS, type NewsItem, type NewsKind } from "@kagz/shared";
-import { ChevronRight, Sparkles } from "lucide-react";
-import { useState } from "react";
-import { Link } from "react-router";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
@@ -30,10 +27,8 @@ export function relativeTime(iso: string, now = Date.now()): string {
   return new Date(iso).toLocaleDateString("tr-TR", { day: "numeric", month: "long" });
 }
 
-/** Haber kartı. `compact`: ana sayfa için yalnızca başlık ve zaman. */
-export function NewsCard({ item, compact = false }: { item: NewsItem; compact?: boolean }) {
-  const [open, setOpen] = useState(false);
-  const long = item.body.length > 160;
+/** Ana sayfadaki haber satırı: tür, zaman ve başlık. Gazetedeki haber `NewsStory`'dir. */
+export function NewsCard({ item }: { item: NewsItem }) {
   return (
     <article
       aria-label={item.title}
@@ -58,36 +53,6 @@ export function NewsCard({ item, compact = false }: { item: NewsItem; compact?: 
       >
         {item.title}
       </h3>
-      {!compact && (
-        <>
-          <p className={cn("text-sm text-muted", !open && long && "line-clamp-3")}>{item.body}</p>
-          <div className="flex flex-wrap items-center gap-x-3 text-xs text-muted">
-            <span className="inline-flex items-center gap-1">
-              {item.source === "ai" && <Sparkles className="size-3.5" aria-hidden />}
-              {item.author}
-              {item.source === "ai" && " · yapay zeka"}
-            </span>
-            {long && (
-              <button
-                type="button"
-                onClick={() => setOpen(!open)}
-                aria-expanded={open}
-                className="min-h-11 px-1 text-home"
-              >
-                {open ? "Kısalt" : "Devamını oku"}
-              </button>
-            )}
-            {item.fixtureId && (
-              <Link
-                to={`/matches/${item.fixtureId}`}
-                className="inline-flex min-h-11 items-center gap-0.5 px-1 text-home"
-              >
-                Maça git <ChevronRight className="size-3.5" aria-hidden />
-              </Link>
-            )}
-          </div>
-        </>
-      )}
     </article>
   );
 }

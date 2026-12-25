@@ -247,11 +247,13 @@ import { mockTacticFamiliarity } from "./tactic-familiarity";
 import { mockTrainingReport } from "./training-report";
 import {
   movePlayer,
+  acceptProspect,
   releaseYouth,
   resetYouth,
   saveDecision,
   saveLineup,
   youthLeague,
+  youthProspects,
   youthSquad,
 } from "./youth";
 import {
@@ -1752,6 +1754,7 @@ export const handlers = [
     if (r.error) {
       const message = {
         youth_filler: "Dolgu genç 21 yaşını geçmeden lige satılamaz",
+        youth_weekly: "Haftalık öneriden gelen genç 21 yaşını geçmeden lige satılamaz",
         player_listed: "Havuza konmuş oyuncu satılamaz",
         squad_too_small: "A takımda en az 18 oyuncu kalmalı",
       }[r.error];
@@ -1791,6 +1794,21 @@ export const handlers = [
     const parsed = contract.saveAgeOutDecision.body.safeParse(body);
     if (!parsed.success) return error(400, "bad_request", "Geçersiz karar");
     const r = saveDecision(params.clubId!, params.playerId!, parsed.data.decision);
+    return r.ok ? r.squad : error(r.status, r.code, r.message);
+  }),
+  handle(contract.getYouthProspects, ({ params }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Önerileri yalnızca kulübün sahibi görür");
+    }
+    return youthProspects(params.clubId!);
+  }),
+  handle(contract.acceptYouthProspect, ({ params, body }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Yalnızca kendi PAF'ına genç alabilirsin");
+    }
+    const parsed = contract.acceptYouthProspect.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Geçersiz istek");
+    const r = acceptProspect(params.clubId!, params.prospectId!, parsed.data.releasePlayerId);
     return r.ok ? r.squad : error(r.status, r.code, r.message);
   }),
   handle(contract.getYouthLeague, () => youthLeague()),
