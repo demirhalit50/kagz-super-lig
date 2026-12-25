@@ -1,10 +1,10 @@
-import type { LiveTacticOrder } from "@kagz/shared";
+import type { LiveTacticOrder, Side } from "@kagz/shared";
 import { makeSubstitution } from "./actions";
-import { emit, orderMinute, type MatchContext } from "./context";
+import { emit, orderMinute, refreshMarking, type MatchContext } from "./context";
 import { MODEL } from "./model";
 import type { PersonalStyle } from "./play-style";
 import { noteTactic } from "./tactic-log";
-import { applyShape, liveShape, resolveMarking, retune, setInstructions } from "./team";
+import { applyShape, liveShape, retune, setInstructions } from "./team";
 
 /**
  * Canlı taktik değişikliği (GAME_DESIGN › Canlı taktik değişikliği).
@@ -26,6 +26,18 @@ export class LiveOrderQueue {
       .map((o, i) => ({ o, i }))
       .sort((a, b) => a.o.minute - b.o.minute || a.i - b.i)
       .map((x) => x.o);
+  }
+
+  /**
+   * `side`'ın dakikası gelmiş ama henüz uygulanmamış emri var mı. Emirler adım aralarında uygulanır;
+   * adımın içinde değişen skorda senaryo emrin önüne geçmesin (`actions.ts` › `updateScenarios`).
+   */
+  due(c: MatchContext, side: Side): boolean {
+    const minute = orderMinute(c, Math.floor(c.t / 60));
+    for (let i = this.next; i < this.orders.length && this.orders[i]!.minute <= minute; i++) {
+      if (this.orders[i]!.side === side) return true;
+    }
+    return false;
   }
 
   /** Dakikası gelmiş bütün emirleri uygular; devre arasında `minute` 45 verilir. */
@@ -90,7 +102,7 @@ function applyOrder(c: MatchContext, order: LiveTacticOrder): void {
     retune(team);
   }
   if (reshaped) {
-    resolveMarking(c.teams.home, c.teams.away);
+    refreshMarking(c);
     // Yalnızca sahada görünen değişiklik olay olarak yazılır; talimatlar rakipten gizli kalır.
     emit(c, "tacticChange", team.side, null);
   }

@@ -89,7 +89,8 @@ describe("formasyonda sayı üstünlüğü (motor 0.44.0)", () => {
   it("maçta: beşli savunma daha az pozisyon verir, 5-4-1 daha az pozisyon üretir", () => {
     // Aynı kadro ve tohumlar, kural açık ve kapalı. Motor 0.44.0'da 400 maçta: 5-3-2'nin 4-4-2'ye
     // karşı yediği xG 1,26 → 1,08; 5-4-1'in 4-3-3'e karşı ürettiği xG 1,21 → 1,05. Motor 0.54.0'da
-    // ağırlıklar yarıya indi; 300 maçta 1,27 → 1,17 ve 1,20 → 1,13.
+    // ağırlıklar yarıya indi; 300 maçta 1,27 → 1,17 ve 1,20 → 1,13. 0.61.0'da
+    // 1200 maçta fark 0,10 (0.60.0'da 0,13); 300 maçta hata payı eşiği geçiyordu.
     const base = makeBalancedTeams("counters", 12)[5]!;
     const shaped = (id: string, f: Formation): EngineTeam => {
       const t = relabel(base, id, id);
@@ -124,9 +125,9 @@ describe("formasyonda sayı üstünlüğü (motor 0.44.0)", () => {
       Object.assign(N, saved);
       return { on, off };
     };
-    const five = onOff(shaped("bes", "5-3-2"), shaped("dort", "4-4-2"), 300);
+    const five = onOff(shaped("bes", "5-3-2"), shaped("dort", "4-4-2"), 1200);
     expect(five.on[1]).toBeLessThan(five.off[1] - 0.06);
-    const lone = onOff(shaped("tek", "5-4-1"), shaped("uc", "4-3-3"), 300);
+    const lone = onOff(shaped("tek", "5-4-1"), shaped("uc", "4-3-3"), 1200);
     expect(lone.on[0]).toBeLessThan(lone.off[0] - 0.04);
   });
 

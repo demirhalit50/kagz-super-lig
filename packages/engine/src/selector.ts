@@ -23,15 +23,3 @@ export function pickAction(w: Record<Action, number>, roll: number): Action {
   }
   return last;
 }
-
-/**
- * Şut seçildiyse çekimin şut dilimindeki yeri (0–1; 1 dilimin sonu). Şut sıranın sonunda olduğu
- * için dilim çekimin en üst kısmıdır.
- */
-export function shotRank(w: Record<Action, number>, roll: number): number {
-  let total = 0;
-  for (const a of ACTIONS) total += w[a];
-  if (w.shot <= 0) return 0;
-  const rank = (roll * total - (total - w.shot)) / w.shot;
-  return rank < 0 ? 0 : rank > 1 ? 1 : rank;
-}

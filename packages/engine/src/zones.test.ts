@@ -4,11 +4,15 @@ import {
   BANDS,
   LANES,
   bandThird,
-  boxGeometry,
+  airGeometry,
   boxSpot,
   inBox,
   mirrorZone,
   outputZone,
+  PENALTY_SPOT,
+  rangeSpot,
+  runMetres,
+  spotGeometry,
   zoneCenter,
   zoneDistanceSq,
   zoneKey,
@@ -99,7 +103,8 @@ describe("ceza sahasında topun yeri", () => {
       ] as const) {
         const [x, y] = boxSpot(rank, jx, jy);
         const [depth, wide] = metres([x, y]);
-        expect(depth).toBeGreaterThan(2.4);
+        // Altıpas dışı: oyuncu kalecinin dibine girmez (0.56.0'da 2,5 m'den başlıyordu).
+        expect(depth).toBeGreaterThan(8.4);
         expect(depth).toBeLessThan(16.5);
         expect(wide).toBeLessThan(11);
         expect(y).toBeGreaterThan(1 / 3);
@@ -165,19 +170,52 @@ describe("ceza sahasında topun yeri", () => {
     expect(boxSpot(0.3, 0.5, 0.5, undefined)).toEqual(boxSpot(0.3));
   });
 
-  it("şut çarpanı sırayla artar ve ortalaması ~1: gol dengesi değişmez", () => {
-    let sum = 0;
-    let prev = 0;
-    for (const rank of RANKS) {
-      const g = boxGeometry(rank);
-      expect(g).toBeGreaterThanOrEqual(prev);
-      prev = g;
-      sum += g;
+  it("karşı karşıya biraz daha yakından, kafa ve vole altıpasın içinden de olabilir", () => {
+    const depths = (area: "open" | "through" | "air") =>
+      RANKS.map((r) => metres(boxSpot(r, 0.5, 0.5, undefined, area))[0]);
+    expect(Math.min(...depths("through"))).toBeGreaterThan(6.4);
+    expect(Math.min(...depths("through"))).toBeLessThan(Math.min(...depths("open")));
+    expect(Math.min(...depths("air"))).toBeGreaterThan(4.4);
+    expect(Math.min(...depths("air"))).toBeLessThan(5.5);
+  });
+
+  it("xG çarpanı gerçek yerden: penaltı noktasında 1, yakında yüksek, uzakta ve yanda düşük", () => {
+    const at = (depth: number, wide = 0) => spotGeometry(1 - depth / 105, 0.5 + wide / 68);
+    expect(spotGeometry(...PENALTY_SPOT)).toBeCloseTo(1, 9);
+    expect(at(8)).toBeGreaterThan(1.4);
+    expect(at(16)).toBeLessThan(0.65);
+    expect(at(11, 8)).toBeLessThan(0.65);
+    // Havadan gelen topta ortalama 1: ortanın toplam değeri değişmez.
+    const mean =
+      RANKS.reduce((a, r) => a + airGeometry(...boxSpot(r, 0.5, 0.5, undefined, "air")), 0) /
+      RANKS.length;
+    expect(mean).toBeCloseTo(1, 1);
+  });
+
+  it("ceza sahası dışından şut: yakın yerler sık, yön oyuncunun tarafında, açı aynı", () => {
+    const zone: Zone = { band: 3, lane: 1 };
+    const depths = RANKS.map((u) => metres(rangeSpot(zone, u, 0.3))[0]);
+    expect(Math.min(...depths)).toBeGreaterThan(17);
+    expect(Math.max(...depths)).toBeLessThan(33);
+    expect(depths.filter((d) => d < 25).length / depths.length).toBeGreaterThan(0.6);
+    const left = rangeSpot(zone, 0.4, 0.8, [0.75, 0.2]);
+    const right = rangeSpot(zone, 0.4, 0.8, [0.75, 0.8]);
+    expect(left[1]).toBeLessThan(0.5);
+    expect(right[1]).toBeGreaterThan(0.5);
+    expect(left[1] + right[1]).toBeCloseTo(1, 9);
+    expect(rangeSpot({ band: 3, lane: 0 }, 0.4, 0.8)[1]).toBeLessThan(1 / 3);
+  });
+
+  it("koşu yolu karekök olmadan gerçeğe yakın (en çok ~%10)", () => {
+    for (const [dx, dy] of [
+      [30, 0],
+      [30, 12],
+      [20, 20],
+      [5, 30],
+    ] as const) {
+      const d = runMetres([0.5, 0.2], [0.5 + dx / 105, 0.2 + dy / 68]);
+      expect(Math.abs(d / Math.hypot(dx, dy) - 1)).toBeLessThan(0.1);
     }
-    expect(sum / RANKS.length).toBeCloseTo(1, 1);
-    expect(boxGeometry(0)).toBeLessThan(boxGeometry(1));
-    expect(boxGeometry(-1)).toBe(boxGeometry(0));
-    expect(boxGeometry(2)).toBe(boxGeometry(1));
   });
 });
 

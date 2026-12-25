@@ -3,6 +3,7 @@ import type { PersonalStyle } from "./play-style";
 import { attackSpot, defendSpot, personalAt, pickSlot, type TeamState } from "./team";
 import { zoneCenter, zoneKey, type Zone } from "./zones";
 import type { Rng } from "./rng";
+import { MODEL } from "./model";
 
 const unit = (v: number) => Math.max(0, Math.min(1, v));
 export const runSkill = (a: Attributes) =>
@@ -21,6 +22,36 @@ export function staysBack(
     order?.positioning === "holdPosition" ||
     (ins.fullBackRuns === "stay" && slot.x <= 0.32 && Math.abs(slot.y - 0.5) >= 0.3)
   );
+}
+
+/**
+ * Pasın yeri tutuyor mu (0–1 çarpan, motor 0.61.0): kısa pas uzağa gitmez, önünde rakip duran
+ * arkadaş daha az aranır. Ceza sahasına giren pasta uygulanmaz: orada şutu
+ * çekecek adam savunmacıya göre seçilmez, yoksa vuran hep boşta kalıyordu. Yalnızca alıcının kim olacağını etkiler; pasın başarı oranı değişmez.
+ */
+function passSense(A: TeamState, D: TeamState, i: number, holder: number, x: number, y: number) {
+  const P = MODEL.receiver;
+  const [u, v] = attackSpot(A, i, x);
+  // Topu taşıyanın yeri bölgenin merkeziyle kendi yuvasının arasındadır.
+  const [hx, hy] = attackSpot(A, holder, x);
+  const sx = x + (hx - x) * P.own;
+  const sy = y + (hy - y) * P.own;
+  const dx = (u - sx) * 105;
+  const dy = (v - sy) * 68;
+  const far = Math.sqrt(dx * dx + dy * dy);
+  let sense = far > P.comfort ? Math.max(P.floor, 1 - (far - P.comfort) / P.fade) : 1;
+  let clear = Infinity;
+  for (let j = 1; j < 11; j++) {
+    if (D.sentOffAt[j] !== Infinity) continue;
+    const [a, b] = defendSpot(D, j, 1 - x, 1 - y);
+    const ex = (1 - a - sx) * 105;
+    const ey = (1 - b - sy) * 68;
+    const t = (ex * dx + ey * dy) / Math.max(1, dx * dx + dy * dy);
+    if (t > 0.15 && t < 0.85)
+      clear = Math.min(clear, Math.sqrt((ex - dx * t) ** 2 + (ey - dy * t) ** 2));
+  }
+  if (clear < P.lane) sense *= P.blocked + ((1 - P.blocked) * clear) / P.lane;
+  return sense;
 }
 
 // Hücum bölgesi ve başarı kararı değişmez. Sonraki alıcıyı seçerken
@@ -53,11 +84,15 @@ export function openPlayReceiver(
       (ins.finalThird === "workIntoBox" && from.band >= 3));
   const split =
     forward && !keep && (release || (ins.finalThird === "throughBall" && from.band >= 2));
-  if (!A.strength || (!wall && !split)) return pickSlot(weights, rng, holder);
   const [x, y] = zoneCenter(from);
+  const sensible = weights.slice();
+  for (let i = 1; i < 11; i++)
+    if (to.band < 4 && i !== holder && weights[i])
+      sensible[i] = weights[i]! * passSense(A, D, i, holder, x, y);
+  if (!A.strength || (!wall && !split)) return pickSlot(sensible, rng, holder);
   const passer = A.attrs[holder]!;
   const vision = deliverySkill(passer);
-  const candidates = weights.slice();
+  const candidates = sensible.slice();
   for (let i = 1; i < 11; i++) {
     if (i === holder || !weights[i] || (i !== previous && !split)) continue;
     const order = personalAt(A, i);
@@ -87,7 +122,7 @@ export function openPlayReceiver(
       gain +=
         vision * (runner + (order?.positioning === "getForward" ? 0.25 : 0)) * (clear * 0.4 - 0.65);
     }
-    candidates[i] = weights[i]! * Math.max(0.35, 1 + A.strength * gain);
+    candidates[i] = sensible[i]! * Math.max(0.35, 1 + A.strength * gain);
   }
   return pickSlot(candidates, rng, holder);
 }

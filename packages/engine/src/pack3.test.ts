@@ -307,6 +307,13 @@ describe("oyun tarzı: kurallar", () => {
 
     expect(style.dribbleWeight("free", 1)).toBeGreaterThan(1);
     expect(style.dribbleWeight("less", 1)).toBeLessThan(1);
+    // Az çalımın karşılığı: top pasla taşınır (0.60.0; önce yalnızca zarardı).
+    expect(style.dribbleStylePass("less", 1)).toBeGreaterThan(1);
+    expect(style.dribbleStylePass("less", 0)).toBe(1);
+    expect(style.dribbleStylePass("free", 1)).toBe(1);
+    // Sabırlı oyunda savunma yerleşir: ceza sahasına pas nötr rakibe karşı da biraz zorlaşır.
+    expect(style.patientOdds("patient", 3, 1)).toBeLessThan(1);
+    expect(style.patientOdds("patient", 5, 1)).toBeGreaterThan(1);
     expect(style.dribbleStyleOdds("free", pivot + 4, 2, true, 1)).toBeGreaterThan(1);
     expect(style.dribbleStyleOdds("free", pivot - 4, 0, false, 1)).toBeLessThan(1);
     expect(style.dribbleLossCounter("free", 1)).toBeGreaterThan(1);

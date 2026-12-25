@@ -781,6 +781,129 @@ Seçenekler üç pakette gelir: **paket 1**, ayrıntılı talimatların motordak
 - Yeni etkiler toplam güç farkını büyütmedi: ilk 11'inin bütün özellikleri 1 puan iyi olan takım maç başına +0,77 puan alır (önce +0,76). Gol ortalamasını korumak için açık oyun şut çarpanı 0,89 → 0,91 oldu.
 - MY ağırlıkları 0.34.0'da değişmedi; maçtaki etkiye göre yeniden hesaplandı (aşağıda, motor 0.35.0).
 
+**Şut mesafesi ve kaleci (Burak isteği, 2026-12-23, motor 0.57.0; Hamıbıra onayı bekliyor, sayılar öneridir):** Oyuncular topu kalecinin dibine kadar sürüp oradan vuruyordu. Artık ceza sahasına giren oyuncu açı bulduğu yerden vurur. Ölçüm (2400 maç, 10 başlangıç ligi, önce → sonra): takım başına şut 12,9 → 13,5, maç başı gol 2,57 → 2,63, beraberlik %24,6 → %23,9, takım başına kurtarış 3,89 → 4,07.
+
+- **Yer:** Ayağa gelen pasta şut kaleye 8,5–16,2 m'den, karşı karşıya kalınca ve yerden ortada 6,5–13 m'den çekilir (önce 2,5–15,5 m; şut en iyi açıdan, yani en yakından çekildiği için dipte toplanıyordu). Altıpasın içi yalnızca ortadan gelen kafa ve voleye kalır. Ceza sahası dışından şut 17,5–32,5 m arasındadır, yakını daha sık.
+- **Karar:** Açı ve mesafe iyiyse, pozisyon netse ve oyuncunun şutu iyiyse şut; yanda kalan pas verir. Ceza sahasında şutun payı %52 → %60, çalımın payı daha az.
+- **Şutun değeri:** Ceza sahasındaki ayak şutunun xG'si gerçek yerine bağlıdır (penaltı noktası 1; 8 m'den ~1,6 katı, 16 m'den ~0,6 katı).
+- **Kaleci:** Kaleci becerisinin gole etkisi arttı (puan başına %7 → %9). Yakından şutta refleks, uzaktan şutta yer tutma ağır basar. Penaltı sayısı aynı kalsın diye ceza sahasında faul oranı 0,3 → 0,4 (maç başı 0,27 → 0,26 penaltı).
+- **Ekran:** Şut ekranda da motorun şut noktasından çıkar: ceza sahasına pas atılınca alıcı oraya koşar, pas şuttan az önce ulaşır, kornerde vuracak oyuncu ceza sahasına girer. Ekrandaki ve motordaki şut noktası arasındaki fark ortalama 5,8 → 1,6 m; topla ceza sahasında geçen süre (ortanca) 1,9 → 0,8 sn.
+
+**Defans ve pres (Burak isteği, 2026-12-23, motor 0.58.0; Hamıbıra onayı bekliyor, sayılar öneridir):** Yeni taktik ayarı yok; hepsi mevcut pres talimatına bağlıdır. Önceden pres yalnızca topu biraz önde kaptırıyordu, bedeli kondisyondu; geçilince boşluk yoktu, ceza sahasında baskı da hesaba girmiyordu.
+
+- **Ceza sahasında baskı:** Topu alan oyuncunun dibinde rakip olabilir (%42), yanında olabilir ya da boş kalabilir (%20). Dibinde rakip olan oyuncu topu sürmez, pas arar ya da acele vurur: şutu daha kötüdür (xG ×0,78) ve daha çok bloklanır. Boş kalan daha çok vurur (xG ×1,5). Adam geçildiyse ya da pres kırıldıysa oyuncu daha sık boştur.
+- **Pres (4–5):** Rakip kendi yarısında topu daha çok kaybeder; rakip yarıda kapılan top hızlı hücuma dönebilir. Bedeli: ileri pasla ya da çalımla geçilirse üç aksiyon boyunca arkası boştur; rakip daha kolay ilerler ve daha net pozisyon bulur. Takım yoruldukça pres daha kolay kırılır.
+- **Karşılama (1–2):** Çizgi geçilmez, ceza sahası kalabalıktır. Bedeli: top geride kapılır, rakip dıştan daha çok şut ve orta dener. Aceleci (yüksek tempolu) rakip bloğa çarpar, sabırlı rakip etkilenmez.
+- **Ekran:** Vuracak oyuncuya en yakın savunmacı çıkar, ikincisi arkasını örter. Geçilen savunmacı önce dengesini toplar, sonra arkadan kovalar. Karşılayan takım topa mesafe bırakır.
+- **Denge** (1500 maç, rakip dengeli, 10 başlangıç ligi): hiçbir seçenek hep üstün değil, averaj farkları ölçüm hatası içinde (±0,04).
+
+| Pres        | Rakip yarıda kapılan top | Rakibin şutu | Şut başına xG | Dıştan şut | Attığı / yediği |
+| ----------- | ------------------------ | ------------ | ------------- | ---------- | --------------- |
+| 1 (karşıla) | %27,6                    | 14,0         | 0,087         | %22        | 1,29 / 1,32     |
+| 3 (dengeli) | %29,1                    | 13,1         | 0,091         | %19        | 1,33 / 1,29     |
+| 5 (yoğun)   | %31,7                    | 11,8         | 0,100         | %16        | 1,38 / 1,38     |
+
+**Taktik farkları (Burak isteği, 2026-12-24, motor 0.59.0; Hamıbıra onayı bekliyor, sayılar öneridir):** Yeni taktik ayarı yok; takımın kimliği var olan talimatların birleşiminden çıkar (`packages/engine` › `identity.ts`). Önceden talimatlar takımı birkaç metre kaydırıyordu; hücumcu takım da son bölgeye dengeli takımdan bir kişi fazla götürüyor, kontra takımı topsuzken savunmacı takım gibi duruyordu.
+
+- **Hücumcu (anlayış 4–5):** Top orta sahayı geçtikçe bekler bindirir (puan başına ~9 m), orta saha ceza sahasına yaklaşır (~6 m). Son üçte birdeki başarı oranı puan başına ×1,065 (önce ×1,025). Bedeli arkada az adamdır: kontra takımı onu en çok cezalandıran rakiptir.
+- **Kontra (derin hat ve defansif anlayış + yüksek tempo, uzun pas ya da "hemen ileri"):** Topsuzken dar ve derin bekler; en hızlı iki hücumcu orta çizgide kalır. Topu kazanınca dört kişi birden koşar, kontra bir aksiyon uzun sürer. Bedeli: önde kalan ikili savunmaya gelmez (rakip ceza sahası önüne daha rahat ulaşır), kontra bitip rakip oturunca atak az adamla ağırlaşır.
+- **Topa sahip olma (kısa pas ve düşük tempo birlikte):** Bekler çizgide yükselir, orta saha topa yaklaşıp üçgen kurar.
+- **Savunmacı (defansif anlayış, acelesiz):** On kişi topun arkasındadır, bekler ve orta saha hücumda geride kalır, kendi yarısında top daha çok uzaklaştırılır. Bedeli az adamla hücumdur.
+- **Ekran:** Genişlik talimatı hücum enini ekranda daha çok açar; derin blok daha dar ve kısadır.
+- "Yerinde kal" denen bek hiçbir kimlikte bindirmez. Derin duran direkt takım (hat 2, tempo ve pas 5) biraz kontracı sayılır.
+- Bütün talimatları dengeli iki takımın maçı 0.58.0 ile birebir aynıdır (gol, şut, kurtarış ve güçlü takım farkı değişmedi). Tiplerin birbirine karşı maçlarında gol ortalaması da aynı kaldı (maç başı 2,86).
+
+Konum kaydından ölçüm (rakip dengeli, tip başına 30 maç; önce → sonra). "Son bölgede" ve "geride": top rakip üçte birdeyken oradaki ve kendi yarısında (55 m'ye kadar) kalan saha oyuncusu. "En ileri": rakip topu orta sahada oynarken en öndeki oyuncunun kendi kalesinden uzaklığı.
+
+| Tip               | Son bölgede   | Geride        | Savunma çizgisi (m) | En ileri (m) | Topla oynama | Pas (maç başı) |
+| ----------------- | ------------- | ------------- | ------------------- | ------------ | ------------ | -------------- |
+| Dengeli           | 2,5           | 4,9           | 25                  | 63           | %50          | 390            |
+| Hücumcu           | 3,4 → **4,7** | 3,7 → **2,7** | 36                  | 68           | %48 → %47    | 369            |
+| Savunmacı         | 2,1 → 2,0     | 6,4 → **7,3** | 13                  | 49 → 48      | %54 → %52    | 418 → 385      |
+| Kontra            | 2,0 → 2,1     | 6,3 → 6,5     | 13 → 14             | 54 → **60**  | %42 → %41    | 335 → 317      |
+| Topa sahip olma   | 3,0 → **4,2** | 4,2 → **3,4** | 27 → 28             | 66           | %56          | 463 → 470      |
+| Pres + yüksek hat | 3,2 → **4,0** | 3,7 → 3,0     | 38                  | 72           | %49          | 384 → 381      |
+
+Tiplerin birbirine karşı puanı (eşit kadrolar; önce hücre başına 500, sonra 400 maç, hata ±0,07; ortalamada ±0,03):
+
+| Tip               | Ortalama puan | En iyi eşleşmesi (sonra) | En kötü eşleşmesi (sonra) |
+| ----------------- | ------------- | ------------------------ | ------------------------- |
+| Kontra            | 1,45 → 1,46   | pres + yüksek hat 1,83   | savunmacı 1,15            |
+| Savunmacı         | 1,41 → 1,43   | pres + yüksek hat 1,58   | topa sahip olma 1,10      |
+| Direkt uzun top   | 1,41 → 1,41   | pres + yüksek hat 1,80   | savunmacı 1,22            |
+| Geniş + orta      | 1,41 → 1,39   | hücumcu 1,52             | direkt uzun top 1,27      |
+| Topa sahip olma   | 1,37 → 1,39   | savunmacı 1,66           | pres + yüksek hat 0,85    |
+| Dengeli           | 1,42 → 1,35   | topa sahip olma 1,40     | kontra 1,27               |
+| Hücumcu           | 1,28 → 1,31   | dengeli, pres 1,41       | kontra 1,12               |
+| Pres + yüksek hat | 1,32 → 1,31   | topa sahip olma 1,95     | kontra 0,96               |
+
+**Akıllı pas ve temiz çıkış (Burak isteği, 2026-12-25, motor 0.61.0; Hamıbıra onayı bekliyor, sayılar öneridir):** Yeni taktik ayarı yok. Kısa pas uzaktaki arkadaşa (22 m'den sonra gitgide) ve önünde rakip duran arkadaşa daha seyrek gider; ceza sahasına giren pasta uygulanmaz. Pasın başarı oranı değişmez, yalnızca kime gittiği değişir. Tutan yerden pasın yolunda kalan savunmacı, ekranda yana açılır. Kendi ceza sahasında çalım azalır, yerine uzaklaştırma artar. Ölçüm (0.60.0 → 0.61.0, maç başına): ekranda rakibin içinden geçen pas ~20 → ~10, 40 m'den uzun kısa pas ~12 → ~9; kendi ceza sahasında riskli oyun da azalır.
+
+**Taktik denetimi (Burak isteği, 2026-12-24, motor 0.60.0; Hamıbıra onayı bekliyor, sayılar öneridir):** Bütün taktik ayarları tek tek uçlarına çekilip dört rakip tipine (dengeli, pres + yüksek hat, derin blok, topa sahip olma) karşı ölçüldü; adları ve ekrandaki açıklamalarıyla karşılaştırıldı. Yeni taktik ayarı yok. Motorun hiç okumadığı ayar çıkmadı; hatalar etkinin büyüklüğünde, yönünde ya da ekranda görünmemesindeydi. Bütün talimatları dengeli iki takımın maçı 0.59.0 ile birebir aynıdır (konum kaydı dahil).
+
+- **Üst üste binen pres:** Kısa pas, düşük tempo ve zayıf teknik presi ayrı ayrı büyütüyor, kısa kurulum ile "topu tut" büyümüş pres üzerinden bir kez daha ceza yiyordu. Presin rakibe göre büyümesine üst sınır kondu (×1,5, `counters.pressStack`); kısa kurulumun pres bedeli 0,25 → 0,11, topu tutunki 0,07 → 0,055, temponun pres payı 0,3 → 0,24.
+- **Kontra hazırlığı acele ister:** Defansif anlayış ve derin hat, tempo ve "top kazanınca" ne olursa olsun kontra artısı veriyordu. Artık tempo ve pas dengedeyken %40'ı, acele eden takımda tamamı geçerlidir; topu tutan takımda sıfırdır (`identity.setupIdle`).
+- **Hücumcu ve yüksek hatlı takım daha az ezilir:** Kontraya açıklık puan başına anlayışta 0,45 → 0,32, hatta 0,3 → 0,18; yüksek hattın uzun topa açıklığı 0,5 → 0,36, derin rakibe eki 0,15 → 0,05; presi kıran tempo 0,03 → 0,02; derin hattın önü ve sabırlı oyunun alçak bloğa artısı 0,2 → 0,17.
+- **Savunmacı takım topu rakibe bırakır:** Defansif anlayış orta sahaya pasında az adamlıdır (puan başına ÷1,3) ve kendi yarısında topu daha çok uzaklaştırır (×1,2 → ×1,6). Dengeliye karşı topla oynaması %52 → %49, pası 385 → 343.
+- **Ön libero yerinde kalır:** Merkez orta saha sayılıp hücumcu takımda ceza sahasına yaklaşıyordu; artık ayrı hattır. Top rakip üçte birdeyken hücumcu 4-3-3'ün ön liberosu 64 → 59 m (dengeli takımda 52 m).
+- **"Yerinde kal" denen oyuncu** takımın hücuma katılımına da uymaz: hücumcu 4-3-3'te orta saha 72 → 65 m (talimatsız 78 m). Hücuma katılım artık taktik gücüyle ölçeklenir.
+- **Canlı emir senaryodan önce gelir:** Penaltı ya da gol sevinci gibi uzun bir adımda dakikası gelmiş emir beklerken senaryo araya girip dizilişi değiştirebiliyordu.
+- **Artısı bedelini aşan ya da yalnız zarar eden seçenekler:** Araya pas nötr rakibe de kazandırıyordu: riski arttı, karşı karşıya kalma payı yüksek hatta kaydı. Sabırlı oyun her rakibe önde başlıyordu: savunma yerleşir, ceza sahasına pas biraz zorlaşır, pozisyon artısı 0,15 → 0,08. Az çalım yalnızca zarardı: pasın başarı oranı ×1,08. Topu tutunca pres yapmayan rakibe karşı kazanç küçüldü.
+- **Düşük pres** kısa pasla girmeye çalışan rakibe ceza sahasını daha çok kapatır (`standOff.entryShort`); tablodaki "topa sahip olmak isteyen rakibe karşı güçlü" sözü zarardan başa başa geldi, hâlâ artı değil.
+- **Ekranda görünmeyen talimatlar:** Dar / geniş savunma ve genişlik talimatı savunma enini (dar 39 m, normal 40, geniş 43; önce fark yoktu), hemen bas / yerine dön ilk 5 saniyeyi, yakın ve çift markaj görevlinin yerini, serbest dolaş topa yaklaşmayı gösterir. Yalnızca görüntüdür, sonucu değiştirmez.
+
+Denetim tablosu. Etki: seçen takımın maç başına puan ya da xG farkı değişimi (talimatla − talimatsız; ana ayarlarda 500 maç, puan ±0,08, xG ±0,06; ayrıntılı talimatlarda 500 maç, puan ±0,08). 0,10 puan kabaca 3–4 kazanma puanıdır; ±0,08'in altı sıfırdan ayrılmaz.
+
+| Ayar                  | Vaat                                                                    | Ölçülen etki (motor 0.60.0)                                                                                         | Durum                                                      |
+| --------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Oyun anlayışı         | Hücumcu adam getirir, kontraya açılır; defansif tersini yapar           | 5: son bölgede 2,6 → 4,5 adam, şut 13,1 → 15,8, yenilen şut 14,8. 1: şut 11,3, topla oynama %48                     | düzeldi                                                    |
+| Pres                  | Yoğun: kısa pasçıyı zorlar, yorar. Düşük: topa sahip olmak isteyene iyi | 5: topa sahip olana xG +0,08, kondisyon 77 → 70, faul 11 → 14. 1: topa sahip olana xG ±0                            | yoğun düzeldi; **düşük zayıf**                             |
+| Savunma hattı         | Yüksek hapseder, uzun topa açık; derin tersine                          | Çizgi 15 / 24 / 35 m. 1: derin bloğa xG +0,07, topa sahip olana −0,15. 5: derin bloğa −0,10                         | düzeldi                                                    |
+| Tempo                 | Hızlı presi kırar, yorar; yavaş alçak bloğu çözer                       | 5: prese xG +0,24, derin bloğa −0,12, kondisyon 74. 1: derin bloğa +0,07, prese −0,13                               | çalışıyor; ekranda açıklaması yok                          |
+| Genişlik              | Geniş: orta, dar savunana iyi. Dar savunur                              | Orta 12 / 19 / 26; hücum eni 41 / 50 / 59 m, savunma eni 36 / 40 / 44 m                                             | ekran düzeldi                                              |
+| Pas stili             | Kısa / uzun                                                             | Pas 454 / 390 / 314. Kısa derin bloğa xG +0,10, prese −0,27; uzun prese +0,28, derin bloğa −0,14                    | çalışıyor; ekranda açıklaması yok                          |
+| Top kazanınca         | Hemen ileri açık rakibe; topu tut pres yapmayana                        | İleri: açık rakibe +0,06, derine −0,19. Tut: pressize +0,11, prese −0,05                                            | düzeldi                                                    |
+| Top kaybedince        | Hemen bas zayıf tekniğe; yerine dön kontracıya                          | Bas: zayıf tekniğe +0,09, iyiye +0,03. Dön: kontracıya +0,01, kısa pasçıya −0,05                                    | ekran düzeldi; yerine dön zayıf                            |
+| Markaj                | Adam adama zayıf tekniğe                                                | Zayıf tekniğe +0,09, iyiye −0,12                                                                                    | çalışıyor                                                  |
+| Ofsayt tuzağı         | Yüksek hat ve iyi okumayla                                              | İyi durumda +0,11, kötüde −0,18                                                                                     | çalışıyor; ekranda ayrıca görünmez                         |
+| Hücum yönü            | Zayıf kanada                                                            | Zayıfa +0,06, güçlüye −0,06                                                                                         | çalışıyor                                                  |
+| Oyun kurulumu         | Kısa pressize, uzun prese karşı                                         | Kısa: +0,09 / prese −0,25. Uzun: +0,10 / iyi stopere −0,08                                                          | çalışıyor                                                  |
+| Sertlik               | Sert top kazanır, kart görür                                            | Faul 7,6 / 10,8 / 14,4; kart 0,9 / 1,7 / 2,8; sertin puan kazancı ölçülemedi (nötre −0,12, zayıf tekniğe −0,03)     | **sertin artısı zayıf**                                    |
+| Son bölge             | Orta, araya pas, ceza sahasına gir                                      | Araya pas yüksek hatta +0,21, nötre +0,07, derine −0,01. Ceza sahasına gir genişe +0,07, nötre −0,17. Orta aç ±0,02 | araya pas düzeldi; **orta aç etkisiz**                     |
+| Şut tercihi           | Vur: şutçu ve kalabalık; sabırlı: açık rakip                            | Vur: +0,11 / +0,15. Sabırlı: nötre +0,06, defansife −0,06                                                           | düzeldi                                                    |
+| Orta tipi             | Erken hızlıya, çizgi açığa, yerden kısaya                               | Erken +0,16; çizgi +0,07; yerden −0,03                                                                              | yerden kes ölçülemedi                                      |
+| Bek bindirmesi        | Dar savunana bindir; kontracıya yerinde kal                             | Bekin yeri 44 → 54 / 37 m. Kontracıya yerinde kal +0,12, nötre −0,17; dar savunana bindir +0,01                     | **bindirmenin artısı ölçülemedi**                          |
+| Hedef forvet          | Kafası iyi forvetle                                                     | +0,20; iyi stopere −0,07                                                                                            | çalışıyor                                                  |
+| Çalım                 | Serbest çalımcıyla; az: kayıp azalır                                    | Serbest çalımcıyla +0,34, zayıfla −0,03. Az: xG −0,10 → 0                                                           | az düzeldi; **serbest hedefin üstünde**                    |
+| Pres yönü             | Zayıf koridora                                                          | İçe +0,15 / −0,24; kanada +0,04 / −0,04                                                                             | çalışıyor                                                  |
+| Savunma genişliği     | Dar merkeze, geniş ortaya                                               | Dar +0,13 / −0,12; geniş +0,04                                                                                      | ekran düzeldi                                              |
+| Ortaya karşı          | Engelle iyi kafaya; davet iyi stoperle                                  | Engelle −0,06; davet: merkezden oynayana +0,11, iyi stoperle −0,07, iyi kafaya −0,23                                | **iki artı ölçülemedi**                                    |
+| Kaleci dağıtımı       | Hızlı, öne çıkmış rakibe                                                | +0,13                                                                                                               | çalışıyor                                                  |
+| Zaman geçir           | Öndeyken süre eritir                                                    | Attığı −0,14, puanı ±0 (güçlü takımla)                                                                              | puana etkisi yok                                           |
+| Duran toplar          | Korner, serbest vuruş, savunması                                        | Hepsi ±0,08 içinde (orta sayısı ve şut yeri değişir)                                                                | doğru okunuyor, **puana etkisi ölçülemeyecek kadar küçük** |
+| Oyuncu talimatları    | İleri çık, yerinde kal, şut, pas, serbest                               | Pasör yıldıza +0,12; golcü orta saha ileri +0,05, şutu zayıf olan −0,10; serbest yaratıcı +0,05                     | yerinde kal düzeldi                                        |
+| Yakın / çift markaj   | Yıldızı keser                                                           | +0,04 / +0,21; sıradan oyuncuya −0,05 / +0,03                                                                       | ekran düzeldi                                              |
+| Rakip talimatı        | Sert gir, pres yap                                                      | +0,00 / +0,01                                                                                                       | **artısı ölçülemedi**                                      |
+| Senaryo ve canlı emir | Skora göre; emir senaryonun önündedir                                   | Sıra hatası vardı                                                                                                   | düzeldi                                                    |
+
+Tiplerin birbirine karşı puanı (eşit kadrolar; önce hücre başına 400 maç, sonra iki ayrı tohumla 400 + 400 maç; hata önce ±0,07, sonra ±0,05):
+
+| Tip               | Ortalama (0.59.0 → 0.60.0) | En iyi eşleşmesi              | En kötü eşleşmesi             |
+| ----------------- | -------------------------- | ----------------------------- | ----------------------------- |
+| Topa sahip olma   | 1,39 → 1,43                | savunmacı 1,66 → 1,67         | pres + yüksek hat 0,85 → 1,14 |
+| Geniş + orta      | 1,39 → 1,40                | hücumcu 1,52 → 1,48           | topa sahip olma 1,35 → 1,31   |
+| Kontra            | 1,46 → 1,39                | pres + yüksek hat 1,83 → 1,70 | savunmacı 1,15 → 1,11         |
+| Direkt uzun top   | 1,41 → 1,39                | pres + yüksek hat 1,80 → 1,63 | savunmacı 1,22 → 1,21         |
+| Hücumcu           | 1,31 → 1,38                | pres + yüksek hat 1,41 → 1,49 | kontra 1,12 → 1,22            |
+| Savunmacı         | 1,43 → 1,38                | kontra 1,57 → 1,57            | topa sahip olma 1,10 → 1,08   |
+| Pres + yüksek hat | 1,31 → 1,35                | topa sahip olma 1,95 → 1,64   | kontra 0,96 → 1,09            |
+| Dengeli           | 1,35 → 1,34                | savunmacı 1,30 → 1,37         | pres + yüksek hat 1,37 → 1,31 |
+
+- En uç eşleşmeler kabaca 19 kazanma puanından 9–11'e indi; hedefin (5–10) üst sınırındadır. Tip ortalamaları 1,31–1,46'dan 1,34–1,43'e daraldı; hiçbir tip her rakibe karşı önde değildir.
+- Dengeli maçta (bütün talimatlar 3) sayılar değişmedi: gol 2,55–2,73 (iki tohum), takım başına şut 13,3. Bütün eşleşmelerde kurtarış %74–75; bir puan iyi takımın bir puan kötüye averajı 1,39 ± 0,04.
+- `sim --archetypes` › "Derin blok + kontra" artık gerçek kontra tanımını oynar (hat 1, tempo 5, uzun pas, hemen ileri); önce yalnız derin bloktu, eski tablolarla doğrudan karşılaştırılmaz.
+- **Karar bekleyenler:** düşük presin topa sahip olmak isteyen rakibe karşı artısı; sert oyunun, bindirmenin, orta açın, ortayı engellemenin ve rakip talimatlarının güçlü durumda ölçülemeyen artısı; duran top seçeneklerinin görünür olup olmayacağı; çalımcı takımda serbest çalımın büyüklüğü. Kural uydurulmadı.
+
 **Savunma okuması, orta ve ikili mücadele (MY denetimi, 2026-12-08, motor 0.35.0; sayılar Hamıbıra onayı, 2026-12-09):** Mevkiye göre ölçümde üç şey daha çıktı: bölge savunması yalnızca pozisyon almaya bakıyordu (müdahale stoperde bile az etkiliydi, pozisyon alma ise her mevkide en önemli özellikti), orta özelliği kanat oyuncusunda bile neredeyse etkisizdi ve ikili mücadelede beceri az sayılıyordu.
 
 - **Savunma okuması:** Rakibin pasını kesme, şuta baskı ve blok artık tek özelliğe değil bir bileşime bakar. Takımın kendi yarı sahasında pozisyon alma ve müdahale eşit, karar verme yarısı kadar sayılır. Rakip yarı sahada (önde baskı) müdahale sayılmaz: çalışkanlık iki pay, pozisyon alma, karar verme ve hız birer pay. Orta bantta ikisinin ortalaması.

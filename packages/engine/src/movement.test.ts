@@ -292,6 +292,8 @@ describe("maçta gerçekçi hareket", () => {
       r.events.forEach((e, i) => {
         if (e.type !== "penalty") return;
         const shot = r.events.slice(i + 1).find((x) => x.type === "shot")!;
+        // Devrenin son saniyesine sıkışan penaltıda aynı anda devre arası gelir: dizilecek süre yok.
+        if (r.events.some((x) => x.type === "halfTime" && x.t === shot.t)) return;
         const f = frameBefore(r.frames, shot.t);
         const right = e.side === "home";
         const spot = right ? L - 110 : 110;
@@ -727,6 +729,11 @@ describe("pas kesme, blok ve duran top (yalnızca görsel)", () => {
         if (e.type !== "longBall" || e.side !== "home" || e.targetPlayerId !== null) return;
         if (e.zone === null || e.zone % 3 !== 0 || won?.type !== "interception") return;
         if (next?.side !== "away" || next.zone === null || next.zone % 3 !== 1) return;
+        // Kurtarılan şuttan ya da kesilen duran top ortasından hemen sonra atılan uzun topta pencereye
+        // önceki vuruşun uçuşu girer.
+        const before = r.events.slice(Math.max(0, i - 2), i);
+        if (before.some((x) => (x.type === "save" || x.type === "cross") && x.t > e.t - 1.5))
+          return;
         seen++;
         const span = r.frames.filter((f) => f.t >= e.t - 0.5 && f.t <= next.t + 0.25);
         // Top yarım saniyede en çok ~21 m gider (en hızlı vuruş: şut hızı × 1,5 esneme; kafayla
@@ -1284,8 +1291,9 @@ describe("ortaya kafa (yalnızca görsel)", () => {
   it("ortadan sonraki şutta top vurana uğrar", () => {
     let n = 0;
     let met = 0;
-    for (const seed of ["header-1", "header-2", "header-3", "header-4", "header-5", "header-6"]) {
-      const r = simulateMatch(A, B, seed);
+    // 120 maçta oran %80 (0.56.0; 0.55.0'da %83). 6 maçta 33 orta var, sonuç şansa takılıyordu.
+    for (let seed = 1; seed <= 24; seed++) {
+      const r = simulateMatch(A, B, `header-${seed}`);
       const F = r.frames as PositionFrame[];
       r.events.forEach((e, k) => {
         const p = r.events[k - 1];

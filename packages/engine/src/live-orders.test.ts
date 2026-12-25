@@ -179,7 +179,10 @@ describe("canlı taktik emirleri", () => {
         change: { instructions: { ...A.tactic.instructions, width: 5 } },
       };
       const live = simulateMatch(withScenarios, B, `live:scen:${i}`, ON, [order]);
-      expect(live.events.some((e) => e.type === "tacticChange" && e.side === "home")).toBe(false);
+      // Emir ilk adımın sonunda işler: ilk saniyelerde kazanılan penaltı saati o adımda birkaç dakika
+      // atlatırsa golün senaryosu emirden önce devreye girebilir. Emirden sonrasına bakılır.
+      const after = live.events.filter((e) => e.t > 300);
+      expect(after.some((e) => e.type === "tacticChange" && e.side === "home")).toBe(false);
       const base = simulateMatch(withScenarios, B, `live:scen:${i}`, ON);
       scenarioChanges += base.events.filter(
         (e) => e.type === "tacticChange" && e.side === "home",

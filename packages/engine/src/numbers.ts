@@ -70,7 +70,7 @@ function presenceOf(formation: Formation): Presence {
       // Kaleci sayılmaz.
       for (let i = 1; i < slots.length; i++) {
         const slot = slots[i]!;
-        const [ax, ay] = attackShape(slot, ROLE_BIAS[slot.role], BALANCED, zx);
+        const [ax, ay] = attackShape(slot, ROLE_BIAS[slot.role], BALANCED, zx, 1);
         a += near(ax - zx, ay - zy, MODEL.numbers.spread);
         const [dx, dy] = defendShape(slot, BALANCED, zx, zy);
         d += behindBall(zx, dx, dy - zy);

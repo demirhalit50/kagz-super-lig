@@ -12,10 +12,20 @@ import { moraleDecay } from "./condition";
 import type { ShotRecord } from "./difficulty";
 import { MODEL } from "./model";
 import { scale, type ChanceQuality } from "./modifiers";
-import { toAbs, type BallPhase, type BrawlSpot, type DuelSpot, type Keyframe } from "./positions";
+import {
+  toAbs,
+  type BallPhase,
+  type BeatenSpot,
+  type CloseDown,
+  type BrawlSpot,
+  type DuelSpot,
+  type Keyframe,
+  type MarkDuty,
+} from "./positions";
 import type { PersonalStyle } from "./play-style";
+import type { PressureLevel } from "./pressure";
 import { Rng } from "./rng";
-import type { TeamShape, TeamState } from "./team";
+import { resolveMarking, type TeamShape, type TeamState } from "./team";
 import type { EngineConfig, EnginePlayer, TacticSnapshot } from "./types";
 import { outputZone, zoneKey, zonePoint, type Zone } from "./zones";
 
@@ -53,6 +63,13 @@ export interface PeriodClock {
   clock: number;
   regulationEnd: number;
   end: number;
+}
+
+/** Şutun çekildiği yer: takıma göreli nokta (sonuca giren) ve görseldeki yeri (mutlak, desimetre). */
+export interface ShotSpot {
+  x: number;
+  y: number;
+  at: [number, number];
 }
 
 /** Maçın değişen durumu. Aksiyonlar (`actions.ts`) bunu günceller. */
@@ -97,21 +114,24 @@ export interface MatchContext {
   counter: number;
   /** Bu atakta yapılan başarılı çalım sayısı (gol zorluk puanı için). */
   possessionDribbles: number;
+  /** Sıradaki aksiyon serbest vuruşun kendisi: vuran topu sürmez, ayağından çıkarır. */
+  deadBall: boolean;
   /** Son şutun kaydı (gol zorluk puanı için). */
   lastShot: ShotRecord | null;
   /**
-   * Ceza sahasında topun ayağa geldiği yer (bkz. `zones.ts` › `boxSpot`): `rank` kaleyi görme
-   * açısının sırası (0–1), `x`, `y` takıma göreli nokta (sonuca giren: xG, gol zorluğu), `at`
-   * görseldeki yeri (mutlak, desimetre); `side` ve `holder` kimin ayağında olduğu. Bir sonraki
-   * adımda aksiyonu bu sıra seçer (çekimin yerine), adım onu tüketir.
+   * Topun ayağa geldiği yer, son bantlarda: `rank` sıradaki aksiyonu seçen çekim (0–1). Ceza
+   * sahasında kaleyi görme açısının sırasıdır (`zones.ts` › `boxSpot`); dışarıda büyükse oyuncu şut
+   * adayıdır. `point`: şutun çekileceği yer (şut adayı değilse null): `x`, `y` takıma göreli (sonuca
+   * giren: xG, gol zorluğu), `at` görseldeki yeri (mutlak, desimetre). `side` ve `holder` topun
+   * kimin ayağında olduğu. Bir sonraki adım onu tüketir.
    */
   spot: {
     rank: number;
-    x: number;
-    y: number;
-    at: [number, number];
+    point: ShotSpot | null;
     side: Side;
     holder: number;
+    /** Topu alanın üstündeki baskı (`pressure.ts`). */
+    pressure: PressureLevel;
   } | null;
   /** Şu anki aksiyon kontra atağın parçası mı (adım başında belirlenir, top kaybında biter). */
   onCounter: boolean;
@@ -126,6 +146,10 @@ export interface MatchContext {
   lossWindow: number;
   /** Şu anki aksiyon o pencerenin içinde mi (adım başında belirlenir). */
   afterLoss: boolean;
+  /** Savunanın presi kırıldı: boşluğun sürdüğü kalan aksiyon sayısı (`pressure.ts`). */
+  beatenWindow: number;
+  /** Şu anki aksiyon o pencerenin içinde mi (adım başında belirlenir). */
+  pressBeaten: boolean;
   score: Score;
   stats: Required<MatchStats>;
   possessionTime: Record<Side, number>;
@@ -141,6 +165,10 @@ export interface MatchContext {
   shapeChanges: { t: number; side: Side; shape: TeamShape }[];
   /** Taktik geçmişi (`MatchResult.tactics`; `tactic-log.ts`). */
   tactics: TacticSnapshot[];
+  /** Yakın ve çift markaj görevleri değiştikçe (görsel; `noteMarking`). */
+  markDuties: MarkDuty[];
+  /** Dakikası gelmiş ama henüz uygulanmamış canlı emri olan taraf mı (`live-orders.ts`). */
+  orderDue: (side: Side) => boolean;
   /** Canlı taktikte oyuncu talimatı değişiklikleri: yuvaya göre yeni talimatlar (o an sahadakilerin). */
   personalChanges: { t: number; side: Side; personal: (PersonalStyle | undefined)[] }[];
   /**
@@ -152,6 +180,10 @@ export interface MatchContext {
   brawls: BrawlSpot[];
   /** İkili mücadeleler (top kapma, faul, çalım; yalnızca görsel hareket için). */
   duels: DuelSpot[];
+  /** Geçilen savunmacılar (yalnızca görsel hareket için; bkz. `BeatenSpot`). */
+  beaten: BeatenSpot[];
+  /** Şut yerindeki oyuncuya çıkışlar (yalnızca görsel; bkz. `CloseDown`). */
+  closeDowns: CloseDown[];
   pending: PendingEvent[];
 }
 
@@ -184,6 +216,7 @@ export function createContext(
     quality: 0,
     counter: 0,
     possessionDribbles: 0,
+    deadBall: false,
     lastShot: null,
     spot: null,
     onCounter: false,
@@ -191,6 +224,8 @@ export function createContext(
     inTransition: false,
     lossWindow: 0,
     afterLoss: false,
+    beatenWindow: 0,
+    pressBeaten: false,
     score: { home: 0, away: 0 },
     stats: {
       possession: { home: 0, away: 0 },
@@ -210,9 +245,13 @@ export function createContext(
     shapeChanges: [],
     tactics: [],
     personalChanges: [],
+    markDuties: [],
+    orderDue: () => false,
     boxWeights: [],
     brawls: [],
     duels: [],
+    beaten: [],
+    closeDowns: [],
     pending: [],
   };
 }
@@ -452,10 +491,24 @@ export const HALF_TIME_ORDER_MINUTE = 45;
  * Canlı emirlerin dakikası (shared `liveOrderTime`): maç saatinin geçen tam dakikası. İlk yarının
  * eklenen süresinde 44'te kalır (45 = devre arası); sonrasında ilk yarının eklenen süresi düşülür.
  */
-export function orderMinute(c: MatchContext): number {
+export function orderMinute(c: MatchContext, minute = c.minute): number {
   return c.periods.length === 1
-    ? Math.min(c.minute, HALF_TIME_ORDER_MINUTE - 1)
-    : c.minute - c.firstHalfAdded;
+    ? Math.min(minute, HALF_TIME_ORDER_MINUTE - 1)
+    : minute - c.firstHalfAdded;
+}
+
+/** Markaj görevlerini yeniden seçer (`team.ts` › `resolveMarking`) ve ekran için kaydeder. */
+export function refreshMarking(c: MatchContext): void {
+  resolveMarking(c.teams.home, c.teams.away);
+  for (const side of ["home", "away"] as const) {
+    const team = c.teams[side];
+    const rival = c.teams[other(side)];
+    const pairs: [number, number][] = [];
+    if (team.markerSlot >= 0) pairs.push([team.markerSlot, rival.markedSlot]);
+    for (const marker of team.doubleMarkers) pairs.push([marker, rival.doubleMarkedSlot]);
+    const last = c.markDuties.filter((d) => d.side === side).at(-1)?.pairs ?? [];
+    if (pairs.join() !== last.join()) c.markDuties.push({ t: c.t, side, pairs });
+  }
 }
 
 /** Duraklama borcu (sn; `MODEL.stoppage.pause`): bir sonraki ölü topta saatten düşer. */

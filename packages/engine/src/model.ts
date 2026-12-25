@@ -19,6 +19,8 @@ type Weights = Record<Action, number>;
 type PerBand = readonly [number, number, number, number, number];
 
 export const MODEL = {
+  /** Kısa pasın alıcısı (bkz. `pass-options.ts` › `passSense`); m ve çarpan. TODO(design) */
+  receiver: { own: 0.5, comfort: 22, fade: 16, floor: 0.06, lane: 4, blocked: 0.3 },
   /**
    * Özellik farklarının merkezi. Saha oyuncuları 10; kaleciler 13 (oyuncu üreticinin ilk 11'deki
    * kalecilerinin ortalaması, birçok takım setinde ~13). xG "ortalama bir kaleciye karşı" gol
@@ -53,17 +55,22 @@ export const MODEL = {
    * çekiyordu (gerçek ~%75–80): orta son bantta şut 11,5 → 16 (pas 32 → 30, çalım 12 → 10); bedeli
    * olarak ceza sahası dışından şut 2,8 → 2 (30 m+ şut %7,6 → %6). Kendi ceza sahasında çalım
    * azaldı (orta 2 → 1, kanat 5 → 2): maç başı ~6 riskli oyun (gerçek ~1–2).
+   * 0.57.0 (Burak isteği): ceza sahasında açı bulan oyuncu vurur, topu altıpasa sürmez: şut 16 → 22,
+   * çalım 10 → 7 (iyi pozisyonda şut payı ~%50 → ~%60). TODO(design): sayılar öneridir, Hamıbıra
+   * onaylayacak.
+   * 0.61.0 (Burak isteği, 2026-12-25): kendi ceza sahasında çalım 1 → 0,3, kanatta 2 → 0,7; yerine
+   * uzaklaştırma. TODO(design): sayılar öneridir.
    */
   actionWeights: {
     central: [
-      { pass: 70, longBall: 24, dribble: 1, cross: 0, shot: 0 },
+      { pass: 70, longBall: 26, dribble: 0.3, cross: 0, shot: 0 },
       { pass: 76, longBall: 14, dribble: 5, cross: 0, shot: 0 },
       { pass: 72, longBall: 9, dribble: 12, cross: 0, shot: 0 },
       { pass: 60, longBall: 4, dribble: 16, cross: 0, shot: 2 },
-      { pass: 30, longBall: 0, dribble: 10, cross: 0, shot: 16 },
+      { pass: 30, longBall: 0, dribble: 7, cross: 0, shot: 22 },
     ] as readonly Weights[],
     wide: [
-      { pass: 72, longBall: 18, dribble: 2, cross: 0, shot: 0 },
+      { pass: 72, longBall: 20, dribble: 0.7, cross: 0, shot: 0 },
       { pass: 72, longBall: 12, dribble: 10, cross: 0, shot: 0 },
       { pass: 68, longBall: 8, dribble: 16, cross: 1.5, shot: 0 },
       { pass: 56, longBall: 2, dribble: 18, cross: 9, shot: 1 },
@@ -136,7 +143,8 @@ export const MODEL = {
      * direkt oynayan rakibe −0,23); hattın bütün bedeli bu üç etkiydi. Derin hat (hat < 3) aynı.
      * Ölçümle ayarlandı; Hamıbıra onayı (2026-12-09).
      */
-    highLineShare: 0.5,
+    // 0.60.0: 0,5 → 0,36; dikine oynayan her takım yüksek hatta karşı hedefin (5–10 puan) üstünde kazanıyordu.
+    highLineShare: 0.36,
     /**
      * Uzun topu atan takım geride bekliyorsa yüksek hat daha çok öne çıkmıştır: atan takımın kendi
      * hattı 3'ün altındaki her kademe için paya bu kadar eklenir (hat 2: 0,65; hat 1: 0,8; en çok
@@ -144,7 +152,8 @@ export const MODEL = {
      * (taktik tipleri tablosunda 1,49 → 1,40; bununla 1,47). Ölçümle ayarlandı; Hamıbıra onayı
      * (2026-12-09).
      */
-    highLineDeep: 0.15,
+    // 0.60.0: 0,15 → 0,05 (aynı neden: kontra – pres + yüksek hat 1,83).
+    highLineDeep: 0.05,
   },
 
   /** Pası alan oyuncunun baskı altında topu kaybetmesi ("kayıp"). */
@@ -266,7 +275,7 @@ export const MODEL = {
    * hedeflerinde (maç seviyesi ve taktik ayarından sonra) ~%2 daha.
    */
   shot: {
-    /** Ayak şutu taban xG: ceza sahası içi pozisyon kalitesine göre (0, 1, 2). */
+    /** Ayak şutu taban xG, penaltı noktasından: pozisyon kalitesine göre (0, 1, 2). */
     boxXg: [0.087, 0.147, 0.26] as readonly number[],
     /** Son bandın kanat koridoru (dar açı): ceza sahası xG'sinin bu kadarı. */
     wideBoxFactor: 0.5,
@@ -302,16 +311,82 @@ export const MODEL = {
      * boşa giden atak azaldı, 2,75 gol: 0,98 → 0,93 (4000 maçta 2,65 gol, %25,2 beraberlik).
      * Ceza sahasının ortasında daha çok şut çekilince (0.51.0) 2,86 gol, %22,6 beraberlik:
      * 0,93 → 0,85 (4000 maçta 2,64 gol, %23,6 beraberlik; #482 dahil).
+     * 0.57.0: ceza sahasında daha çok ama daha uzaktan şut çekiliyor, xG artık vuruşun gerçek
+     * yerinden (`spotGeometry`: penaltı noktasında 1) ve kaleci daha etkili; çarpan 0,85 ile 2,29 gol:
+     * 0,85 → 0,95.
      * Penaltı ve seri penaltı etkilenmez.
      */
-    openPlayOdds: 0.85,
+    openPlayOdds: 1,
     skill: 0.07,
     pressure: 0.03,
     block: { box: 0.16, outside: 0.26, positioning: 0.04 },
     /** Gol olmayan, bloke edilmeyen şutun kaleyi bulma olasılığı. */
     onTarget: 0.38,
     onTargetSkill: 0.05,
-    keeper: 0.07,
+    /**
+     * Kalecinin etkisi (kaleci becerisi ortalamadan her puan farklı olunca gol oranı ÷ ya da
+     * ×(1+k)). 0,07 → 0,09 (0.57.0): iyi kaleci daha çok hissedilir (0,1'de
+     * güçlü ile zayıf takımın farkı da belirgin büyüyordu).
+     */
+    keeper: 0.09,
+    /**
+     * Şut adayı (`actions.ts` › `rangeArrival`): ceza sahası dışında sıradaki kararın çekimi bundan
+     * büyükse top şutun çekileceği yere gelir. Şut payı (en çok ~%10) bunun içinde kalır.
+     */
+    candidate: 0.85,
+  },
+
+  /**
+   * Baskı, pres ve karşılama (`pressure.ts`; GAME_DESIGN › Defans ve pres; motor 0.58.0, Burak
+   * isteği). TODO(design): bütün sayılar öneridir, Hamıbıra onaylayacak.
+   */
+  pressure: {
+    /** Ceza sahasında ve dışındaki şut yerinde topu alanın dibinde rakip olması / boş kalması. */
+    box: { tight: 0.42, free: 0.2 },
+    range: { tight: 0.3, free: 0.3 },
+    /** Karşılayan takım ceza sahasını doldurur (dengeden her basamak eksik pres için). */
+    boxBlock: 0.12,
+    /** Ceza sahası dışında pres yapan şutöre çıkar, karşılayan çıkmaz (basamak başına). */
+    rangePress: 0.25,
+    /** Savunma okuması (puan başına). */
+    reading: 0.03,
+    /** Net pozisyonda (adam geçildi) baskı oranı ÷. */
+    clearChance: 4,
+    /** Pres kırıldıysa baskı oranı ÷: basan oyuncular geride kaldı. */
+    beatenGap: 3,
+    /** Baskı düzeyine göre karar ağırlıkları (0 boş, 1 yanında, 2 dibinde). */
+    choice: [
+      { shot: 1.25, dribble: 0.8 },
+      {},
+      { shot: 0.9, dribble: 0.35, pass: 1.25 },
+    ] as readonly Partial<Record<Action, number>>[],
+    /** Baskı düzeyine göre xG ve blok oranı çarpanı. */
+    shot: [
+      { xg: 1.5, block: 0.45 },
+      { xg: 1, block: 0.95 },
+      { xg: 0.78, block: 1.7 },
+    ] as const,
+    /** Baskı düzeyine göre savunmacının ekranda bıraktığı mesafe (m; yalnızca görsel). */
+    closeGap: [0, 2.2, 0.9] as readonly number[],
+    /** Pres: rakibin kendi yarısında ve ortada kaybettiği top (etkin presin fazlası başına). */
+    highWin: [0.1, 0.12, 0.08] as readonly number[],
+    /** Pres: rakip yarıda kapılan topun hızlı hücuma dönmesi (basamak başına). */
+    highRegain: 0.12,
+    /** Presin tek ileri pasla / çalımla kırılması (basamak başına), beceri ve yorgunluk payı. */
+    beaten: { pass: 0.05, dribble: 0.2 },
+    beatenSkill: 0.06,
+    beatenTired: 0.6,
+    /** Kırılan presten sonra boşluğun sürdüğü aksiyon sayısı. */
+    beatenActions: 3,
+    /** Boşlukta ileri pasın başarı oranı ×(1+k); ceza sahasına girince pozisyonun netleşmesi. */
+    beatenPass: 0.15,
+    beatenQuality: 0.2,
+    /**
+     * Karşılama: bant 3'te şut ve orta payı artar, ceza sahasına pas zorlaşır (basamak başına);
+     * kısa pasla girmeye çalışan rakibe daha çok (pas stilinin her kısa basamağı için `entryShort`
+     * katı; 0.60.0: düşük presin topa sahip olmak isteyen rakibe karşı artısı kaybolmuştu).
+     */
+    standOff: { shot: 0.18, cross: 0.08, entry: 0.02, entryShort: 5 },
   },
 
   /**
@@ -390,6 +465,11 @@ export const MODEL = {
     freeKickShot: 0.35,
     /** Kanattaki serbest vuruşun ortaya çevrilmesi. */
     freeKickCross: 0.5,
+    /**
+     * Hücum bandında kısa oynanan serbest vuruş: geriye ve yana pasın payı açık oyundakinin bu
+     * katına iner, kalanı ileri oynanır. TODO(design): sayı öneridir, Hamıbıra onaylayacak.
+     */
+    freeKickRetreat: 0.45,
   },
 
   /** Ev sahibi avantajı: `homeAdvantage` × bu sayı, başarı oranlarına çarpan olarak eklenir. */
@@ -447,8 +527,11 @@ export const MODEL = {
     manDown: 0.85,
   },
   penalty: {
-    /** Ceza sahası içindeki faul olasılığı, dışarıdakinin bu kadarı. */
-    foulFactor: 0.3,
+    /**
+     * Ceza sahası içindeki faul olasılığı, dışarıdakinin bu kadarı. 0,3 → 0,4 (0.57.0): oyuncu ceza
+     * sahasında topu daha az sürdüğü için penaltı maç başına 0,27'den 0,19'a düşüyordu.
+     */
+    foulFactor: 0.4,
     xg: 0.76,
     skill: 0.03,
   },
@@ -490,7 +573,8 @@ export const MODEL = {
      * Derin hattın önü: ceza sahası çevresine (bant 3) pas derin hatta kolaylaşır. 0.14 → 0,2
      * (0.43.0): derin hat neredeyse bedavaydı (hat 1 ort. +0,03, en kötü rakibe −0,02).
      */
-    lineFront: 0.2,
+    // 0.60.0: 0,2 → 0,17.
+    lineFront: 0.17,
     /** Uzun top derin hatta zorlaşır (koşacak boşluk yok), yüksek hatta kolaylaşır (hat başına). */
     longBallLine: 0.06,
     /** Yüksek hattın arkasına atılan topta hız yarışı (hız farkı × hat yüksekliği). */
@@ -505,21 +589,29 @@ export const MODEL = {
      * presi yiyen takımın tempo talimatı dengeden her puan yüksekse ÷(1+k), düşükse ×(1+k). Hızlı
      * dolaşan top pres gelmeden çıkar; yavaş kuran takım presde top kaptırır. TODO(design): öneri.
      */
-    pressTempo: 0.3,
+    pressTempo: 0.24,
+    /**
+     * Presin karşısındaki takıma göre büyümesinin üst sınırı (0.60.0): kısa pas, düşük tempo ve
+     * zayıf teknik üst üste binince pres üç katına yaklaşıyor, topa sahip olma oyunu yoğun prese
+     * karşı kabaca 19 kazanma puanı yitiriyordu (hedef 5–10).
+     */
+    pressStack: 1.5,
     /**
      * Tempo ve alçak blok (kullanıcı kararı, 2026-12-18; motor 0.45.0): son üçte birde (hedef bant
      * 3–4) pas başarı oranı, rakip ne kadar derinde bekliyorsa (`blockDepth`, 0–1) tempo dengeden her
      * puan düşükse ×(1+k), yüksekse ÷(1+k). Sabırlı takım boşluğu bulur, aceleci takım bloğa çarpar.
      * TODO(design): öneri.
      */
-    tempoBlock: 0.2,
+    // 0.60.0: 0,2 → 0,17.
+    tempoBlock: 0.17,
     /**
      * Presi kıran tempo (kullanıcı kararı, 2026-12-18; motor 0.45.0): yüksek tempolu takım yoğun pres
      * yapan rakibe karşı kendi yarısından ya da orta sahadan (bant 0–2) ileri oynayınca, önde
      * yakalanan rakibe karşı atağın kontraya dönme olasılığı: k × tempo fazlası × pres fazlası
      * (ikisi de dengeden puan; pres yorgunlukla azalır). TODO(design): öneri.
      */
-    tempoBreak: 0.03,
+    // 0.60.0: 0,03 → 0,02.
+    tempoBreak: 0.02,
     /** Presin yorgunlukla zayıflaması: takım ort. kondisyonu bu aralıkta 1'den 0'a iner. */
     pressFreshAt: 80,
     pressSpentAt: 45,
@@ -551,17 +643,58 @@ export const MODEL = {
      */
     counterSetupLine: 0.1,
     /** Kontraya açıklık: topu kaybeden takımın yüksek hattı (kademe başına). */
-    counterExposure: 0.3,
+    // 0.60.0: 0,3 → 0,18; kontranın yüksek hatta karşı üç ayrı artısı üst üste biniyordu.
+    counterExposure: 0.18,
     /**
      * Kontraya açıklık: topu kaybeden takımın hücumcu anlayışı (puan başına). 0.3 → 0,45 (0.43.0):
      * hücumcu anlayışın son üçte birdeki artısıyla (`defence.support`) birlikte bedeli de büyüdü.
      */
-    counterExposureMentality: 0.45,
+    // 0.60.0: 0,45 → 0,32; hücumcu anlayış tiplerin en zayıfıydı.
+    counterExposureMentality: 0.32,
     counterPace: 0.05,
     counterActions: 2,
     counterForward: 0.35,
     counterSuccess: 2,
     counterLongBall: 1.5,
+  },
+
+  /**
+   * Oyun kimliği (`identity.ts`; motor 0.59.0, Burak isteği): talimatların birleşiminden hücuma
+   * katılım ve kontra niyeti. TODO(design): sayılar öneridir (Hamıbıra onayı bekler).
+   */
+  identity: {
+    /** Kontra niyeti: derinliğin (0–1) ağırlığı; hat 2 + anlayış 2 dörtte üç sayılır. */
+    depth: 1.5,
+    /** Kontra niyeti: tempo ve uzun pasın her basamağı, "hemen ileri" talimatı. */
+    urge: 0.3,
+    urgeDirect: 0.5,
+    /** Hücuma katılım topun bu boyları arasında tam değerine çıkar (göreli x). */
+    commitFrom: 0.42,
+    commitTo: 0.72,
+    /** Hücumcu anlayışın her puanı: hat başına ileri kayma (göreli x; 0,01 ≈ 1 m). */
+    commit: { back: 0.025, fullBack: 0.085, holding: 0.02, mid: 0.055, front: 0.015 },
+    /** Defansif anlayışın her puanı: aynı oyuncular bu kadar geride kalır. */
+    stay: { back: 0.01, fullBack: 0.045, holding: 0.015, mid: 0.03, front: 0 },
+    /** Topa sahip olma (`patience` tamken): bekler ve orta saha topla birlikte yükselir. */
+    patient: { back: 0, fullBack: 0.09, holding: 0, mid: 0.02, front: 0 },
+    /** Kontra niyeti tamken kontraya çıkma oranı ×(1+k) ve kontranın süresi (aksiyon) +1. */
+    counterChance: 0.1,
+    /** Kontra hazırlığının, acelesi olmayan (tempo ve pas dengede) derin takımda geçerli payı. */
+    setupIdle: 0.4,
+    counterLong: 0.5,
+    /** Kontra dışında, oturmuş savunmaya: son üçte birde başarı oranı ÷(1+k × niyet) (az adam). */
+    settled: 0.22,
+    /** Defansif anlayış öne az adamla çıkar: kontra dışında, son üçte birde puan başına ÷(1+k). */
+    fewUp: 0.05,
+    /** Aynısı orta sahada: defansif takım topu rakibe bırakır (0.60.0). */
+    fewUpMid: 0.3,
+    /**
+     * Kontracının ileride bıraktığı iki hücumcu savunmaya gelmez: rakibin ceza sahası önüne (bant 3)
+     * pasının oranı ×(1+k × niyet).
+     */
+    outletGap: 0.12,
+    /** Defansif anlayış kendi yarısında topu uzaklaştırır: uzun top ağırlığı puan başına ×(1+k). */
+    clear: 0.6,
   },
 
   /**
@@ -603,11 +736,11 @@ export const MODEL = {
     rushOpen: 0.5,
     /** Topu tut: pencere içinde, kendi yarısında pas başarısı; rakip pres dengeden her puan
      * düşükse ×(1+k), her puan yüksekse ÷(1+k). */
-    holdPress: 0.07,
+    holdPress: 0.055,
     /** Topu tut: kendi yarısında, rakip pres dengeden her puan düşükse pas başarısı ×(1+k). */
-    holdEase: 0.12,
+    holdEase: 0.07,
     /** Topu tut: pencere içinde güvenli pas, başarı oranı ×(1+k). */
-    holdCalm: 0.1,
+    holdCalm: 0.08,
     /** Topu tut: kondisyon kaybı bu oranda azalır. */
     holdRest: 0.04,
     // --- Markaj: adam adama ---
@@ -658,7 +791,7 @@ export const MODEL = {
     buildShort: 0.35,
     buildLong: 2.5,
     /** Kısa kurulum: kendi savunma üçlüsünde pas ve top kontrolü, rakip presine göre (pres başına). */
-    buildPress: 0.25,
+    buildPress: 0.11,
     /**
      * Kısa kurulum: kendi savunma üçlüsünde pas ve top kontrolü, presten bağımsız taban (k).
      * 0.47.0: taban 0 → 0,2, pres 0,18 → 0,25. Önce kısa kurulum kalecinin uzun topunu kesip
@@ -762,11 +895,12 @@ export const MODEL = {
     /** Araya pas: son banda atılan pasın başarısı; rakip hattı dengeden her puan yüksekse ×(1+k), derinse ÷(1+k). */
     throughLine: 0.12,
     /** Araya pas riskli pastır: başarı oranı ÷(1+k). */
-    throughRisk: 0.08,
+    // 0.60.0: 0,08 → 0,16; araya pas nötr rakibe de kazandırıyordu, artısı artık yüksek hatta (`throughChanceLine`).
+    throughRisk: 0.16,
     /** Araya pas tutarsa forvetin savunmanın arkasında kalma olasılığı (taban; hatla ölçeklenir). */
-    throughChance: 0.12,
+    throughChance: 0.072,
     /** Yukarıdaki olasılığın rakip hattına duyarlılığı (hat başına oran). */
-    throughChanceLine: 0.4,
+    throughChanceLine: 1,
     /** Ceza sahasına gir: ceza sahası dışından şut ve orta ağırlığı çarpanı. */
     workShot: 0.75,
     workCross: 0.75,
@@ -860,9 +994,11 @@ export const MODEL = {
     patientLong: 0.45,
     patientBox: 0.7,
     /** Sabırlı: ceza sahasına pasla girince pozisyon kalitesinin artma olasılığı. */
-    patientQuality: 0.15,
+    patientQuality: 0.08,
     /** Sabırlı: kalabalık savunmada ceza sahasına pas zorlaşır (rakibin anlayışı puan başına k). */
     patientCrowd: 0.25,
+    /** Sabırlı oyunda savunma yerleşir: ceza sahasına pas her rakibe karşı ÷(1+k) (0.60.0). */
+    patientSettle: 0.08,
     // --- Orta tipi ---
     /** Erken orta: hücum bandında (bant 3) orta ağırlığı ×, son bantta ×. */
     earlyCross3: 1.35,
@@ -934,6 +1070,8 @@ export const MODEL = {
     /** Serbest / az: çalım ağırlığı ×. */
     freeDribble: 1.6,
     lessDribble: 0.5,
+    /** Az çalım: top pasla taşınır, pas arkadaşı hazırdır; pasın oranı ×(1+k) (0.60.0; önce yalnız zarardı). */
+    lessPass: 0.08,
     /** Serbest: çalım başarısı ÷(1+k) taban, tekniğe (puan başına k) ve kanatta hız farkına (puan başına k) duyarlı. */
     freeCost: 0.06,
     freeSkill: 0.08,
@@ -1107,7 +1245,7 @@ export const MODEL = {
      * hücumcu anlayış yalnızca şut ve çalım seçimini artırıyordu; hiçbir rakipte belirgin artı yoktu
      * (hücum 5 ort. −0,03), gerideyken hücuma çıkmak bile ±0'dı. Yalnızca hücumcu yönde işler.
      */
-    support: 0.025,
+    support: 0.065,
     /**
      * Bölge savunmasının okuması (pas arası, şut baskısı, blok): savunan takımın kendi bakışından
      * banda göre `defendSkill` payı; kalanı `pressSkill`. Kendi yarı sahasında (bant 0–1) klasik
@@ -1325,6 +1463,13 @@ export const MODEL = {
   duration: {
     action: [2.5, 5] as readonly [number, number],
     tempo: 0.06,
+    /** Ceza sahasına tutan pasın süresi, öbür pasların bu katı: alıcı topu bekletmeden vurur. */
+    boxPass: 0.7,
+    /**
+     * Şut yerine koşu (`actions.ts` › `runIn`): oyuncunun hızı (m/s), topu düzeltmesi ve eklenecek en
+     * çok süre (sn).
+     */
+    run: { speed: 6.5, settle: 1, max: 7 },
     longBallExtra: 1.5,
     /** İkinci top: kafayla uzaklaştırılan topun takım arkadaşına düşmesi (saniye). */
     secondBall: 1.5,
@@ -1364,6 +1509,8 @@ export interface RoleBias {
   /** Hücumda konum kayması: ileri (x, saha boyunun oranı) ve kanattan içe (y). */
   advance: number;
   inside: number;
+  /** "Yerinde kal" denen oyuncu: takımın hücuma katılımına uymaz (`identity.ts` › `commitment`). */
+  holds?: boolean;
 }
 
 const N: RoleBias = {

@@ -137,7 +137,7 @@ describe("taktiklerin birbirini kesmesi: saf fonksiyonlar", () => {
     const pace = { forwardPace: 10, defencePace: 10 };
     const base = counterChance({ regain: B3, lost: B3, ...pace }, 1);
     expect(base).toBeCloseTo(MODEL.counters.counterBase, 6);
-    const deep = ins({ mentality: 1, defensiveLine: 1 });
+    const deep = ins({ mentality: 1, defensiveLine: 1, transition: "direct", tempo: 5 });
     const exposed = ins({ mentality: 5, defensiveLine: 5 });
     expect(counterChance({ regain: deep, lost: exposed, ...pace }, 1)).toBeGreaterThan(3 * base);
     expect(counterChance({ regain: deep, lost: deep, ...pace }, 1)).toBeLessThan(

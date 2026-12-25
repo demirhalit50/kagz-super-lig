@@ -88,6 +88,39 @@ export interface DuelSpot {
   carrier?: number;
 }
 
+/**
+ * Yakın ve çift markaj görevleri (yalnızca görsel): `t`'den sonra `side` takımında kim (yuva) kimi
+ * (rakip yuvası) tutuyor.
+ */
+export interface MarkDuty {
+  t: number;
+  side: Side;
+  pairs: readonly (readonly [marker: number, target: number])[];
+}
+
+/**
+ * Şut yerinde topu alacak rakibe çıkış (yalnızca görsel): `side` savunan takım, `x`, `y` topun
+ * geleceği yer (desimetre), `gap` savunmacının o anda bırakacağı mesafe (m). Kimin çıkacağını hareket
+ * seçer: o yere en yakın duran oyuncu.
+ */
+export interface CloseDown {
+  t: number;
+  side: Side;
+  x: number;
+  y: number;
+  gap: number;
+}
+
+/**
+ * Geçilen savunmacı (yalnızca görsel): çalımda `idx` (0–21), pasla kırılan preste `side`: o an topa
+ * basan oyuncu. Dengesi bozulur, geride kalır, sonra kovalar.
+ */
+export interface BeatenSpot {
+  t: number;
+  side: Side;
+  idx?: number;
+}
+
 /** Takıma göreli (0–1) koordinatı mutlak desimetreye çevirir. */
 export function toAbs(side: Side, fx: number, fy: number): [number, number] {
   return side === "home"
