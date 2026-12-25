@@ -15,7 +15,7 @@ export function contactShadows() {
   const mesh = new THREE.InstancedMesh(
     new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false }),
-    22 * 3 + 4 + 2 + 7,
+    22 * 3 + 4 + 2 + 11,
   );
   mesh.frustumCulled = false;
   const matrix = new THREE.Matrix4();
@@ -28,7 +28,8 @@ export function contactShadows() {
   return { mesh, put };
 }
 
-export function perimeter(names?: { home?: string; away?: string }) {
+/** `opening`: karşı kenarda kulübelerin önündeki pano açıklığının yarısı (m). */
+export function perimeter(names?: { home?: string; away?: string }, opening = 0) {
   const group = new THREE.Group();
   const canvas = document.createElement("canvas");
   canvas.width = 2048;
@@ -69,13 +70,23 @@ export function perimeter(names?: { home?: string; away?: string }) {
   for (const side of [-1, 1]) {
     for (const end of [false, true]) {
       const width = end ? 78 : 118;
-      const geo = new THREE.PlaneGeometry(width, 1.06);
-      const uv = geo.getAttribute("uv");
-      for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * (end ? 3 : 4));
-      const board = new THREE.Mesh(geo, mat);
-      board.position.set(end ? side * 58.8 : 0, 0.52, end ? 0 : side * 38.9);
-      board.rotation.y = end ? (-side * Math.PI) / 2 : side > 0 ? Math.PI : 0;
-      group.add(board);
+      const gap = !end && side < 0 ? opening : 0;
+      // Açıklık varsa pano ortadan ikiye ayrılır; yazıların boyu aynı kalır.
+      for (const part of gap ? [-1, 1] : [0]) {
+        const length = part ? width / 2 - gap : width;
+        const geo = new THREE.PlaneGeometry(length, 1.06);
+        const uv = geo.getAttribute("uv");
+        const repeat = ((end ? 3 : 4) * length) / width;
+        for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * repeat);
+        const board = new THREE.Mesh(geo, mat);
+        board.position.set(
+          end ? side * 58.8 : (part * (width / 2 + gap)) / 2,
+          0.52,
+          end ? 0 : side * 38.9,
+        );
+        board.rotation.y = end ? (-side * Math.PI) / 2 : side > 0 ? Math.PI : 0;
+        group.add(board);
+      }
     }
   }
   const pole = new THREE.CylinderGeometry(0.021, 0.023, 1.55, 8);

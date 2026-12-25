@@ -10,6 +10,8 @@ import { interpolateFrame, lineupsAt } from "../match/replay";
 import { shotList, type Shot } from "./director";
 import { goalParties, type Party } from "./party";
 import { flagCalls, type Flag } from "./assistants";
+import { careScenes, type Care } from "./care";
+import { planFinale, type Finale } from "./finale";
 import { planSwaps, type Swap } from "./swaps";
 import { freeKickWalls, type Wall } from "./wall";
 import {
@@ -82,6 +84,9 @@ export interface Track {
   /** Oyuncu değişiklikleri ve yan hakemlerin bayrakları. */
   swaps: Swap[];
   flags: Flag[];
+  /** Sakatlıkta sağlık ekibi ve maç sonu. */
+  cares: Care[];
+  finale: Finale | null;
 }
 /** Kayıtta topun uzağında kalan vuranın topa ulaşması için yolundan sapması. */
 interface Lunge {
@@ -246,6 +251,8 @@ export function trackOf(frames: PositionFrame[], interval: number): Track {
     shots: [],
     swaps: [],
     flags: [],
+    cares: [],
+    finale: null,
   };
   let i = 0;
   while (i < n) {
@@ -285,9 +292,14 @@ export function trackOf(frames: PositionFrame[], interval: number): Track {
   );
   if (live) {
     track.holds.push(...regretScenes(frames, interval, events, lineups));
-    const changes = planSwaps(frames, interval, events, lineups, track.holds);
+    track.cares = careScenes(frames, interval, events, fouls, track.holds);
+    const changes = planSwaps(frames, interval, events, lineups, track.holds, track.cares);
+    const over = planFinale(frames, interval, events, lineups);
+    track.finale = over.finale;
     track.swaps = changes.swaps;
-    track.holds = [...track.holds, ...changes.holds].sort((a, b) => a.start - b.start);
+    track.holds = [...track.holds, ...changes.holds, ...over.holds].sort(
+      (a, b) => a.start - b.start,
+    );
     track.flags = flagCalls(events, frames, interval).sort((a, b) => a.from - b.from);
   }
   if (live)
@@ -299,6 +311,8 @@ export function trackOf(frames: PositionFrame[], interval: number): Track {
       track.setPieces,
       track.swaps,
       track.flags,
+      track.cares,
+      track.finale,
       (k, side, id) =>
         lineupsAt(lineups, events as MatchEvent[], k)?.[side].find((p) => p.playerId === id)?.slot,
     );
@@ -332,6 +346,8 @@ function append(track: Track, frames: PositionFrame[], interval: number, from: n
       shots: [],
       swaps: [],
       flags: [],
+      cares: [],
+      finale: null,
     };
     flights(own, frames, interval, from, to);
     part = {
@@ -586,6 +602,9 @@ export function legSpot(leg: Leg, t: number): Point {
  * yuvarlanırken temaslar arası düz yol. `interpolateFrame` ile aynı imza.
  */
 export function playFrame(frames: PositionFrame[], t: number, interval = 0.5): PlayFrame | null {
+  // Son düdükten sonra kayıt biter: top durur, sahneler (finale.ts) sürer.
+  const clock = t;
+  t = Math.min(t, (frames.length - 1) * interval);
   const f = interpolateFrame(frames, t, interval);
   // Olayları tanıtılmamış ya da eksik kadrolu kayıtta iz çıkarılmaz.
   if (!f || frames.length < 3 || !plays.has(frames) || f.home.length < 22 || f.away.length < 22)
@@ -632,8 +651,9 @@ export function playFrame(frames: PositionFrame[], t: number, interval = 0.5): P
     const w = 1 - smooth(grip.t + 0.35 * (grip.until - grip.t), grip.until, t);
     out.ball = [out.ball[0] + w * grip.dx, out.ball[1] + w * grip.dy];
   }
-  const holds = active(track.holds, t);
-  applyHolds(holds, out, t, f);
+  const holds = active(track.holds, clock);
+  applyHolds(holds, out, clock, f);
+  out.t = clock;
   if (piece) stageSetPiece(piece, out, t, holds);
   return out;
 }

@@ -25,6 +25,8 @@ import { fromDesign } from "../goal3d/kit";
 import { MatchAtmosphereContext } from "../goal3d/match-weather";
 import type { GoalScene, RenderState } from "../goal3d/scene";
 import { playFrame } from "../goal3d/play-track";
+import { FINALE_SECONDS } from "../goal3d/finale";
+import { useFinaleClock } from "./finale";
 import { eventCountAt, frameTime, mirrorFrame } from "./replay";
 import { KitColorsContext, KitCrestsContext, WornKitsContext, type PitchSlot } from "./Pitch";
 
@@ -61,7 +63,7 @@ export function MatchPitch3D({
   awayName,
   frames,
   interval,
-  t,
+  t: clock,
   swapped,
   events,
   initial,
@@ -104,6 +106,12 @@ export function MatchPitch3D({
   }, [lineups]);
   const actions = useRef<ClipAction[]>([]);
   const last = useRef<{ mode: Angle; t: number; swapped: boolean } | null>(null);
+  // Son düdükten sonra 3D sahne sürer: kutlama ve tokalaşma (goal3d/finale.ts).
+  const end = useMemo(() => {
+    const over = events.filter((e) => e.type === "fullTime").at(-1)?.t;
+    return over !== undefined && (frames.length - 1) * interval >= over - interval ? over : null;
+  }, [events, frames, interval]);
+  const t = clock + useFinaleClock(clock, ready ? end : null, FINALE_SECONDS);
   const second = Math.floor(t);
   const motion = useMemo(
     () => motionWindow(events, initial, frames, interval, second, swapped),

@@ -113,8 +113,10 @@ function pathOf(
       let [tx, ty] = trail(frames, interval, t);
       if (foul && t > foul.t + WHISTLE && t < foul.resume - 4) {
         const away = Math.max(1, Math.hypot(x - foul.x, y - foul.y));
-        tx = foul.x + ((x - foul.x) / away) * NEAR_FOUL;
-        ty = foul.y + ((y - foul.y) / away) * NEAR_FOUL;
+        // Sakatlıkta sağlık ekibine yer açar.
+        const near = foul.resume - foul.t > 80 && t > foul.t + 9 ? NEAR_FOUL * 2.6 : NEAR_FOUL;
+        tx = foul.x + ((x - foul.x) / away) * near;
+        ty = foul.y + ((y - foul.y) / away) * near;
       }
       while (row < walls.length && walls[row]!.kick + 1.8 <= t) row++;
       const wall = walls[row];

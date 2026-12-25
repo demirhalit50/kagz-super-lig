@@ -179,6 +179,8 @@ export function buildStands(
   people: THREE.BufferGeometry[] = [],
   lowPower = false,
   endGap = END_GAP,
+  /** Tribün dışında oturanlar (kulübe). */
+  extra: Seat[] = [],
 ): Stands {
   const group = new THREE.Group();
   group.name = "stands";
@@ -223,7 +225,7 @@ export function buildStands(
   }
 
   // Seyirci: pozlara göre birkaç InstancedMesh; renk forma renginden, zıplama gölgelendiricide.
-  const seats = crowdSeats(endGap);
+  const seats = [...crowdSeats(endGap), ...extra];
   const poses = (people.length ? people : [fallbackPerson()]).map((g) => markParts(g));
   const simple = [farPerson(), farPerson(true)];
   const uniforms = { uCheer: { value: 0 }, uTime: { value: 0 } };
