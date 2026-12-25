@@ -121,6 +121,7 @@ describe("yapılacaklar ve kısayol grupları", () => {
     seasonGoal: null,
     goalOfWeek: null,
     awards: null,
+    trades: 0,
   };
 
   it("bekleyen işler sayılır; oy ve hedef bekleyen sayfalar işaretlenir", () => {
@@ -171,9 +172,13 @@ describe("yapılacaklar ve kısayol grupları", () => {
   it("menajer: yapılacaklar listesi; basın toplantısı satırı pencereyi açar", async () => {
     await api.login({ body: { email: mockUser.email, password: MOCK_PASSWORD } });
     renderHome();
-    const todos = await screen.findByRole("region", { name: /Yapılacaklar/ }, { timeout: 5000 });
+    const todos = await screen.findByRole(
+      "region",
+      { name: /Seni bekleyenler/ },
+      { timeout: 5000 },
+    );
     const row = await within(todos).findByRole("button", { name: /Basın toplantısı/ });
-    expect(row).toHaveTextContent("3 soru bekliyor");
+    expect(row).toHaveAccessibleName(/3 soru bekliyor/);
     // Sorular sayfada değil: yalnızca pencerede.
     expect(screen.queryByRole("button", { name: "Cevabı ver" })).not.toBeInTheDocument();
     expect(

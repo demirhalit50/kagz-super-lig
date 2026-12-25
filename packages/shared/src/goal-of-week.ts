@@ -75,6 +75,30 @@ export const GoalOfWeekWinnerSchema = z
 export type GoalOfWeekWinner = z.infer<typeof GoalOfWeekWinnerSchema>;
 
 /**
+ * Haftanın en sert şutu (Burak isteği, 2026-12-24): haftanın lig maçlarındaki isabetli (gol ya da
+ * kurtarış) en hızlı şut. Oylama ve ödül yok; hız gösterim değeridir (`shot-speed.ts`).
+ */
+export const HardestShotSchema = z
+  .object({
+    season: z.number().int().min(1),
+    week: z.number().int().min(1),
+    fixtureId: IdSchema,
+    /** Şutun sonucunun maç saati (sn): tekrar bu ana bağlanır. */
+    t: z.number().min(0),
+    minute: z.number().int().min(0),
+    added: z.number().int().min(1).optional(),
+    clubId: IdSchema,
+    opponentClubId: IdSchema,
+    playerId: IdSchema,
+    playerName: z.string(),
+    outcome: z.enum(["goal", "save"]),
+    kmh: z.number().int().min(0),
+    meters: z.number().int().min(0),
+  })
+  .strict();
+export type HardestShot = z.infer<typeof HardestShotSchema>;
+
+/**
  * `current`: maçları bitmiş en son hafta (açık ya da yeni kapanmış); henüz hiç yoksa null.
  * `winners`: bu sezonun kapanmış haftalarının kazananları, en yeniden eskiye.
  */
@@ -82,6 +106,8 @@ export const GoalOfWeekOverviewSchema = z
   .object({
     current: GoalOfWeekSchema.nullable(),
     winners: z.array(GoalOfWeekWinnerSchema),
+    /** `current` haftasının en sert şutu; ölçülebilen isabetli şut yoksa null. */
+    hardestShot: HardestShotSchema.nullable().optional(),
   })
   .strict();
 export type GoalOfWeekOverview = z.infer<typeof GoalOfWeekOverviewSchema>;

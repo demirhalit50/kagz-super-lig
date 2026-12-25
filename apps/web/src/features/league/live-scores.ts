@@ -29,3 +29,10 @@ export function liveScoreOf(
     ? m
     : undefined;
 }
+
+/** Canlı haftada, maçlar şu anki skorla biterse puan tablosu; canlı maç yoksa boş. */
+export function useRoundLiveTable(fixtures: readonly Fixture[]) {
+  const liveId = fixtures.find((f) => f.status === "live")?.id ?? "";
+  const round = useLiveRound(liveId, liveId !== "");
+  return liveId && !round.isError ? round.data?.standings?.rows : undefined;
+}

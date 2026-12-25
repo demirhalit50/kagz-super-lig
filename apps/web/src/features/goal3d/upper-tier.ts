@@ -4,11 +4,22 @@ import type { Kit } from "./players";
 
 // Üst tribündeki küçük siluetler aynı atlasa çizilir. Dört kenar ve köşeler
 // tek geometri kullanır, uzak sıralar için iskelet ya da ayrı ışık gerekmez.
-function terraceMap(kit: Kit, name?: string) {
+/** Üst tribünün koltuk düzeni: doku ve önündeki insanlar aynı ızgarayı paylaşır. */
+export const TIER = { rows: 21, seats: 56, repeat: 18, depth: 16, from: 2.67, to: 13 };
+
+function terraceMap(kit: Kit, name: string | undefined, low: boolean, painted: boolean) {
   const canvas = document.createElement("canvas");
-  canvas.width = 1024;
-  canvas.height = 512;
+  // Çizim 1024×512 ölçüsündedir; güçlü cihazda iki kat keskin.
+  const scale = low ? 1 : 2;
+  canvas.width = 1024 * scale;
+  canvas.height = 512 * scale;
   const ctx = canvas.getContext("2d")!;
+  ctx.scale(scale, scale);
+  const oval = (x: number, y: number, rx: number, ry: number) => {
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+  };
   let seed = 43;
   const random = () => (seed = Math.imul(seed, 16807) >>> 0) / 4294967296;
   ctx.fillStyle = "#121d29";
@@ -37,21 +48,52 @@ function terraceMap(kit: Kit, name?: string) {
         continue;
       }
       if (r > 13 && j % 28 >= 12 && j % 28 <= 17) continue;
+      if (!painted) {
+        // İnsanlar ayrı çizilir (upper-crowd.ts): burada koltukları durur.
+        ctx.fillStyle = kit.primary;
+        ctx.fillRect(x - 6, y - 3, 12, 11);
+        ctx.fillStyle = "rgba(4,9,18,.62)";
+        ctx.fillRect(x - 6, y - 3, 12, 11);
+        continue;
+      }
       if (random() < 0.055) continue;
-      const top = y + random() * 6;
-      ctx.fillStyle = shirts[Math.floor(random() * shirts.length)]!;
-      ctx.fillRect(x - 7, top, 14, 17);
-      ctx.fillStyle = faces[Math.floor(random() * faces.length)]!;
-      ctx.fillRect(x - 4, top - 8, 8, 9);
-      if (random() < 0.15) ctx.fillRect(x + 6, top - 10, 3, 14);
+      const top = y + random() * 5;
+      const shirt = shirts[Math.floor(random() * shirts.length)]!;
+      const face = faces[Math.floor(random() * faces.length)]!;
+      const up = random();
+      // Kalkan kollar gövdenin arkasında.
+      ctx.lineCap = "round";
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = shirt;
+      for (const s of up < 0.16 ? [-1, 1] : up < 0.3 ? [1] : []) {
+        ctx.beginPath();
+        ctx.moveTo(x + s * 6, top + 5);
+        ctx.lineTo(x + s * 8.5, top - 9);
+        ctx.stroke();
+        ctx.fillStyle = face;
+        oval(x + s * 8.6, top - 11, 1.8, 2);
+      }
+      // Omuzları yuvarlak gövde.
+      ctx.fillStyle = shirt;
+      oval(x, top + 6, 7.4, 6);
+      ctx.fillRect(x - 6.4, top + 6, 12.8, 12);
+      if (random() < 0.3) {
+        ctx.fillStyle = random() < 0.5 ? kit.secondary : kit.primary;
+        ctx.fillRect(x - 4.4, top + 0.4, 8.8, 2.6);
+      }
       ctx.fillStyle = random() > 0.16 ? "#201c20" : "#765d42";
-      ctx.fillRect(x - 4, top - 9, 8, 4);
-      ctx.fillStyle = "rgba(5,12,22," + (0.15 + random() * 0.45) + ")";
-      ctx.fillRect(x - 8, top - 9, 16, 26);
+      oval(x, top - 5.4, 4.3, 4.6);
+      ctx.fillStyle = face;
+      oval(x, top - 3.6, 3.5, 4.2);
+      // Kişiden kişiye ışık farkı ve omuz altı gölgesi.
+      ctx.fillStyle = "rgba(5,12,22," + (0.08 + random() * 0.34) + ")";
+      ctx.fillRect(x - 8, top - 10, 16, 28);
+      ctx.fillStyle = "rgba(5,12,22,.3)";
+      ctx.fillRect(x - 8, top + 10, 16, 8);
     }
   }
   const shade = ctx.createLinearGradient(0, 0, 0, 440);
-  shade.addColorStop(0, "rgba(5,12,20,.89)");
+  shade.addColorStop(0, "rgba(5,12,20,.74)");
   shade.addColorStop(1, "rgba(8,17,28,.12)");
   ctx.fillStyle = shade;
   ctx.fillRect(0, 0, 1024, 440);
@@ -99,6 +141,9 @@ export function upperTier(
   away: Kit,
   names?: { home?: string; away?: string },
   endGap = END_GAP,
+  lowPower = false,
+  /** Seyirci dokuya boyanır; değilse `upper-crowd.ts` ayrıca çizer. */
+  painted = true,
 ) {
   const vertices: number[] = [],
     uv: number[] = [],
@@ -112,7 +157,7 @@ export function upperTier(
   const mats = [home, away].map(
     (kit, i) =>
       new THREE.MeshBasicMaterial({
-        map: terraceMap(kit, i ? names?.away : names?.home),
+        map: terraceMap(kit, i ? names?.away : names?.home, lowPower, painted),
         toneMapped: false,
       }),
   );
@@ -152,8 +197,8 @@ export function upperTier(
       }
     }
     const team = side === 1 ? 1 : 0;
-    // Alt sıradaki ayakta seyircilerin arasından oturanlar görünür.
-    strip(0, 0.87, start, base + 1.02, team, 0.19, 0.6);
+    // Alt tribünün arka duvarı: son sıranın üstünden dışarısı görünmesin.
+    strip(start, 0, start, base + 1.02, 2);
     strip(start, base + 1.02, start, base + 2.67, team, 0, 0.137);
     strip(start, base + 2.67, start + 16, base + 13, team, 0.137, 1);
     strip(start + 16, base + 13, start + 16, base + 15, 2);

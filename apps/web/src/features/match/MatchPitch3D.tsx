@@ -23,8 +23,11 @@ import { motionWindow } from "../goal3d/motion";
 import type { ClipAction } from "../goal3d/clip";
 import { fromDesign } from "../goal3d/kit";
 import { MatchAtmosphereContext } from "../goal3d/match-weather";
+import { MatchMascotsContext } from "../goal3d/mascot-context";
 import type { GoalScene, RenderState } from "../goal3d/scene";
 import { playFrame } from "../goal3d/play-track";
+import { FINALE_SECONDS } from "../goal3d/finale";
+import { useFinaleClock } from "./finale";
 import { eventCountAt, frameTime, mirrorFrame } from "./replay";
 import { KitColorsContext, KitCrestsContext, WornKitsContext, type PitchSlot } from "./Pitch";
 
@@ -61,7 +64,7 @@ export function MatchPitch3D({
   awayName,
   frames,
   interval,
-  t,
+  t: clock,
   swapped,
   events,
   initial,
@@ -81,6 +84,7 @@ export function MatchPitch3D({
   const { home: homeColor, away: awayColor } = useContext(KitColorsContext);
   const crests = useContext(KitCrestsContext);
   const atmosphere = useContext(MatchAtmosphereContext);
+  const mascots = useContext(MatchMascotsContext);
   const home = worn?.home,
     away = worn?.away;
   const kits = useMemo(() => {
@@ -104,6 +108,12 @@ export function MatchPitch3D({
   }, [lineups]);
   const actions = useRef<ClipAction[]>([]);
   const last = useRef<{ mode: Angle; t: number; swapped: boolean } | null>(null);
+  // Son düdükten sonra 3D sahne sürer: kutlama ve tokalaşma (goal3d/finale.ts).
+  const end = useMemo(() => {
+    const over = events.filter((e) => e.type === "fullTime").at(-1)?.t;
+    return over !== undefined && (frames.length - 1) * interval >= over - interval ? over : null;
+  }, [events, frames, interval]);
+  const t = clock + useFinaleClock(clock, ready ? end : null, FINALE_SECONDS);
   const second = Math.floor(t);
   const motion = useMemo(
     () => motionWindow(events, initial, frames, interval, second, swapped),
@@ -145,12 +155,16 @@ export function MatchPitch3D({
       // hızı düşerse çözünürlüğü kendisi indirir (goal3d/scene.ts › otomatik kalite, 2026-12-21).
       const smoothEdges = true;
       if (!el.getContext("webgl2", { antialias: smoothEdges })) throw new Error("WebGL 2");
-      const [{ createGoalScene }, { loadGoalAssets }] = await Promise.all([
+      const [{ createGoalScene }, { loadGoalAssets }, { prepareKits }] = await Promise.all([
         import("../goal3d/scene"),
         import("../goal3d/assets"),
+        import("../goal3d/kit-ready"),
       ]);
       if (closed) return;
-      const assets = await loadGoalAssets();
+      const [assets] = await Promise.all([
+        loadGoalAssets(),
+        prepareKits([kits.home, kits.away], lowPower),
+      ]);
       if (closed) return;
       const view = createGoalScene(
         el,
@@ -161,6 +175,7 @@ export function MatchPitch3D({
           lowPower,
           continuous: true,
           atmosphere,
+          mascots,
           scorer: null,
           goalX: PITCH_LENGTH,
           actions: actions.current,
@@ -190,7 +205,7 @@ export function MatchPitch3D({
       scene.current = null;
       last.current = null;
     };
-  }, [kits, onFail, homeName, awayName, atmosphere]);
+  }, [kits, onFail, homeName, awayName, atmosphere, mascots]);
   const [sizeVersion, redraw] = useState(0);
   useLayoutEffect(() => {
     if (!scene.current || !ready) return;

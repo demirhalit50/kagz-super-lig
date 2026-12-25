@@ -74,3 +74,5 @@ export * from "./loan";
 export * from "./seal";
 export * from "./live-scout";
 export * from "./live-round";
+export * from "./plan-review";
+export * from "./shot-speed";

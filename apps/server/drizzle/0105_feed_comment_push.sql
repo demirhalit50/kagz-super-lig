@@ -1,0 +1,1 @@
+ALTER TABLE "push_preferences" ADD COLUMN "feed_comment" boolean DEFAULT true NOT NULL;

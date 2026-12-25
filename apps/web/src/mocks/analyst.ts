@@ -5,8 +5,11 @@
  */
 import { Rng, autoPickTactic, generateName, startingElevenStrength } from "@kagz/engine";
 import {
+  DEFAULT_PLAN_RULES,
   TEAM_INSTRUCTION_REVEAL_ORDER,
   analystReportLevel,
+  planReview,
+  toPlanEvent,
   type AnalystAttributes,
   type AnalystCandidate,
   type AnalystMatchReport,
@@ -16,6 +19,8 @@ import {
   type ClubAnalyst,
   type Fixture,
   type Flank,
+  type PlanReview,
+  type PlanRow,
   type RevealedTactic,
   type SavedTactic,
   type Tactic,
@@ -23,7 +28,14 @@ import {
 } from "@kagz/shared";
 import { shortlistRefreshesAt, weekOf, type ScoutNetworkEffect } from "./coach";
 import { nextFixture } from "./condition";
-import { clubs, fixturesWithScores, playersByClub, quickResult } from "./data";
+import {
+  clubs,
+  fixturesWithScores,
+  liveOrdersOf,
+  matchTactic,
+  playersByClub,
+  quickResult,
+} from "./data";
 import { addTransaction, currentSeason, round } from "./economy";
 
 interface Contract {
@@ -271,15 +283,15 @@ export function analystMatchReport(clubId: string, fixture: Fixture): AnalystMat
   const goals = r.events.filter((e) => e.type === "goal" && e.zone !== null);
   const deep = level >= 2;
   const full = level >= 3;
-  const rng = new Rng(`kagz-mock-analyst-report-${fixture.id}-${clubId}`);
-  const worked = ["Kanat bindirmeleri rakibi zorladı", "Orta saha pres ile top kazandı"];
-  const didnt = ["Savunma arkasına atılan toplara geç kalındı", "Duran toplarda markaj kaçtı"];
+  const plan = full ? (clubPlanReview(clubId, fixture)?.rows ?? []) : [];
+  const said = (tone: PlanRow["tone"]) =>
+    plan.filter((p) => p.tone === tone).map((p) => `${p.title}: ${p.text}`);
   return {
     fixtureId: fixture.id,
     clubId,
     analystId: analyst.id,
     level,
-    summary: `${own}-${opp} ${result}. ${own > opp ? "Plan çoğunlukla tuttu." : "Rakip daha etkiliydi."}`,
+    summary: `${own}-${opp} ${result}. ${r.stats.xg[side] > r.stats.xg[home ? "away" : "home"] ? "Daha çok pozisyon bulduk." : "Rakip daha çok pozisyon buldu."}`,
     best: best
       ? { playerId: best.playerId, name: nameOf(best.playerId), rating: best.rating }
       : null,
@@ -304,10 +316,45 @@ export function analystMatchReport(clubId: string, fixture: Fixture): AnalystMat
           .filter((i) => i.side === side)
           .map((i) => `${nameOf(i.playerId)} ${i.minute}. dakikada sakatlandı (${i.matches} maç)`)
       : null,
-    worked: full ? [worked[rng.int(0, 1)]!] : null,
-    didntWork: full ? [didnt[rng.int(0, 1)]!] : null,
+    worked: full ? said("plus") : null,
+    didntWork: full ? said("minus") : null,
     suggestion: full ? "Sıradaki maçta tempoyu bir kademe düşürüp kondisyonu koru." : null,
   };
+}
+
+/** "Planın tuttu mu?" kartı: gerçek hesap (shared `planReview`), mock maçın olaylarıyla. */
+export function clubPlanReview(clubId: string, fixture: Fixture): PlanReview | null {
+  const mine = (f: Fixture) => f.homeClubId === clubId || f.awayClubId === clubId;
+  if (fixture.status !== "played" || fixture.forfeit || !mine(fixture)) return null;
+  const sideOf = (f: Fixture) => (f.homeClubId === clubId ? "home" : "away");
+  const analyst = analystOf(clubId);
+  const level = analyst ? analystReportLevel(analyst.attributes.matchReading) : 0;
+  const side = sideOf(fixture);
+  const r = quickResult(fixture);
+  const review = planReview({
+    side,
+    tactic: matchTactic(clubId),
+    orders: liveOrdersOf(fixture.id),
+    events: r.events.map(toPlanEvent),
+    goalsFor: r.score[side],
+    goalsAgainst: r.score[side === "home" ? "away" : "home"],
+    level,
+    recent:
+      level >= DEFAULT_PLAN_RULES.recentFromLevel
+        ? fixturesWithScores()
+            .filter(
+              (f) =>
+                f.status === "played" &&
+                !f.forfeit &&
+                mine(f) &&
+                f.scheduledAt < fixture.scheduledAt,
+            )
+            .slice(-DEFAULT_PLAN_RULES.recentMatches)
+            .map((f) => ({ side: sideOf(f), events: quickResult(f).events.map(toPlanEvent) }))
+        : [],
+    rules: DEFAULT_PLAN_RULES,
+  });
+  return review && { fixtureId: fixture.id, clubId, ...review };
 }
 
 /** Rakip raporu; analist ya da sıradaki maç yoksa null. */

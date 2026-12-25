@@ -1,5 +1,6 @@
 import { PITCH_LENGTH, PITCH_WIDTH, type PositionFrame, type Side } from "@kagz/shared";
 import type { ClipAction } from "./clip";
+import type { PlayFrame } from "./play-track";
 import { drivePath } from "./strike";
 
 export interface Delivery {
@@ -330,6 +331,31 @@ export function planAir(
     0,
   );
   path.cross = { start: top.t, x: origin.x, z: origin.z, from: (top.ballHeight ?? 0) / 10, height };
+  const now = (top as PlayFrame).loft;
+  const next = at(top.t + 0.04) as PlayFrame;
+  if (now && next.loft && top.t + 0.04 < release) {
+    // Falsolu orta tepeden alına kendi hızı ve kavisiyle iner. Alıcıdan
+    // uzağa giden hız, topun geri dönmemesi için kısılır.
+    const to = point(next.ball);
+    const seconds = release - top.t;
+    let vx = (to.x - origin.x) / 0.04,
+      vz = (to.z - origin.z) / 0.04;
+    // Alıcı kavisin dışında kaldıysa top son metrelerde keskin dönmesin.
+    const ux = (x - origin.x) / Math.max(0.1, incoming),
+      uz = (z - origin.z) / Math.max(0.1, incoming);
+    const along = Math.max((0.6 * incoming) / seconds, vx * ux + vz * uz);
+    const across = Math.max(-0.5 * along, Math.min(0.5 * along, vz * ux - vx * uz));
+    vx = along * ux - across * uz;
+    vz = along * uz + across * ux;
+    const limit = (1.7 * incoming) / Math.max(0.1, Math.hypot(vx, vz) * seconds);
+    if (limit < 1) {
+      vx *= limit;
+      vz *= limit;
+    }
+    const y = (next.loft.height - now.height) / 0.04;
+    path.cross.from = now.height;
+    path.cross.pace = { x: vx, y, z: vz };
+  }
   a.drive = path;
   a.air = { x, z, height, kind, release, foot, striker: actor };
 }

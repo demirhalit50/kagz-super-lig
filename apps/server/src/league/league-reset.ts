@@ -23,6 +23,7 @@ import {
   developmentDays,
   developmentRuns,
   facilities,
+  youthProspects,
   fixtures,
   loanMatches,
   loans,
@@ -205,12 +206,15 @@ export async function resetLeague(
           youthLineup: null,
           youthSeededSeason: null,
           youthIntakeSeason: null,
+          youthWeek: null,
+          youthWeekAt: null,
           trainingFocus: "balanced",
           trainingUpdatedAt: null,
           youthTrainingFocus: "balanced",
           youthTrainingUpdatedAt: null,
         })
         .where(inArray(clubs.id, keptIds));
+      await tx.delete(youthProspects).where(inArray(youthProspects.clubId, keptIds));
       await tx.delete(facilities).where(inArray(facilities.clubId, keptIds));
       await tx.insert(facilities).values(
         keptIds.flatMap((clubId) => [

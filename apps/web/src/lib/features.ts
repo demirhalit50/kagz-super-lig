@@ -95,6 +95,7 @@ export const FEATURES = {
       "signAnalyst",
       "getAnalystMatchReport",
       "getAnalystOpponentReport",
+      "getPlanReview",
     ],
   },
   scoutNetwork: {
@@ -115,6 +116,8 @@ export const FEATURES = {
       "getYouthTraining",
       "getYouthLeague",
       "saveYouthLineup",
+      "getYouthProspects",
+      "acceptYouthProspect",
       "saveYouthTraining",
       "saveAgeOutDecision",
       "moveSquadPlayer",

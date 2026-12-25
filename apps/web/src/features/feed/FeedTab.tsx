@@ -1,14 +1,61 @@
-import { FEED_POST_KIND_LABELS, FEED_POST_KINDS, type FeedPostKind } from "@kagz/shared";
+import {
+  ApiRequestError,
+  FEED_POST_KIND_LABELS,
+  FEED_POST_KINDS,
+  type Club,
+  type FeedPostKind,
+} from "@kagz/shared";
+import { ArrowLeft } from "lucide-react";
 import { useMemo } from "react";
 import { useSearchParams } from "react-router";
 import { Button } from "@/components/ui/button";
-import { useClubs, useFeed, useMe } from "@/hooks/queries";
+import { useClubs, useFeed, useFeedPost, useGoalOfWeek, useMe } from "@/hooks/queries";
+import { HardestShotCard } from "@/features/goal-of-week/HardestShotCard";
 import { cn } from "@/lib/utils";
 import { ErrorBox, LoadingList } from "@/pages/common";
 import { FeedPostCard } from "./FeedPostCard";
 
 const isKind = (v: string | null): v is FeedPostKind =>
   !!v && (FEED_POST_KINDS as readonly string[]).includes(v);
+
+/**
+ * Bağlantıyla açılan tek paylaşım (bildirim, mesaj ya da ana sayfa kartı; `?paylasim=<kimlik>`):
+ * yorumları açık gelir. Paylaşım kaldırıldıysa kısa bir not.
+ */
+function FocusedPost({
+  postId,
+  clubs,
+  isAdmin,
+  onClose,
+}: {
+  postId: string;
+  clubs: Map<string, Club>;
+  isAdmin: boolean;
+  onClose: () => void;
+}) {
+  const post = useFeedPost(postId, true);
+  const gone =
+    post.error instanceof ApiRequestError &&
+    (post.error.status === 404 || post.error.status === 400);
+  return (
+    <div className="flex flex-col gap-3">
+      <Button variant="ghost" className="h-11 self-start px-2 text-home" onClick={onClose}>
+        <ArrowLeft className="size-4" aria-hidden /> Tüm paylaşımlar
+      </Button>
+      {post.isLoading ? (
+        <LoadingList rows={2} />
+      ) : gone ? (
+        <p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted">
+          Bu paylaşım kaldırılmış.
+        </p>
+      ) : post.data ? (
+        <FeedPostCard post={post.data} clubs={clubs} isAdmin={isAdmin} defaultOpen />
+      ) : (
+        <ErrorBox error={post.error} />
+      )}
+    </div>
+  );
+}
 
 /**
  * Haberler › Sosyal (GAME_DESIGN › Sosyal akış): kurgusal hesapların paylaşımları, beğeni ve
@@ -23,6 +70,7 @@ export function FeedTab() {
   const kind = isKind(kindParam) ? kindParam : undefined;
   const mine = params.get("kulubum") === "1" && !!ownClubId;
   const feed = useFeed({ kind, clubId: mine ? ownClubId : undefined });
+  const gotw = useGoalOfWeek();
   const clubsQuery = useClubs();
   const clubs = useMemo(
     () => new Map((clubsQuery.data ?? []).map((c) => [c.id, c])),
@@ -36,6 +84,19 @@ export function FeedTab() {
     else next.set(key, value);
     setParams(next, { replace: true });
   };
+
+  const focused = params.get("paylasim");
+  if (focused) {
+    return (
+      <FocusedPost
+        key={focused}
+        postId={focused}
+        clubs={clubs}
+        isAdmin={user?.role === "admin"}
+        onClose={() => set("paylasim", null)}
+      />
+    );
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -75,6 +136,8 @@ export function FeedTab() {
           </label>
         )}
       </div>
+
+      {!kind && !mine && <HardestShotCard shot={gotw.data?.hardestShot} clubs={clubs} />}
 
       {feed.isLoading ? (
         <LoadingList rows={4} />

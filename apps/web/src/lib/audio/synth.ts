@@ -70,15 +70,44 @@ function lfo(ctx: BaseAudioContext, rate: number, depth: number, param: AudioPar
   return osc;
 }
 
+/** Uğultunun o anki rengi; hepsi 0–1. */
+export interface CrowdTone {
+  /** Ev sahibinin atağı: coşku. */
+  home: number;
+  /** Deplasmanın atağı: tedirgin uğultu ve ıslık. */
+  away: number;
+  /** Nefes tutma (şut havada). */
+  hush: number;
+}
+
 export interface CrowdBed {
   /** Uğultunun seviyesi (0 = sessiz). */
   level: AudioParam;
+  /** Kulüp parçası çalarken kısma (1 = kısılmıyor). */
+  duck: AudioParam;
+  /** Gerilimi ses rengine uygular (saniyede ~10 kez; yumuşatması çağırandadır). */
+  tone(tone: CrowdTone, now: number): void;
   stop(): void;
 }
 
+/** Uğultu yükselirken / inerken geçen süre (sn): hedefin %95'ine varış. */
+export const TENSION_RISE = 0.8;
+export const TENSION_FALL = 2.5;
+
+/** Bir adım yumuşatma: yükseliş hızlı, iniş yavaş (`dt` gerçek saniye). */
+export function followTension(current: number, target: number, dt: number): number {
+  const seconds = target > current ? TENSION_RISE : TENSION_FALL;
+  return target + (current - target) * Math.exp((-3 * Math.max(0, dt)) / seconds);
+}
+
+/** Sakin uğultunun süzgeci ve tam gerilimde açıldığı yer (Hz): tehlikede ses parlar. */
+const BED_LOWPASS = [2600, 5200] as const;
+
 /**
  * Tribün uğultusu: alçak bir mırıltı, ortada konuşma bandı ve birkaç saniyede bir kabarıp inen
- * dalga. Sürekli çalar; seviyesi `level` ile açılıp kısılır.
+ * dalga. Sürekli çalar; seviyesi `level` ile açılıp kısılır. `tone` ile gerilim eklenir: uğultu
+ * kabarır, perdesi ve parlaklığı açılır; ev atağında "eee" diye coşku, rakip atağında alçak,
+ * titrek bir homurtu ve ıslıklar girer.
  */
 export function createCrowdBed(
   ctx: BaseAudioContext,
@@ -88,8 +117,10 @@ export function createCrowdBed(
   const out = gain(ctx, 0);
   const lowpass = ctx.createBiquadFilter();
   lowpass.type = "lowpass";
-  lowpass.frequency.value = 3200;
-  lowpass.connect(out).connect(destination);
+  lowpass.frequency.value = BED_LOWPASS[0];
+  const boost = gain(ctx, 1);
+  const duck = gain(ctx, 1);
+  lowpass.connect(boost).connect(out).connect(duck).connect(destination);
 
   const layers: { freq: number; q: number; level: number; swell: number; rate: number }[] = [
     { freq: 420, q: 0.7, level: 0.55, swell: 0.08, rate: 0.07 },
@@ -97,21 +128,80 @@ export function createCrowdBed(
     { freq: 1500, q: 2.2, level: 0.14, swell: 0.06, rate: 0.29 },
   ];
   const sources: AudioScheduledSourceNode[] = [];
+  const bands: { filter: BiquadFilterNode; freq: number }[] = [];
+  const band = (freq: number, q: number) => {
+    const filter = bandpass(ctx, freq, q);
+    bands.push({ filter, freq });
+    return filter;
+  };
   for (const layer of layers) {
     const src = noiseSource(ctx, noise);
     const g = gain(ctx, layer.level);
-    src
-      .connect(bandpass(ctx, layer.freq, layer.q))
-      .connect(g)
-      .connect(lowpass);
+    src.connect(band(layer.freq, layer.q)).connect(g).connect(lowpass);
     // Katmanlar gürültünün farklı yerinden başlar: aynı dalga üst üste binmesin.
     src.start(0, Math.random() * noise.duration);
     const wave = lfo(ctx, layer.rate, layer.swell, g.gain);
     wave.start();
     sources.push(src, wave);
   }
+
+  // Gerilim katmanları tek gürültü kaynağını paylaşır; sakinken kazançları sıfırdır.
+  const voices = noiseSource(ctx, noise);
+  voices.start(0, Math.random() * noise.duration);
+  const cheer = gain(ctx, 0);
+  for (const [freq, q, level] of [
+    [620, 3, 0.8],
+    [1150, 4, 0.6],
+    [2400, 4, 0.3],
+  ] as const)
+    voices.connect(band(freq, q)).connect(gain(ctx, level)).connect(cheer);
+  cheer.connect(lowpass);
+
+  const nerves = gain(ctx, 0);
+  const grumble = gain(ctx, 1);
+  voices.connect(band(310, 2.5)).connect(grumble);
+  voices.connect(band(720, 4)).connect(gain(ctx, 0.5)).connect(grumble);
+  const shiver = lfo(ctx, 4.3, 0.22, grumble.gain);
+  shiver.start();
+  grumble.connect(nerves).connect(lowpass);
+  sources.push(voices, shiver);
+
+  // Islıklar: dar bantlı gürültü, her biri kendi hızında kayar ve gelip gider.
+  const whistles = gain(ctx, 0);
+  for (const [freq, slide, swell] of [
+    [2050, 0.31, 0.43],
+    [2480, 0.23, 0.61],
+    [2930, 0.37, 0.29],
+  ] as const) {
+    const filter = bandpass(ctx, freq, 45);
+    const g = gain(ctx, 0.5);
+    voices.connect(filter).connect(g).connect(whistles);
+    const pitch = lfo(ctx, slide, 130, filter.frequency);
+    const come = lfo(ctx, swell, 0.5, g.gain);
+    pitch.start();
+    come.start();
+    sources.push(pitch, come);
+  }
+  // Uğultunun süzgecinden geçmez: kalabalığın üstünde duyulur.
+  whistles.connect(boost);
+
   return {
     level: out.gain,
+    duck: duck.gain,
+    tone: ({ home, away, hush }, now) => {
+      const heat = Math.max(home, away);
+      const breath = 1 - 0.65 * hush;
+      const set = (param: AudioParam, value: number) => {
+        param.cancelScheduledValues(now);
+        param.setTargetAtTime(value, now, 0.05);
+      };
+      set(boost.gain, (1 + 0.9 * home + 0.5 * away) * breath);
+      set(cheer.gain, 1.5 * home ** 1.5 + 0.35 * away ** 1.5);
+      set(nerves.gain, 1.3 * away);
+      set(whistles.gain, 2.2 * away ** 2 * (1 - hush));
+      set(lowpass.frequency, BED_LOWPASS[0] + (BED_LOWPASS[1] - BED_LOWPASS[0]) * heat);
+      for (const b of bands) set(b.filter.frequency, b.freq * (1 + 0.16 * home + 0.07 * away));
+    },
     stop: () => {
       for (const s of sources) {
         try {
@@ -201,6 +291,8 @@ export function playOoh(
   destination: AudioNode,
   when: number,
   big: boolean,
+  /** Seviye çarpanı (küçük fırsatta kısık). */
+  scale = 1,
 ) {
   playVoice(ctx, noise, destination, when, {
     formants: [
@@ -208,7 +300,7 @@ export function playOoh(
       { from: 880, to: 720, q: 5, level: 0.5 },
       { from: 450, to: 400, q: 0.8, level: 0.3 },
     ],
-    peak: big ? 0.75 : 0.45,
+    peak: (big ? 0.75 : 0.45) * scale,
     attack: 0.22,
     hold: big ? 0.7 : 0.35,
     release: big ? 1.6 : 1.1,

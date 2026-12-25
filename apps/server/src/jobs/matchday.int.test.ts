@@ -6,6 +6,7 @@ import {
   replayVerification,
 } from "@kagz/engine";
 import {
+  shotPowers,
   MatchVerificationSchema,
   SECRET_PLAYER_FIELDS,
   visibleAttributes,
@@ -185,6 +186,12 @@ describe.runIf(HAS_TEST_DB)("maç günü işi (gerçek veritabanı)", () => {
     const detail = (await get(`/api/matches/${id}`)).json<MatchDetail>();
     expect(detail.seed).toBe(packet.seed);
     expect(packet.score).toEqual(detail.fixture.score);
+    // Şut hızı gösterimi: vuruş gücü yalnızca maç kadrosu için, girdideki açık özelliklerden.
+    const squad = [...detail.lineups!.home, ...detail.lineups!.away].map((p) => p.playerId);
+    const powers = shotPowers([...packet.input.home.players, ...packet.input.away.players]);
+    expect(detail.shotPowers).toMatchObject(
+      Object.fromEntries(squad.map((id) => [id, powers[id]])),
+    );
     expect(replayVerification(packet)).toMatchObject({ ok: true, sameEngineVersion: true });
     expect(replayVerification({ ...packet, seed: `${packet.seed}x` }).ok).toBe(false);
 

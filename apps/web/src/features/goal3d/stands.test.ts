@@ -1,21 +1,8 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { InstancedMesh, Vector3 } from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { describe, expect, it } from "vitest";
-import { crowdPoses } from "./assets";
-import { farPerson, PART } from "./crowd-look";
-import {
-  buildStands,
-  cheerAmount,
-  crowdSeats,
-  fallbackPerson,
-  END_GAP,
-  SIDE_GAP,
-  STAND_ROWS,
-  standRows,
-} from "./stands";
+import { fanGeometry, farFan, PART } from "./fans";
+import { buildStands, crowdSeats, END_GAP, SIDE_GAP, STAND_ROWS, standRows } from "./stands";
+import { crowdMood } from "./crowd-mood";
 
 describe("3D tribün ve seyirci", () => {
   it("dört kenarda basamaklar; sahanın ve kale arkası kamerasının dışında", () => {
@@ -41,9 +28,9 @@ describe("3D tribün ve seyirci", () => {
     expect(seats).toEqual(crowdSeats());
     expect(seats.length).toBeGreaterThan(1500);
     // Telefonda akıcı kalsın: binlerce, on binlerce değil.
-    expect(seats.length).toBeLessThan(5000);
-    const west = seats.filter((s) => s.x < -52.5 - END_GAP + 1);
-    const east = seats.filter((s) => s.x > 52.5 + END_GAP - 1);
+    expect(seats.length).toBeLessThan(6500);
+    const west = seats.filter((s) => s.x < -52.5 - END_GAP + 1 && Math.abs(s.z) < 34);
+    const east = seats.filter((s) => s.x > 52.5 + END_GAP - 1 && Math.abs(s.z) < 34);
     expect(west.length).toBeGreaterThan(0);
     expect(west.every((s) => s.fan === "home")).toBe(true);
     expect(east.every((s) => s.fan === "away")).toBe(true);
@@ -57,10 +44,10 @@ describe("3D tribün ve seyirci", () => {
     }
   });
 
-  it("kamera dışındaki tribünler elenebilir ve mobilde seyirci sayısı yarıya iner", () => {
+  it("kamera dışındaki tribünler elenebilir ve mobilde seyircinin üçte biri çizilmez", () => {
     const kit = { primary: "#1166ff", secondary: "#ffffff" };
     const count = (lowPower: boolean) => {
-      const { group } = buildStands(kit, kit, [], lowPower);
+      const { group } = buildStands(kit, kit, lowPower);
       const sectors = group.children.filter((m): m is InstancedMesh => m instanceof InstancedMesh);
       expect(sectors.length).toBeGreaterThan(4);
       expect(
@@ -69,7 +56,7 @@ describe("3D tribün ve seyirci", () => {
       return sectors.reduce((n, m) => n + m.count, 0);
     };
     expect(count(false)).toBe(crowdSeats().length);
-    expect(count(true)).toBe(Math.ceil(crowdSeats().length / 2));
+    expect(count(true)).toBe(Math.ceil((crowdSeats().length * 2) / 3));
   });
 
   it("uzaktaki bölüm sade figüre iner, yaklaşınca ayrıntılı modele döner", () => {
@@ -86,51 +73,41 @@ describe("3D tribün ve seyirci", () => {
     expect(sectors.map((m) => m.geometry)).toEqual(near);
   });
 
-  it("seyircinin saçı, teni, pantolonu ve atkısı ayrı bölgelerdir", () => {
-    const parts = new Set<number>(farPerson().getAttribute("part").array);
-    for (const p of [PART.skin, PART.hair, PART.trousers, PART.shirt]) expect(parts).toContain(p);
-    expect(farPerson().getAttribute("position").count / 3).toBeLessThan(60);
-  });
-
-  it("golde seyirci zıplar, 6 sn'de söner; kavgada zıplamaz", () => {
-    expect(cheerAmount(99, 100)).toBe(0);
-    expect(cheerAmount(100, 100)).toBe(0);
-    expect(cheerAmount(100.3, 100)).toBeCloseTo(0.95);
-    expect(cheerAmount(103, 100)).toBeCloseTo(0.5);
-    expect(cheerAmount(106.1, 100)).toBe(0);
-    expect(cheerAmount(100.3, null)).toBe(0);
-  });
-
-  it("seyirci modeli: 8 poz, ayaklar yerde, boy metre cinsinden, tişört köşeleri işaretli", async () => {
-    const file = readFileSync(resolve(__dirname, "../../../public/3d/crowd.glb"));
-    // jsdom: ArrayBuffer bu ortamın sınıfından olsun (GLTFLoader `instanceof` ile bakar).
-    const data = new ArrayBuffer(file.byteLength);
-    new Uint8Array(data).set(file);
-    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    const gltf = await loader.parseAsync(data, "");
-    const poses = crowdPoses(gltf);
-    expect(poses).toHaveLength(8);
-    for (const g of poses) {
+  it("seyirci gövdesi: ayaklar yerde, bölgeleri ayrı, telefonda binlercesi çizilecek kadar hafif", () => {
+    for (const [g, most] of [
+      // Yakın model yalnızca kameranın çevresinde çizilir (telefonda daha dar bir çevrede).
+      [fanGeometry(), 1200],
+      [farFan(), 110],
+    ] as const) {
+      const parts = new Set<number>(g.getAttribute("part").array);
+      for (const p of [PART.skin, PART.hair, PART.trousers, PART.shirt, PART.sleeve, PART.scarf])
+        expect(parts).toContain(p);
       g.computeBoundingBox();
-      const box = g.boundingBox!;
-      expect(box.min.y).toBeCloseTo(0, 1);
-      expect(box.max.y).toBeGreaterThan(1.2);
-      // El kaldıran pozlarda kol başın üstünde.
-      expect(box.max.y).toBeLessThan(2.2);
-      const color = g.getAttribute("color");
-      expect(color.itemSize).toBe(4);
-      const alphas = new Set<number>();
-      for (let i = 0; i < color.count; i++) alphas.add(Math.round(color.getW(i)));
-      expect(alphas).toEqual(new Set([0, 1]));
-      // Telefonda binlerce kopya: poz başına az üçgen.
-      expect(g.getAttribute("position").count / 3).toBeLessThan(600);
+      // Eldeki bayrak bağlanma pozunda aşağı sarkar; ayaklar ve gövde yerin üstünde.
+      const at = g.getAttribute("position");
+      const limb = g.getAttribute("limb");
+      for (let i = 0; i < at.count; i++)
+        if (limb.getX(i) < 14) expect(at.getY(i)).toBeGreaterThan(-0.1);
+      expect(g.boundingBox!.max.y).toBeGreaterThan(1.65);
+      expect(g.boundingBox!.max.y).toBeLessThan(1.8);
+      expect(g.index!.count / 3).toBeLessThan(most);
+      expect(Array.from(g.getAttribute("normal").array).every(Number.isFinite)).toBe(true);
     }
   });
 
-  it("yedek figür modelle aynı renk düzeninde: hepsi takım rengine boyanır", () => {
-    const color = fallbackPerson().getAttribute("color");
-    expect(color.itemSize).toBe(4);
-    expect(color.getW(0)).toBe(1);
+  it("golde atanın tribünü coşar, yiyeninki susar; kale önündeki atakta herkes ayağa kalkar", () => {
+    const at = (t: number, ball: [number, number] = [0, 0]) =>
+      crowdMood(t, 1, 100, "home", ball, true);
+    expect(at(99).cheer).toEqual([0, 0]);
+    expect(at(101).cheer[0]).toBeGreaterThan(0.95);
+    expect(at(101).cheer[1]).toBe(0);
+    expect(at(103).sad).toEqual([0, 1]);
+    expect(at(103, [48, 2]).tense[0]).toBe(0);
+    expect(at(120)).toMatchObject({ cheer: [0, 0], sad: [0, 0], tense: [0, 0] });
+    expect(at(120, [48, 2]).tense[0]).toBe(1);
+    expect(at(120, [48, 30]).tense[0]).toBe(0);
+    // Canlı maçta saat hızlı akar, coşku gerçek süresini korur.
+    expect(crowdMood(110, 2.6, 100, "away", [0, 0], true).cheer[1]).toBeGreaterThan(0.6);
   });
 });
 

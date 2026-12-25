@@ -133,6 +133,7 @@ import {
   analystShortlist,
   analystsPublic,
   clubAnalyst,
+  clubPlanReview,
   fireAnalyst,
   signAnalyst,
 } from "./analyst";
@@ -162,6 +163,7 @@ import {
   addFeedComment,
   deleteFeedComment,
   deleteFeedPost,
+  feedHighlight,
   feedPost,
   findFeedComment,
   listFeed,
@@ -247,11 +249,13 @@ import { mockTacticFamiliarity } from "./tactic-familiarity";
 import { mockTrainingReport } from "./training-report";
 import {
   movePlayer,
+  acceptProspect,
   releaseYouth,
   resetYouth,
   saveDecision,
   saveLineup,
   youthLeague,
+  youthProspects,
   youthSquad,
 } from "./youth";
 import {
@@ -349,6 +353,11 @@ function defaultSettings(): Setting[] {
       "feed.commentCooldownSeconds",
       10,
       "Sosyal akış: bir üyenin art arda iki yorumu arasındaki en kısa süre (saniye)",
+    ),
+    d(
+      "feed.commentNotifyMinutes",
+      30,
+      "Sosyal akış: aynı paylaşıma bu kadar dakika içinde gelen yorumlar tek bildirimde toplanır",
     ),
     d("awards.votingDays", 3, "Sezon sonu ödül oylaması kaç gün açık (son lig maçından sonra)"),
     d("awards.candidates", 5, "Sezon sonu ödüllerinde aday sayısı (Puskás hariç)"),
@@ -1752,6 +1761,7 @@ export const handlers = [
     if (r.error) {
       const message = {
         youth_filler: "Dolgu genç 21 yaşını geçmeden lige satılamaz",
+        youth_weekly: "Haftalık öneriden gelen genç 21 yaşını geçmeden lige satılamaz",
         player_listed: "Havuza konmuş oyuncu satılamaz",
         squad_too_small: "A takımda en az 18 oyuncu kalmalı",
       }[r.error];
@@ -1791,6 +1801,21 @@ export const handlers = [
     const parsed = contract.saveAgeOutDecision.body.safeParse(body);
     if (!parsed.success) return error(400, "bad_request", "Geçersiz karar");
     const r = saveDecision(params.clubId!, params.playerId!, parsed.data.decision);
+    return r.ok ? r.squad : error(r.status, r.code, r.message);
+  }),
+  handle(contract.getYouthProspects, ({ params }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Önerileri yalnızca kulübün sahibi görür");
+    }
+    return youthProspects(params.clubId!);
+  }),
+  handle(contract.acceptYouthProspect, ({ params, body }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Yalnızca kendi PAF'ına genç alabilirsin");
+    }
+    const parsed = contract.acceptYouthProspect.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Geçersiz istek");
+    const r = acceptProspect(params.clubId!, params.prospectId!, parsed.data.releasePlayerId);
     return r.ok ? r.squad : error(r.status, r.code, r.message);
   }),
   handle(contract.getYouthLeague, () => youthLeague()),
@@ -1879,6 +1904,13 @@ export const handlers = [
       return error(404, "not_found", "Maç bulunamadı");
     }
     return analystMatchReport(params.clubId!, f);
+  }),
+  handle(contract.getPlanReview, ({ params }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Raporu yalnızca kulübün sahibi görür");
+    }
+    const f = fixturesWithScores().find((x) => x.id === params.fixtureId);
+    return f ? clubPlanReview(params.clubId!, f) : null;
   }),
   handle(contract.getAnalystOpponentReport, ({ params }) => {
     if (session.user()?.clubId !== params.clubId) {
@@ -2554,6 +2586,11 @@ export const handlers = [
     const q = contract.listFeed.query.safeParse(Object.fromEntries(url.searchParams));
     if (!q.success) return error(400, "bad_request", "Geçersiz süzgeç");
     return listFeed(q.data, me);
+  }),
+  handle(contract.getFeedHighlight, () => {
+    const me = session.user();
+    if (!me) return error(401, "unauthorized", "Giriş yapmalısın");
+    return feedHighlight(me);
   }),
   handle(contract.getFeedPost, ({ params }) => {
     const me = session.user();

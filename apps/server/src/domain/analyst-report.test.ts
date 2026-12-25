@@ -29,31 +29,52 @@ describe("analist raporu hesapları", () => {
     expect(mostCommonFlank([])).toBeNull();
   });
 
-  it("karşı taktik tablosu: yüksek hat uzun topa karşı yaramaz, yoğun pres kısa pasa karşı yarar", () => {
+  const base = {
+    pressedHard: false,
+    xgFor: 1,
+    xgAgainst: 1,
+    goalsFor: 1,
+    goalsAgainst: 1,
+    tired: 0,
+    concededFlank: null,
+    heavyLossGoals: 3,
+  };
+  const press = { key: "pressing", title: "Pres", text: "Önde 14 top kaptın." } as const;
+
+  it("lehe ve aleyhe yazılanlar maçta sayılan satırlardan gelir", () => {
     const r = tacticReview({
-      own: { ...mid, defensiveLine: 5, pressing: 5 },
-      opponent: { ...mid, passingStyle: 5 },
-      xgFor: 1,
-      xgAgainst: 1,
-      goalsFor: 1,
-      goalsAgainst: 1,
-      tired: 3,
-      concededFlank: null,
+      ...base,
+      rows: [
+        { ...press, tone: "plus" },
+        { key: "width", title: "Genişlik", text: "9 ortan boşa gitti.", tone: "minus" },
+      ],
     });
-    expect(r.didntWork.join(" ")).toMatch(/uzun toplarına/);
-    expect(r.didntWork.join(" ")).toMatch(/kondisyonu erken/);
-    expect(r.suggestion).toMatch(/dinlendir/);
-    const short = tacticReview({
-      own: { ...mid, pressing: 5 },
-      opponent: { ...mid, passingStyle: 1 },
+    expect(r.worked).toEqual(["Pres: Önde 14 top kaptın."]);
+    expect(r.didntWork).toEqual(["Genişlik: 9 ortan boşa gitti."]);
+    expect(r.suggestion).toMatch(/Genişlik/);
+  });
+
+  it("4-0 yenilgide övgü yok; sayılar iyi olsa da", () => {
+    const r = tacticReview({
+      ...base,
+      rows: [{ ...press, tone: "plus" }],
       xgFor: 2,
-      xgAgainst: 0.5,
-      goalsFor: 2,
-      goalsAgainst: 0,
-      tired: 0,
-      concededFlank: null,
+      goalsFor: 0,
+      goalsAgainst: 4,
     });
-    expect(short.worked.join(" ")).toMatch(/kısa pasla/);
+    expect(r.worked).toEqual([]);
+    expect(r.didntWork.join(" ")).toMatch(/skora dönmedi/);
+    expect(r.suggestion).not.toMatch(/devam/);
+  });
+
+  it("yoğun preste yorulanlar; eski kayıtta (satır yok) yalnızca xG", () => {
+    const r = tacticReview({ ...base, rows: [], pressedHard: true, tired: 3, xgFor: 2 });
+    expect(r.didntWork.join(" ")).toMatch(/3 oyuncu/);
+    expect(r.worked.join(" ")).toMatch(/xG 2.0/);
+    expect(r.suggestion).toMatch(/dinlendir/);
+  });
+
+  it("karşı taktik önerileri", () => {
     expect(counterSuggestion({ ...mid, pressing: 5 }, null)).toMatch(/presi atla/);
     expect(counterSuggestion(null, "left")).toMatch(/sol kanat/);
   });

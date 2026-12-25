@@ -8,6 +8,7 @@ import {
   type Side,
 } from "@kagz/shared";
 import { interpolateFrame, lineupsAt, sidesSwapped } from "../match/replay";
+import type { Care } from "./care";
 import type { Hold } from "./staging";
 
 /**
@@ -72,6 +73,7 @@ export function planSwaps(
   events: readonly MatchEvent[],
   lineups: MatchLineups | null,
   busy: readonly Hold[],
+  cares: readonly Care[] = [],
 ): { swaps: Swap[]; holds: Hold[] } {
   const swaps: Swap[] = [];
   const holds: Hold[] = [];
@@ -138,6 +140,50 @@ export function planSwaps(
       };
     };
     const base = { side, slot, asked: e.t, before, after };
+    // Sakatlanan zaten kenardadır: orada yer değiştirirler.
+    const care = cares.find(
+      (c) => c.side === side && c.slot === slot && Math.abs(c.resume - e.t) < 1.5,
+    );
+    if (care) {
+      const far = sidesSwapped(e.t, periods) ? 1 : 0;
+      const target = spot(at(Math.min(last, e.t + 6)));
+      const out = e.t + 1.2;
+      const from: 1 | -1 = care.lineX > care.benchX ? 1 : -1;
+      const x = care.lineX - 22 * from;
+      const line = care.lineY;
+      const settled =
+        out + Math.max(2.5, (1.5 * Math.hypot(target[0] - x, target[1] - line)) / IN_PACE);
+      const [rx, ry] = spot(at(e.t));
+      swaps.push({
+        ...base,
+        t: e.t,
+        walk: {
+          x,
+          line,
+          bench: far * PITCH_WIDTH + (far ? 72 : -72),
+          fromX: care.lineX,
+          fromY: line,
+          from,
+          out,
+          settled,
+        },
+      });
+      holds.push({
+        side,
+        slot,
+        start: e.t - 0.001,
+        from: e.t,
+        until: out - 0.4,
+        end: settled,
+        x,
+        y: line,
+        dx: x - rx,
+        dy: line - ry,
+        slideX: 0,
+        slideY: 0,
+      });
+      return;
+    }
     // Kaleci değişikliği kaleyi boş bırakamaz: anında olur.
     for (let t = e.t; slot > 0 && t < deadline; t += 0.5) {
       const walk = plan(t);

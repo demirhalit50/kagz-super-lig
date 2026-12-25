@@ -15,6 +15,7 @@ import {
   type PlayerPublic,
 } from "@kagz/shared";
 import {
+  ArrowLeftRight,
   Building2,
   ChevronRight,
   ClipboardList,
@@ -29,7 +30,7 @@ import {
   Store,
   Wallet,
 } from "lucide-react";
-import { useMemo, useState, type CSSProperties } from "react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { ClubEmblems } from "@/components/ClubEmblems";
 import { KitShowcase } from "@/components/Kit";
@@ -53,6 +54,7 @@ import {
 } from "@/features/squad/squad-groups";
 import { fullName } from "@/features/squad/player-utils";
 import { RivalryCard } from "@/features/derby/Derby";
+import { ScenePhoto } from "@/features/scene/ScenePhoto";
 import { SeasonPositionCard } from "@/features/league/SeasonPositionChart";
 import { toStatusMap, type StatusMap } from "@/features/squad/PlayerStatus";
 import { PortraitClub } from "@/features/squad/SquadPortrait";
@@ -81,7 +83,7 @@ import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { DivisionBadge } from "@/features/league/Divisions";
 import { SegmentedTabs, useTabParam } from "@/components/ui/tabs";
-import { ErrorBox, LoadingList, PageTitle } from "./common";
+import { ErrorBox, LoadingList } from "./common";
 
 /**
  * Kulübüm / kulüp detayı + kadro. `/club` kullanıcının kulübünü, `/clubs/:clubId` herhangi bir
@@ -166,58 +168,54 @@ export function ClubPage() {
 
   return (
     <div>
-      <PageTitle
-        action={
-          clubs.data && (
-            <select
-              aria-label="Kulüp seç"
-              className="min-h-11 max-w-[50%] rounded-md border border-border bg-surface px-2 text-sm"
-              value={clubId ?? ""}
-              onChange={(e) => navigate(`/clubs/${e.target.value}`)}
-            >
-              {clubs.data.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          )
-        }
-      >
-        Kadro
-      </PageTitle>
-
       {loading ? (
         <LoadingList kind="player" />
       ) : club.error ? (
         <ErrorBox error={club.error} />
       ) : club.data ? (
         <>
-          <div
-            className="club-hero mb-4 grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-2 rounded-xl border border-border bg-surface p-3 sm:grid-cols-[auto_1fr_auto]"
-            style={{ "--hero-color": club.data.club.primaryColor } as CSSProperties}
-          >
-            <ClubEmblems club={club.data.club} />
-            {/* Telefonda ad kendi satırında: armaların yanında sıkışıp kesilmesin. */}
-            <div className="order-last col-span-2 min-w-0 sm:order-none sm:col-span-1">
-              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                <h2 className="min-w-0 text-xl leading-tight font-bold [overflow-wrap:anywhere]">
-                  {club.data.club.name}
-                </h2>
-                <DivisionBadge club={club.data.club} />
-              </div>
-              <p className="text-sm text-muted">
-                <OwnerName clubId={club.data.club.id} name={club.data.club.ownerName} /> · Ort. MY{" "}
-                {Math.round(
-                  club.data.players.reduce((s, p) => s + p.currentAbility, 0) /
-                    Math.max(1, club.data.players.length),
-                )}
-              </p>
-              <StadiumName clubId={club.data.club.id} name={club.data.club.stadiumName} />
-              <ClubSponsorLine clubId={club.data.club.id} />
+          <header className="relative isolate -mx-4 -mt-4 mb-3 flex min-h-64 flex-col justify-between overflow-hidden px-4 pt-3 pb-3 md:mx-0 md:mt-0 md:rounded-2xl">
+            <ScenePhoto photo="celebration" color={club.data.club.primaryColor} />
+            <div className="flex items-start justify-between">
+              <SquadCount count={club.data.players.length} />
+              {clubs.data && (
+                <span className="relative inline-flex size-11 items-center justify-center rounded-full bg-black/55 focus-within:ring-2 focus-within:ring-home">
+                  <ArrowLeftRight className="size-5" aria-hidden />
+                  <select
+                    aria-label="Kulüp seç"
+                    className="absolute inset-0 size-full cursor-pointer opacity-0"
+                    value={clubId ?? ""}
+                    onChange={(e) => navigate(`/clubs/${e.target.value}`)}
+                  >
+                    {clubs.data.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </span>
+              )}
             </div>
-            <SquadCount count={club.data.players.length} />
-          </div>
+            <div className="scene-text flex items-end gap-3">
+              <ClubEmblems club={club.data.club} />
+              <div className="min-w-0 flex-1">
+                <h1 className="text-2xl leading-tight font-bold [overflow-wrap:anywhere]">
+                  {club.data.club.name}
+                </h1>
+                <p className="flex flex-wrap items-center gap-x-2 text-sm text-slate-200">
+                  <DivisionBadge club={club.data.club} />
+                  <OwnerName clubId={club.data.club.id} name={club.data.club.ownerName} />
+                  <b className="text-foreground">
+                    Güç{" "}
+                    {Math.round(
+                      club.data.players.reduce((s, p) => s + p.currentAbility, 0) /
+                        Math.max(1, club.data.players.length),
+                    )}
+                  </b>
+                </p>
+              </div>
+            </div>
+          </header>
 
           {!isOwn && ownClubId && !club.data.club.isBot && club.data.club.ownerName && (
             <Link
@@ -228,11 +226,6 @@ export function ClubPage() {
               Dostluk maçı teklif et
             </Link>
           )}
-          <ClubIdentity
-            club={club.data.club}
-            isOwn={isOwn}
-            isAdmin={me.data?.user?.role === "admin"}
-          />
           <SegmentedTabs
             label="Kulüp bölümleri"
             className="mb-4"
@@ -267,7 +260,7 @@ export function ClubPage() {
                 </>
               ) : (
                 <>
-                  {isOwn && tactic.isSuccess && !hasSaved && <NoTacticNotice />}
+                  {isOwn && tactic.isSuccess && !hasSaved && <AutoLineupNotice hasSaved={false} />}
                   <SquadView
                     players={club.data.players}
                     status={status}
@@ -280,6 +273,15 @@ export function ClubPage() {
             </PortraitClub.Provider>
           ) : (
             <>
+              <div className="mb-4">
+                <StadiumName clubId={club.data.club.id} name={club.data.club.stadiumName} />
+                <ClubSponsorLine clubId={club.data.club.id} />
+              </div>
+              <ClubIdentity
+                club={club.data.club}
+                isOwn={isOwn}
+                isAdmin={me.data?.user?.role === "admin"}
+              />
               <ClubManagerCard
                 clubId={club.data.club.id}
                 isOwn={isOwn}
@@ -334,7 +336,7 @@ function SquadCount({ count }: { count: number }) {
   return (
     <Badge
       variant={status === "ok" ? "outline" : "warning"}
-      className="ml-auto shrink-0 tabular-nums"
+      className="shrink-0 bg-black/55 tabular-nums"
       title={`Kadro en az ${SQUAD_MIN}, en fazla ${SQUAD_MAX} oyuncu`}
     >
       {count} / {SQUAD_MAX}
@@ -418,19 +420,18 @@ function TacticLink() {
   );
 }
 
-/** Sıradaki maçta otomatik dizilim oynayacak (kayıt yok ya da okunamıyor). */
+/** Sıradaki maçta otomatik dizilim oynayacak (kayıt yok ya da okunamıyor): tek satır. */
 function AutoLineupNotice({ hasSaved }: { hasSaved: boolean }) {
   return (
-    <p className="mb-4 rounded-md border border-border bg-surface px-3 py-2 text-sm text-muted">
-      {hasSaved
-        ? "Kayıtlı taktiğin okunamadı; sıradaki maçta aşağıdaki otomatik dizilim oynar. "
-        : "Henüz taktik kaydetmedin; sıradaki maçta aşağıdaki otomatik dizilim oynar. "}
-      İlk 11'ini ve yedeklerini{" "}
-      <Link to="/tactic" className="text-home underline">
-        Taktik
-      </Link>{" "}
-      ekranından seçebilirsin.
-    </p>
+    <Link
+      to="/tactic"
+      className="mb-3 flex min-h-11 items-center gap-2 rounded-xl border border-border bg-surface px-3 text-sm"
+    >
+      <span className="min-w-0 flex-1">
+        {hasSaved ? "Taktiğin okunamadı" : "Taktik kaydetmedin"}: otomatik dizilim oynar
+      </span>
+      <span className="shrink-0 font-semibold text-home">Seç</span>
+    </Link>
   );
 }
 
@@ -457,18 +458,6 @@ function LineupChangesNotice({ changes }: { changes: LineupChange[] }) {
         ekranına git.
       </p>
     </div>
-  );
-}
-
-function NoTacticNotice() {
-  return (
-    <p className="mb-4 rounded-md border border-border bg-surface px-3 py-2 text-sm text-muted">
-      Henüz taktik kaydetmedin; maçta otomatik dizilim oynar. İlk 11'ini ve yedeklerini{" "}
-      <Link to="/tactic" className="text-home underline">
-        Taktik
-      </Link>{" "}
-      ekranından seçebilirsin.
-    </p>
   );
 }
 

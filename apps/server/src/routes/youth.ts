@@ -7,6 +7,7 @@ import { forbidden, notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
 import { viewerPotentialView } from "../league/scouting";
 import { moveSquadPlayer, saveAgeOutDecision, saveYouthLineup, youthSquad } from "../league/youth";
+import { acceptProspect, listProspects } from "../league/youth-weekly";
 import { trainingRates } from "../league/development";
 import { youthLeague } from "../league/youth-league";
 
@@ -49,6 +50,24 @@ export function youthRoutes(app: FastifyInstance, deps: AppDeps) {
       clubId: params.clubId,
       playerId: params.playerId,
       to: body.to,
+      now: clock(),
+    });
+    return ownSquad(params.clubId);
+  });
+
+  /** Avcının genç önerileri (yalnızca sahibine). */
+  registerRoute(app, contract.getYouthProspects, async ({ params, user }) => {
+    assertOwner(user?.clubId, params.clubId);
+    return listProspects(db, params.clubId, await viewerPotentialView(db, params.clubId), clock());
+  });
+
+  /** Öneriyi PAF'a al. Hatalar 404 `prospect_not_found`, 409 `ACCEPT_PROSPECT_ERROR_CODES`. */
+  registerRoute(app, contract.acceptYouthProspect, async ({ params, body, user }) => {
+    assertOwner(user?.clubId, params.clubId);
+    await acceptProspect(db, {
+      clubId: params.clubId,
+      prospectId: params.prospectId,
+      releasePlayerId: body.releasePlayerId,
       now: clock(),
     });
     return ownSquad(params.clubId);

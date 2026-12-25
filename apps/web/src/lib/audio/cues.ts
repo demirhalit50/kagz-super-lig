@@ -17,14 +17,21 @@ export type Cue =
   | "whistleFullTime"
   /** Gol: tribün coşkusu ve alkış. */
   | "goal"
-  /** Kaçan ya da kurtarılan iyi fırsat: tribünden "ooo". */
+  /** Küçük fırsat kaçtı: kısık, kısa bir "of". */
+  | "sigh"
+  /** Zayıf şut kurtarıldı: kısa, hafif alkış. */
+  | "clap"
+  /** Kurtarılan iyi / çok net fırsat: "ooo" ve kaleciye alkış. */
+  | "save"
+  | "bigSave"
+  /** Kaçan iyi fırsat: tribünden "ooo". */
   | "chance"
   /** Direk ya da çok net fırsat: daha uzun, daha yüksek "ooo". */
   | "bigChance"
   /** Kırmızı kart, kavga: tribün dalgalanır. */
   | "uproar";
 
-/** Bu xG'den büyük şut kaçınca ya da kurtarılınca tribün tepki verir. */
+/** Bu xG'den büyük şut kaçınca ya da kurtarılınca tribün "ooo" der (altında kısık tepki). */
 export const CHANCE_XG = 0.2;
 /** Bu xG'den büyük şut kurtarılınca tepki "büyük fırsat" olur. */
 export const BIG_CHANCE_XG = 0.35;
@@ -66,12 +73,12 @@ export function cueForEvent(events: readonly MatchEvent[], index: number): Cue |
       return "uproar";
     case "miss": {
       if (e.woodwork) return "bigChance";
-      return shotXgBefore(events, index) >= CHANCE_XG ? "chance" : null;
+      return shotXgBefore(events, index) >= CHANCE_XG ? "chance" : "sigh";
     }
     case "save": {
       const xg = shotXgBefore(events, index);
-      if (xg >= BIG_CHANCE_XG) return "bigChance";
-      return xg >= CHANCE_XG ? "chance" : null;
+      if (xg >= BIG_CHANCE_XG) return "bigSave";
+      return xg >= CHANCE_XG ? "save" : "clap";
     }
     default:
       return null;

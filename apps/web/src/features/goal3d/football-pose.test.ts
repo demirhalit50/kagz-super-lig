@@ -228,20 +228,20 @@ it("değişiklikte yeni oyuncunun yüzünü yükler ve tekrarı geri sarınca es
       kit: { primary: "#123456", secondary: "#ffffff" },
       actions: [],
     });
-  const rig = make(5, "club-5-p3"),
-    other = make(9, "club-5-p3");
+  const rig = make(5, "p-1"),
+    other = make(9, "p-1");
   const head = rig.group.getObjectByName("Head")!;
   const width = head.scale.x;
   const hair = head.getObjectByName("HairDetail")!;
   expect(hair).toBeDefined();
-  rig.setIdentity!("club-5-p3");
+  rig.setIdentity!("p-1");
   expect(head.getObjectByName("HairDetail")).toBe(hair);
-  rig.setIdentity!("club-5-p11");
+  rig.setIdentity!("p-2");
   expect(head.getObjectByName("HairDetail")).toBeUndefined();
   expect(head.scale.x).not.toBe(width);
   expect(other.group.getObjectByName("Head")!.scale.x).toBe(width);
   expect(other.group.getObjectByName("HairDetail")).toBeDefined();
-  rig.setIdentity!("club-5-p3");
+  rig.setIdentity!("p-1");
   rig.update(0, 0, 1, 0, new THREE.Vector3(0, 1, 10), true);
   expect(head.scale.x).toBeCloseTo(width, 6);
   expect(head.children.filter((o) => o.name === "HairDetail")).toHaveLength(1);
@@ -257,8 +257,8 @@ it("saçın uzak planı ve oyuncu değişikliği diğer modelleri etkilemez", ()
       kit: { primary: "#012345", secondary: "#fff" },
       actions: [],
     });
-  const rig = build("club-5-p15"),
-    other = build("club-5-p15");
+  const rig = build("p-4"),
+    other = build("p-4");
   const hair = (r: typeof rig) => (r.group.getObjectByName("HairDetail") as THREE.Mesh).geometry;
   const first = hair(rig);
   const skull = () => rig.group.getObjectByName("Head")!;
@@ -270,9 +270,9 @@ it("saçın uzak planı ve oyuncu değişikliği diğer modelleri etkilemez", ()
   expect(hair(other).drawRange.count).toBe(Infinity);
   rig.setDistant!(false);
   expect(first.drawRange.count).toBe(Infinity);
-  rig.setIdentity!("club-5-p11");
+  rig.setIdentity!("p-2");
   expect(skull().scale.y).not.toBe(headY);
-  rig.setIdentity!("club-5-p15");
+  rig.setIdentity!("p-4");
   expect(skull().scale.y).toBe(headY);
   expect(hair(rig).getAttribute("position").array).toEqual(first.getAttribute("position").array);
 });
@@ -759,7 +759,7 @@ it("duran topa çapraz koşar, bitirişte hemen kayıtlı savunma konumuna sıç
   expect(at(1.4).x).toBeCloseTo(2, 0);
 });
 
-it.each(["instep", "placed", "outside", "low", "knuckle"] as const)(
+it.each(["instep", "placed", "outside", "low", "knuckle", "curl", "chip", "tap", "toe"] as const)(
   "%s için iki ayakta da taban, diz, krampon açısı ve küre teması tutarlıdır",
   (kind) => {
     for (const foot of [-1, 1]) {
@@ -773,15 +773,23 @@ it.each(["instep", "placed", "outside", "low", "knuckle"] as const)(
         foot,
         power,
         position: "LW",
-        distance: kind === "outside" || kind === "placed" ? 12 : 26,
+        distance: ["outside", "placed", "toe", "chip"].includes(kind)
+          ? 12
+          : kind === "tap"
+            ? 6
+            : 26,
+        range: kind === "tap" ? 5 : undefined,
+        seed: kind === "toe" ? 0.9 : kind === "curl" ? 0.8 : 0,
+        duration: kind === "chip" ? 1 : undefined,
+        keeper: kind === "chip" ? { gap: 6, off: 5, side: 0 } : undefined,
         height: action.target.height,
-        freeKick: kind === "knuckle",
+        freeKick: kind === "knuckle" || kind === "curl",
         penalty: false,
-        speed: 2,
+        speed: kind === "toe" ? 6.5 : 2,
         lateral: 1,
         angle: 0.04,
         offset: kind === "outside" ? 0.45 : 0,
-        nearest: kind === "outside" ? 1.4 : 3,
+        nearest: kind === "outside" ? 1.4 : kind === "toe" ? 0.8 : 3,
       });
       expect(plan.kind).toBe(kind);
       action.technique = plan;
@@ -998,13 +1006,14 @@ it.each([-1, 1])(
     expect(
       foot * contact.x * Math.cos(plan.opening) - contact.z * Math.sin(plan.opening),
     ).toBeLessThan(-0.008);
+    const { landing } = shotSteps(action.approachPlan, plan, 0, false);
     const swing = sample(0.155),
-      land = sample(0.332);
+      land = sample(landing);
     expect(swing.hit.z).toBeGreaterThan(swing.hip.z + 0.3);
     expect(swing.base.y).toBeGreaterThan(strike.base.y + 0.045);
     expect(land.hit.y).toBeLessThan(0.12);
     expect(land.base.y).toBeGreaterThan(land.hit.y + 0.12);
-    expect(land.hit.distanceTo(sample(0.394).hit)).toBeLessThan(0.01);
+    expect(land.hit.distanceTo(sample(landing + 0.06).hit)).toBeLessThan(0.01);
     expect(land.hip.z).toBeGreaterThan(strike.hip.z + 0.32);
     expect(sample(0).base.distanceTo(strike.base)).toBeLessThan(0.001);
     // Koşudan şuta geçişte önceki kareden kalan fren ve gövde salınımı

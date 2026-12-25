@@ -3,10 +3,13 @@ import {
   PITCH_WIDTH,
   formatMatchMinute,
   matchPeriods,
+  shotReadings,
+  toShotSpeedEvent,
   type ConditionSample,
   type MatchEvent,
   type MatchLineups,
   type PositionFrame,
+  type ShotPowers,
   type Side,
 } from "@kagz/shared";
 import {
@@ -32,6 +35,7 @@ import {
 import { MascotView } from "@/components/Mascot";
 import {
   useCrowdChants,
+  useCrowdTension,
   useEventCues,
   useMatchSongs,
   useMatchSoundscape,
@@ -41,6 +45,7 @@ import { formatMinute } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { describeEvent } from "./commentary";
 import { MatchPitch3D } from "./MatchPitch3D";
+import { crowdTension } from "./crowd-tension";
 import { ConditionPanel } from "./ConditionPanel";
 import { FormationPanel } from "./FormationPanel";
 import { LiveRatingsPanel } from "./LiveRatingsPanel";
@@ -74,6 +79,8 @@ import { GoalOverlay, MomentBanner } from "./StageMoments";
 import { useStageLayout } from "./useStageLayout";
 import { ScoreBug } from "./ScoreBug";
 import { useStageMoment } from "./useStageMoment";
+import { ShotStrip } from "./ShotStrip";
+import { useShotStrip } from "./useShotStrip";
 import { MatchDecorContext } from "@/features/stadium-decor/context";
 
 const PANEL_TABS = [
@@ -122,6 +129,8 @@ export interface MatchStageProps {
   aiCommentary?: AiCommentary | null;
   /** Oyuncuların gücü (MY; oyuncu id → değer). Kadrolar panelinde adın yanında gösterilir. */
   abilities?: ReadonlyMap<string, number>;
+  /** Oyuncuların vuruş gücü (`MatchDetail.shotPowers`): golden sonraki şut hızı şeridi. */
+  shotPowers?: ShotPowers;
   /** İki kulüp: marşları ve gol müzikleri çalar (GAME_DESIGN › Ses ve müzik). */
   homeClubId?: string;
   awayClubId?: string;
@@ -159,6 +168,7 @@ export function MatchStage({
   badge,
   aiCommentary,
   abilities,
+  shotPowers,
   homeClubId,
   awayClubId,
   shapeSide,
@@ -202,6 +212,7 @@ export function MatchStage({
   const songs = useMatchSongs(homeClubId, awayClubId);
   useEventCues(events, count, t, playing, songs, seekKey);
   useCrowdChants(songs, playing);
+  useCrowdTension(() => crowdTension(frames, interval, events, count, t), playing);
   const countT = count > 0 ? events[count - 1]!.t : 0;
   const live = useMemo(() => computeLiveStats(events, countT), [events, countT]);
   // Oyuncu değişikliklerinden sonra sahadaki dizilim (saha, top kimde, kondisyon).
@@ -312,6 +323,13 @@ export function MatchStage({
     [goalHold, events, count, lineups],
   );
   const moment = useStageMoment(events, count, playing, lineups, seekKey);
+  // Golden (gol kartı kalkınca) ve sert kurtarıştan sonra şutun hızı ve mesafesi.
+  const shots = useMemo(
+    () =>
+      new Map(shotReadings(events.map(toShotSpeedEvent), shotPowers).map((r) => [r.outcomeSeq, r])),
+    [events, shotPowers],
+  );
+  const strip = useShotStrip(shots, (i) => events[i]?.seq, count, playing, goalHold, seekKey);
 
   const field2D = (
     <>
@@ -419,6 +437,14 @@ export function MatchStage({
             İkinci yarı başlıyor: takımlar yer değiştirdi.
           </span>
         </div>
+      )}
+      {strip && !overlay && !halfTimeBanner && !pickedSlot && (
+        <ShotStrip
+          key={strip.outcomeSeq}
+          shot={strip}
+          player={names.get(strip.playerId) ?? "?"}
+          over3D={show3D && !!frame}
+        />
       )}
       {goal ? (
         <GoalOverlay goal={goal} score={live.score} homeName={homeName} awayName={awayName} />

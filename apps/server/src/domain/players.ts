@@ -12,7 +12,35 @@ import type { players } from "../db/schema";
 import { potentialRange, type PotentialView } from "./potential";
 import { secretSeed } from "./secret-seed";
 
-type PlayerRow = typeof players.$inferSelect;
+type FullRow = typeof players.$inferSelect;
+/** Ekrana çıkarken okunan sütunlar: `players` satırı ya da henüz alınmamış genç önerisi. */
+export type PlayerRow = Pick<
+  FullRow,
+  | "id"
+  | "clubId"
+  | "loanFromClubId"
+  | "loanUntilSeason"
+  | "firstName"
+  | "lastName"
+  | "age"
+  | "position"
+  | "shirtNumber"
+  | "attributes"
+  | "currentAbility"
+  | "personality"
+  | "injuredMatches"
+  | "injuredUntil"
+  | "suspendedMatches"
+  | "yellowCards"
+  | "retiresAfterSeason"
+  | "retiredSeason"
+  | "attributeProgress"
+  | "potential"
+  | "growthRate"
+  | "agingProfile"
+  | "rangeSeed"
+  | "bigMomentsUsed"
+>;
 
 /** Veritabanı satırı → sunucu içi oyuncu (gizli değerler dahil). */
 export function rowToInternal(row: PlayerRow): PlayerInternal {

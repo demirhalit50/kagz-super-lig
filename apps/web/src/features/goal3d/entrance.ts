@@ -231,7 +231,7 @@ export async function prepareEntrance(
   });
   const kits = { home: kit("home"), away: kit("away") };
   const keepers = keeperKits(kits.home, kits.away);
-  const stands = buildStands(kits.home, kits.away, assets.crowd, low);
+  const stands = buildStands(kits.home, kits.away, low);
   stands.group.position.set(0, 3.25, 43.9);
   scene.add(stands.group);
   const flashes = night ? cameraFlashes(END_GAP, low ? 90 : 220) : null;
@@ -350,7 +350,15 @@ export async function prepareEntrance(
       camera.lookAt(0, 1.08 - 0.62 * u, lead.z - 2.4 - u);
     }
     camera.updateProjectionMatrix();
-    stands.update(t, 0.6 + 0.18 * Math.sin(t * 2));
+    // Takımlar çıkarken bütün stat ayakta.
+    const roar = 0.6 + 0.18 * Math.sin(t * 2);
+    stands.update({
+      time: t,
+      cheer: [roar, roar],
+      sad: [0, 0],
+      tense: [0, 0],
+      ball: [0, lead.z],
+    });
     shadows.mesh.count = actors.reduce((n, actor) => actor(t, n), 0);
     shadows.mesh.instanceMatrix.needsUpdate = true;
     key.target.position.set(0, 0, lead.z - 2);

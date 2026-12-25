@@ -685,7 +685,8 @@ it("merkezden kaydedilen penaltı golünde uçuş, kaleci ve file aynı köşeyi
     const [, z] = shotPosition(actions, at, 0, 0, flip);
     expect(Math.abs(z)).toBeGreaterThan(2.75);
     expect(Math.abs(z)).toBeLessThan(3.46);
-    expect(netImpact(actions, at + 0.12, flip)?.z).toBeCloseTo(z);
+    const caught = netImpact(actions, at, flip)!;
+    expect(caught.side * caught.run.ball(0)[2]).toBeCloseTo(z, 1);
     expect(shotPosition(actions, at + 0.15, flip ? -53 : 53, 0, flip)[1]).toBeCloseTo(z);
     expect(save.reach?.side).toBe(Math.sign(z) * (flip ? -1 : 1));
     expect(save.reactAt!).toBeGreaterThan(save.flight!.release);

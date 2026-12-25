@@ -1,3 +1,4 @@
+import { formatShot } from "@kagz/shared";
 import type {
   Competition,
   FixtureStatus,
@@ -15,6 +16,7 @@ import { HttpError } from "../http/errors";
 import { SYSTEM_NEWS_AUTHOR } from "../league/big-moments";
 import { getSetting } from "../settings/service";
 import { official } from "../league/competition";
+import { hardestShotOfWeek } from "./hardest-shot";
 
 /**
  * Haftanın golü (GAME_DESIGN › Haftanın golü, Halit kararı 2026-12-01; sözleşme shared
@@ -353,7 +355,7 @@ async function buildWeek(db: Db, w: Week, userId: string | null): Promise<GoalOf
 export async function goalOfWeekOverview(db: Db, user: User | null): Promise<GoalOfWeekOverview> {
   const weeks = (await loadWeeks(db)).filter(isComplete);
   const last = weeks.at(-1);
-  if (!last) return { current: null, winners: [] };
+  if (!last) return { current: null, winners: [], hardestShot: null };
   const current = await buildWeek(db, last, user?.id ?? null);
 
   const winners: GoalOfWeekOverview["winners"] = [];
@@ -362,7 +364,7 @@ export async function goalOfWeekOverview(db: Db, user: User | null): Promise<Goa
     const candidate = view.candidates.find((c) => c.id === view.winnerId);
     if (candidate) winners.push({ season: w.season, week: w.week, candidate });
   }
-  return { current, winners };
+  return { current, winners, hardestShot: await hardestShotOfWeek(db, last) };
 }
 
 /** Oy ver ya da değiştir. 404 `not_candidate`, 409 `voting_closed`, 409 `own_club_goal`. */
@@ -424,6 +426,7 @@ export async function closeDueGoalOfWeeks(db: Db, now: Date): Promise<string[]> 
       candidates,
       votes.map((v) => v.candidateId),
     );
+    const hardest = await hardestShotOfWeek(db, w);
     await db.transaction(async (tx) => {
       const inserted = await tx
         .insert(goalOfWeekResults)
@@ -449,7 +452,12 @@ export async function closeDueGoalOfWeeks(db: Db, now: Date): Promise<string[]> 
       await tx.insert(news).values({
         kind: "headline",
         title: `Haftanın golü: ${winner.playerName}`,
-        body: goalOfWeekNewsBody(winner, w.week, result.totalVotes, clubName),
+        body: [
+          goalOfWeekNewsBody(winner, w.week, result.totalVotes, clubName),
+          ...(hardest
+            ? [`Haftanın en sert şutu ${hardest.playerName}: ${formatShot(hardest)}.`]
+            : []),
+        ].join(" "),
         author: SYSTEM_NEWS_AUTHOR,
         source: "system",
         fixtureId: winner.fixtureId,

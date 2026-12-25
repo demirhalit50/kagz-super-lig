@@ -43,6 +43,23 @@ export function ScoutFillNote({ outlook }: { outlook: ClubScout["outlook"] }) {
   );
 }
 
+/** Avcının her hafta önereceği gençler (GAME_DESIGN › PAF takım ve altyapı › Haftalık geliş). */
+export function ScoutWeeklyNote({ outlook }: { outlook: ClubScout["outlook"] }) {
+  return (
+    <p className="text-xs text-muted">
+      {outlook.weeklyCount > 0 ? (
+        <>
+          Ayrıca her hafta{" "}
+          <strong className="text-foreground tabular-nums">{outlook.weeklyCount} genç</strong>{" "}
+          önerir (ort. potansiyel {Math.round(outlook.weeklyAveragePotential)}).
+        </>
+      ) : (
+        "Haftalık genç önerisi için avcı gerekir; eksik PAF kadrosu avcısız da her hafta dolar."
+      )}
+    </p>
+  );
+}
+
 /** PAF sayfasında: avcın ve gelecek gençler; avcı sayfasına bağlantı. */
 export function ScoutOutlookCard({ data }: { data: ClubScout }) {
   const { scout, outlook } = data;
@@ -63,6 +80,7 @@ export function ScoutOutlookCard({ data }: { data: ClubScout }) {
         </div>
         <ScoutOutlookFacts outlook={outlook} />
         <ScoutFillNote outlook={outlook} />
+        <ScoutWeeklyNote outlook={outlook} />
       </Card>
     </Link>
   );

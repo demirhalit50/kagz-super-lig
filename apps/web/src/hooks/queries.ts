@@ -685,6 +685,14 @@ export const useFeed = (filter: { clubId?: string; kind?: FeedPostKind } = {}) =
     getNextPageParam: (last) => last.nextCursor,
   });
 
+/** Ana sayfa "Ligde konuşulan": son konuşulan paylaşım ve son arkadaş yorumu. */
+export const useFeedHighlight = (enabled: boolean) =>
+  useQuery({
+    queryKey: [...FEED_KEY, "highlight"],
+    queryFn: () => api.getFeedHighlight(),
+    enabled,
+  });
+
 /** Paylaşım ve bütün yorumları (yorumlar açılınca). */
 export const useFeedPost = (postId: string, enabled: boolean) =>
   useQuery({
@@ -1555,6 +1563,14 @@ export const useAnalystMatchReport = (clubId: string | undefined, fixtureId: str
     enabled: !!clubId && !!fixtureId && isFeatureReady("analyst"),
   });
 
+/** "Planın tuttu mu?" kartı (yalnızca kendi kulübünün bitmiş maçı; analistsiz de kısa hâli). */
+export const usePlanReview = (clubId: string | undefined, fixtureId: string | undefined) =>
+  useQuery({
+    queryKey: ["analyst-report", "plan", clubId, fixtureId],
+    queryFn: () => api.getPlanReview({ params: { clubId: clubId!, fixtureId: fixtureId! } }),
+    enabled: !!clubId && !!fixtureId && isFeatureReady("analyst"),
+  });
+
 /** Sıradaki rakip için analist raporu. */
 export const useAnalystOpponentReport = (clubId: string | undefined) =>
   useQuery({
@@ -1697,6 +1713,38 @@ export const useYouthSquad = (clubId: string | undefined) =>
     queryFn: () => api.getYouthSquad({ params: { clubId: clubId! } }),
     enabled: !!clubId,
   });
+
+/** Avcının haftalık genç önerileri (yalnızca kendi kulübünde). */
+export const useYouthProspects = (clubId: string) =>
+  useQuery({
+    queryKey: ["youth-prospects", clubId],
+    queryFn: () => api.getYouthProspects({ params: { clubId } }),
+  });
+
+/** Öneriyi PAF'a al; kadro doluysa seçilen oyuncu bırakılır. */
+export function useAcceptYouthProspect() {
+  const qc = useQueryClient();
+  return useMutation({
+    meta: { success: "Genç PAF kadrona katıldı" },
+    mutationFn: (v: { clubId: string; prospectId: string; releasePlayerId: string | null }) =>
+      api.acceptYouthProspect({
+        params: { clubId: v.clubId, prospectId: v.prospectId },
+        body: { releasePlayerId: v.releasePlayerId },
+      }),
+    onSuccess: (squad) => qc.setQueryData(["youth", squad.clubId], squad),
+    // Hata da listeyi yeniler: öneri bu arada düşmüş ya da kadro dolmuş olabilir.
+    onSettled: (_r, _e, v) => {
+      const keys = [
+        ["youth-prospects", v.clubId],
+        ["youth", v.clubId],
+        ["scout", v.clubId],
+        ["finance"],
+        ["finances"],
+      ];
+      for (const queryKey of keys) void qc.invalidateQueries({ queryKey });
+    },
+  });
+}
 
 export const useYouthLeague = () =>
   useQuery({ queryKey: ["youth-league"], queryFn: () => api.getYouthLeague() });

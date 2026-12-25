@@ -20,7 +20,14 @@ const matches = mock
 
 describe("oyuncu değişikliği", () => {
   const swaps = matches.flatMap((m) => m.track.swaps.map((s) => ({ ...m, s })));
-  const walked = swaps.filter((v) => v.s.walk);
+  // Sakatlanan oyuncu zaten kenardadır, ayrı sahnedir (care.ts).
+  const walked = swaps.filter(
+    (v) =>
+      v.s.walk &&
+      !v.track.cares.some(
+        (c) => c.side === v.s.side && c.slot === v.s.slot && c.resume === v.s.asked,
+      ),
+  );
 
   it("çoğu oyun durunca yapılır; o ana kadar sahada eski oyuncu görünür", () => {
     expect(swaps.length).toBeGreaterThan(15);
@@ -48,7 +55,10 @@ describe("oyuncu değişikliği", () => {
       expect(Math.hypot(start[j]! - w.x, start[j + 1]! - w.line)).toBeLessThan(3);
       const end = playFrame(frames, w.settled + 0.5, 0.5)![s.side];
       const target = interpolateFrame(frames, w.settled + 0.5, 0.5)![s.side];
-      expect(Math.hypot(end[j]! - target[j]!, end[j + 1]! - target[j + 1]!)).toBeLessThan(20);
+      // Korner beklenirken giren oyuncu ceza sahasındaki yerine geçer (corner-scene.ts).
+      const corner = track.corners.some((c) => w.settled > c.from - 3 && w.settled < c.land + 2);
+      if (!corner)
+        expect(Math.hypot(end[j]! - target[j]!, end[j + 1]! - target[j + 1]!)).toBeLessThan(20);
       const board = boardAt(track.swaps, s.t)!;
       expect(board.raise).toBeGreaterThan(0.5);
     }

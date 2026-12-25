@@ -1,208 +1,393 @@
 import * as THREE from "three";
+import { HAIRCUTS, type Haircut } from "./face-look";
+import { HEAD_GLSL, headLibrary } from "./head-bake";
+import { bell, hairRegion, softNoise } from "./head-shape";
 
-// Tutamlar baş kemiğine bağlı tek ağda. Her kesitte uç yönüne dik bir çerçeve
-// taşıyarak dalgalı saçta da liflerin kökten uca aynı yönde kalmasını sağla.
-export function haircut(style: number, seed: number) {
-  if (style === 0 || style === 6) return null;
+/** Kabuk katmanları. İlk `FAR_LAYERS` katman uzakta tek başına yeter. */
+const LAYERS = 14;
+const FAR_LAYERS = 3;
+
+type Cut = {
+  /** Yanlardaki sıfırın başladığı ve bittiği yükseklik, metre. */
+  fade: [number, number];
+  top: number;
+  side: number;
+  /** Doku: 0 kısa kıl, 1 taranmış, 2 kıvırcık, 3 örgü sırası. */
+  texture: 0 | 1 | 2 | 3;
+  /** Öndeki saçın tepeye göre fazlalığı. */
+  front: number;
+  sweep: [number, number, number];
+};
+const CUTS: Record<Haircut, Cut> = {
+  buzz: { fade: [0.066, 0.142], top: 0.0036, side: 0.0016, texture: 0, front: 0, sweep: [0, 0, 0] },
+  sidePart: {
+    fade: [0.045, 0.115],
+    top: 0.021,
+    side: 0.0065,
+    texture: 1,
+    front: 0.25,
+    sweep: [1.05, 0.1, -0.45],
+  },
+  curlyFade: {
+    fade: [0.076, 0.145],
+    top: 0.021,
+    side: 0.004,
+    texture: 2,
+    front: 0.1,
+    sweep: [0, 0, 0.1],
+  },
+  afro: { fade: [0.02, 0.07], top: 0.029, side: 0.017, texture: 2, front: 0, sweep: [0, 0, 0] },
+  bun: { fade: [0.055, 0.125], top: 0.006, side: 0.004, texture: 1, front: 0, sweep: [0, 0.3, -1] },
+  crop: {
+    fade: [0.07, 0.142],
+    top: 0.014,
+    side: 0.0035,
+    texture: 1,
+    front: 0.3,
+    sweep: [0.3, -0.1, 0.75],
+  },
+  shaved: { fade: [0.03, 0.12], top: 0, side: 0, texture: 0, front: 0, sweep: [0, 0, 0] },
+  braids: {
+    fade: [0.055, 0.115],
+    top: 0.0075,
+    side: 0.005,
+    texture: 3,
+    front: 0,
+    sweep: [0, 0, -0.2],
+  },
+  twists: { fade: [0.07, 0.138], top: 0.01, side: 0.003, texture: 2, front: 0, sweep: [0, 0, 0] },
+  slick: {
+    fade: [0.01, 0.05],
+    top: 0.016,
+    side: 0.011,
+    texture: 1,
+    front: 0.1,
+    sweep: [0.12, 0.1, -1.3],
+  },
+};
+
+export function hairUniforms() {
+  return {
+    uCut: { value: new THREE.Vector4() },
+    uComb: { value: new THREE.Vector4() },
+    uSweep: { value: new THREE.Vector3() },
+  };
+}
+
+/** Kesimin ölçülerini oyuncunun tohumuyla biraz oynatarak yazar. Saç kabuğu yoksa `false`. */
+export function applyHaircut(
+  uniforms: ReturnType<typeof hairUniforms>,
+  style: number,
+  seed: number,
+  hairline: number,
+) {
+  const cut = CUTS[HAIRCUTS[style] ?? "buzz"];
+  const vary = (k: number) => Math.sin(seed * k);
+  const lift = 0.008 * vary(3.1);
+  uniforms.uCut.value.set(
+    hairline,
+    cut.fade[0] + lift,
+    cut.fade[1] + lift * 0.6,
+    cut.top * (1 + 0.24 * vary(7.7)),
+  );
+  uniforms.uComb.value.set(cut.side * (1 + 0.25 * vary(5.3)), cut.texture, seed, cut.front);
+  // Ayrığın hangi yandan başlayacağı oyuncuya göre değişir.
+  uniforms.uSweep.value.set(cut.sweep[0] * (vary(11.9) < 0 ? -1 : 1), cut.sweep[1], cut.sweep[2]);
+  return cut.top > 0;
+}
+
+/** Aynı köşeleri paylaşan iki dizin: yakında bütün katmanlar, uzakta ilk birkaçı. */
+export type HairShell = { near: THREE.BufferGeometry; far: THREE.BufferGeometry };
+const shells = new WeakMap<THREE.BufferGeometry, HairShell>();
+
+/**
+ * Saç kabuğu: kafa derisinin üst üste kopyaları. Boy, kesim ve doku gölgelendiricide
+ * uygulanır; bu yüzden tek geometri bütün oyuncularda ortaktır ve başa tam oturur.
+ */
+export function hairShell(face: THREE.Mesh): HairShell {
+  const known = shells.get(face.geometry);
+  if (known) return known;
+  const { rest, index, far: sparse } = headLibrary(face);
+  const source = face.geometry;
+  const region = source.getAttribute("uv");
+  const roots: number[] = [];
+  const slot = new Map<number, number>();
+  // Alın ve yanaktan bir sıra fazlası alınır; asıl sınırı gölgelendirici çizer.
+  function scalp(list: ArrayLike<number>) {
+    const triangles: number[] = [];
+    for (let i = 0; i < list.length; i += 3) {
+      const ids = [list[i]!, list[i + 1]!, list[i + 2]!];
+      if (region.getX(ids[0]!) > 0.16) continue;
+      const inside = ids.some((id) => {
+        const x = Math.abs(rest[id * 3]!),
+          y = rest[id * 3 + 1]!,
+          z = rest[id * 3 + 2]!;
+        return y > (z > 0.052 ? 0.142 : z > -0.02 ? 0.062 : 0.022) && (x < 0.0775 || y > 0.118);
+      });
+      if (!inside) continue;
+      for (const id of ids) {
+        if (!slot.has(id)) {
+          slot.set(id, roots.length);
+          roots.push(id);
+        }
+        triangles.push(slot.get(id)!);
+      }
+    }
+    return triangles;
+  }
+  const triangles = scalp(index);
+  const coarseTriangles = scalp(sparse);
+  const coarse = Array.from({ length: FAR_LAYERS }, (_, i) =>
+    Math.round(((i + 1) * LAYERS) / FAR_LAYERS),
+  );
+  const fine = Array.from({ length: LAYERS }, (_, i) => i + 1).filter((k) => !coarse.includes(k));
+  const layers = [...coarse, ...fine];
+  const count = roots.length;
+  const near = new THREE.BufferGeometry();
+  near.setAttribute(
+    "position",
+    new THREE.Float32BufferAttribute(
+      layers.flatMap(() => roots.flatMap((id) => [...rest.subarray(id * 3, id * 3 + 3)])),
+      3,
+    ),
+  );
+  // Biçimlenmiş konum ve normal baş dokusundan, yüzdeki köşe numarasıyla okunur.
+  near.setAttribute(
+    "root",
+    new THREE.Float32BufferAttribute(
+      layers.flatMap(() => roots),
+      1,
+    ),
+  );
+  near.setAttribute(
+    "layer",
+    new THREE.Float32BufferAttribute(
+      layers.flatMap((k) => new Array<number>(count).fill(k / LAYERS)),
+      1,
+    ),
+  );
+  const far = new THREE.BufferGeometry();
+  for (const name of ["position", "root", "layer"]) far.setAttribute(name, near.getAttribute(name));
+  const stacked = (list: number[], height: number) =>
+    layers.slice(0, height).flatMap((_, k) => list.map((i) => i + k * count));
+  near.setIndex(stacked(triangles, layers.length));
+  far.setIndex(stacked(coarseTriangles, FAR_LAYERS));
+  const shell = { near, far };
+  shells.set(source, shell);
+  return shell;
+}
+
+/** Kabuğun rengi, telleri ve boyu. Uç katmanlar seyrelir, kenar yumuşak biter. */
+export function shellMaterial(profile: Record<string, THREE.IUniform>) {
+  const mat = new THREE.MeshStandardMaterial({
+    roughness: 0.6,
+    side: THREE.DoubleSide,
+    alphaToCoverage: true,
+    // Yarı kaplı pikseller saydam tuvalde (kadro portresi) arkayı göstermesin.
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.ZeroFactor,
+    blendSrcAlpha: THREE.OneFactor,
+    blendDstAlpha: THREE.OneFactor,
+  });
+  mat.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, profile);
+    s.vertexShader =
+      HEAD_GLSL +
+      bell +
+      hairRegion +
+      "attribute float layer,root;varying vec3 vRoot,vCurl;varying float vTip;\n" +
+      s.vertexShader
+        .replace(
+          "#include <beginnormal_vertex>",
+          "int id=int(root+.5);\nvec3 objectNormal=shapedNormal(id);\nvec3 grow=objectNormal;",
+        )
+        .replace(
+          "#include <begin_vertex>",
+          `
+    vRoot=position;vTip=layer;
+    float len=hairLength(position);
+    vCurl=position+grow*len*layer;
+    vec3 lay=uSweep-grow*dot(uSweep,grow);
+    // Kökte dik çıkan tel, ucuna doğru tarandığı yöne yatar.
+    vec3 transformed=shapedHead(id)+grow*(len*layer*(1.-.18*dot(lay,lay)*layer)+.0004)+lay*len*layer*layer;
+    `,
+        );
+    s.fragmentShader =
+      softNoise +
+      hairRegion +
+      "varying vec3 vRoot,vCurl;varying float vTip;uniform vec3 uHair;\n" +
+      s.fragmentShader
+        .replace(
+          "#include <color_fragment>",
+          `
+    #include <color_fragment>
+    vec3 p=vRoot;
+    float len=hairLength(p);
+    float px=length(fwidth(p));
+    float close=1.-smoothstep(.0009,.0030,px);
+    float kind=uComb.y,height,tel,lump;
+    vec3 tuft=p*300.;
+    if(kind<.5){
+      tel=soft(p*1250.);lump=soft(p*300.);
+      height=.45+.8*mix(.6,tel,close);
+    }else if(kind<1.5){
+      // Tarama yönünde uzatılmış gürültü: kalın tutam ve ince tel.
+      vec3 dir=normalize(uSweep+vec3(0.,0.,1e-4));
+      vec3 q=p+.0035*vec3(soft(p*85.+uComb.z)-.5,0.,soft(p*85.-uComb.z)-.5);
+      q-=.91*dir*dot(q,dir);
+      tuft=q*420.;lump=soft(q*230.+uComb.z);tel=soft(q*1050.);
+      height=.34+.72*lump+.34*(mix(.5,tel,close)-.5);
+    }else if(kind<2.5){
+      // Kıvrım hacimdedir: gürültü telin ucundaki konumdan okunur, sütun gibi durmaz.
+      vec3 q=vCurl+.006*vec3(soft(p*150.+uComb.z),soft(p*150.+9.),soft(p*150.+31.));
+      float a=1.-abs(2.*soft(q*135.)-1.),b=1.-abs(2.*soft(q*290.+5.)-1.);
+      tuft=q*330.;lump=.62*a+.38*b;tel=soft(p*1000.);
+      height=.42+.98*lump;
+    }else{
+      // Alından enseye uzanan örgü sıraları, aralarında deri görünür.
+      float a=atan(p.x,p.y-.092)*4.15+.5;
+      float u=abs(fract(a)-.5)*2.;
+      float knot=.5+.5*sin((p.z-p.y*.35)*560.+u*2.6*sign(fract(a)-.5));
+      lump=(1.-u*u)*(.72+.28*knot);tel=soft(p*900.);
+      height=1.12*lump-.16;
+    }
+    // Öndeki ve yandaki uçlar tek çizgide bitmez.
+    float edge=hairEdge(p)-(.0050*(1.-lump)+.0020*(1.-tel)*close)*smoothstep(.002,.008,uCut.w);
+    // Sıfıra inen yanda tel sayısı da azalır, deri boyası görünür.
+    float cover=mix(hairCover(p),1.,smoothstep(.128,.150,p.y));
+    height*=smoothstep(.40,.90,cover);
+    float a2=clamp((height-vTip)/.16+.5,0.,1.)*smoothstep(.0,.0030,edge)*smoothstep(.0003,.0012,len);
+    if(a2<.32)discard;
+    diffuseColor.a=clamp((a2-.32)/.4,0.,1.);
+    float depth=mix(vTip,1.,1.-smoothstep(.001,.012,len));
+    diffuseColor.rgb=uHair*(.30+.85*depth)*(.62+.40*lump+.42*mix(.5,tel,close));
+    // Tutamın ışığı türevden değil gürültüden: katmanlar arasında türev kopar, siyah saç kumlanır.
+    vec3 bend=(vec3(soft(tuft),soft(tuft+17.),soft(tuft+41.))-.5)*smoothstep(.001,.010,len);
+    `,
+        )
+        .replace(
+          "#include <roughnessmap_fragment>",
+          "#include <roughnessmap_fragment>\nroughnessFactor=kind>1.5?.92:.78;",
+        )
+        .replace(
+          "#include <lights_physical_fragment>",
+          // Sıyıran açıda saçın kenarı aynalaşıp gece gri parlıyordu; kıl ışığı kendi rengiyle yayar.
+          "#include <lights_physical_fragment>\nmaterial.specularF90=.2;material.specularColor=vec3(.026)+.14*uHair;",
+        )
+        .replace(
+          "#include <normal_fragment_maps>",
+          `normal=normalize(normalize(vNormal)+(viewMatrix*vec4(bend,0.)).xyz*(kind>1.5&&kind<2.5?.45:.55));`,
+        );
+  };
+  return mat;
+}
+
+type Path = (t: number) => THREE.Vector3;
+
+/** Kabuğun anlatamadığı parçalar: topuz ve sarkan tutamlar. Baş kemiğinde tek ağ. */
+export function hairPiece(style: number, seed: number) {
+  const name = HAIRCUTS[style];
+  if (name !== "bun" && name !== "twists") return null;
+  const V = THREE.Vector3;
   const pos: number[] = [],
     color: number[] = [],
-    indices: number[] = [],
-    uv: number[] = [];
-  const V = THREE.Vector3;
-  let distantCount = 0;
+    uv: number[] = [],
+    indices: number[] = [];
   // Her model kendi üreticisini kullanır, maçın rastgele sayı dizisine dokunmaz.
   let state = 1 + Math.floor(seed * 100000);
   const rand = () => ((state = (Math.imul(state, 1664525) + 1013904223) | 0) >>> 0) / 4294967296;
-  function strand(path: (t: number) => THREE.Vector3, width: number, flat: number, steps: number) {
-    const start = pos.length / 3,
-      sides = 5;
-    const tint = 0.52 + rand() * 0.87,
+  let distantCount = 0;
+  function tube(path: Path, width: (t: number) => number, sides: number, steps: number) {
+    const start = pos.length / 3;
+    const tint = 0.75 + rand() * 0.4,
       phase = rand();
     const lateral = new V(1, 0, 0);
-    let prev = path(0);
     for (let j = 0; j <= steps; j++) {
       const t = j / steps,
         center = path(t);
-      const direction = path(Math.min(1, t + 1 / steps))
-        .sub(prev)
+      const along = path(Math.min(1, t + 0.02))
+        .sub(path(Math.max(0, t - 0.02)))
         .normalize();
-      if (Math.abs(direction.dot(lateral)) > 0.98) lateral.set(0, 1, 0);
-      const up = direction.clone().cross(lateral).normalize();
-      lateral.crossVectors(up, direction).normalize();
-      const r = width * (0.035 + 0.965 * Math.pow(1 - t * t, 0.72));
-      const value = tint * (0.52 + 0.6 * t);
+      if (Math.abs(along.dot(lateral)) > 0.98) lateral.set(0, 1, 0);
+      const up = along.clone().cross(lateral).normalize();
+      lateral.crossVectors(up, along).normalize();
+      const r = width(t);
       for (let k = 0; k < sides; k++) {
         const a = (k * 2 * Math.PI) / sides;
         const p = center
           .clone()
           .addScaledVector(lateral, r * Math.cos(a))
-          .addScaledVector(up, r * flat * Math.sin(a));
+          .addScaledVector(up, r * Math.sin(a));
         pos.push(p.x, p.y, p.z);
-        color.push(value, value, value);
+        color.push(tint, tint, tint);
         uv.push(phase + k / sides, t);
         if (j > 0) {
-          const a = start + (j - 1) * sides + k,
-            b = start + (j - 1) * sides + ((k + 1) % sides);
-          indices.push(a, b, a + sides, b, b + sides, a + sides);
+          const from = start + (j - 1) * sides + k,
+            next = start + (j - 1) * sides + ((k + 1) % sides);
+          indices.push(from, next, from + sides, next, next + sides, from + sides);
         }
       }
-      prev = center;
     }
   }
-  if (style === 2 || style === 3) {
-    // Opak dip katmanı, kıvrımların arasında derinin ve arka planın görünmesini önler.
-    const base = new THREE.SphereGeometry(1, 26, 14, 0, 2 * Math.PI, 0, Math.PI * 0.56);
-    const xyz = base.getAttribute("position");
-    const outer = style === 3;
-    for (let i = 0; i < xyz.count; i++) {
-      // Kıvırcık saçın alt sırasını şakaklara yatır.
-      const root = THREE.MathUtils.smoothstep(xyz.getY(i), -0.19, 0.35);
-      const t = (1 + rand() * 0.026) * (0.86 + 0.14 * root);
-      pos.push(
-        xyz.getX(i) * (outer ? 0.076 : 0.069) * t,
-        0.154 + xyz.getY(i) * (outer ? 0.065 : 0.057) * t,
-        0.006 + xyz.getZ(i) * (outer ? 0.091 : 0.084) * t,
+  if (name === "bun") {
+    // Arkaya bakan eksene sarılmış halkalar.
+    const axis = new V(0, 0.74, -0.67).normalize(),
+      e1 = new V(1, 0, 0),
+      e2 = axis.clone().cross(e1);
+    const middle = new V(0, 0.206, -0.066);
+    const R = 0.0195;
+    for (let i = 0; i < 9; i++) {
+      const lat = -0.75 + (i / 8) * 2.1,
+        tilt = (rand() - 0.5) * 0.35,
+        from = rand() * 6.28;
+      tube(
+        (t) => {
+          const a = from + t * 6.6;
+          const ring = R * Math.cos(lat) * (1 + 0.05 * Math.sin(a * 3 + from));
+          return middle
+            .clone()
+            .addScaledVector(axis, R * 0.95 * Math.sin(lat) + tilt * ring * Math.sin(a) * 0.5)
+            .addScaledVector(e1, ring * Math.cos(a))
+            .addScaledVector(e2, ring * Math.sin(a));
+        },
+        (t) => 0.0068 * (0.5 + 0.5 * Math.min(1, 9 * t * (1 - t))),
+        6,
+        20,
       );
-      uv.push(0, 0);
-      color.push(0.45, 0.45, 0.45);
-    }
-    for (const i of base.index!.array) indices.push(i);
-    base.dispose();
-    distantCount = indices.length;
-    const long = style === 3;
-    // Tutamların kökleri elipsoit üzerinde eşit aralıklarla dağılır.
-    const count = long ? 174 : 147;
-    for (let i = 0; i < count; i++) {
-      const az = i * 2.39996,
-        y = (i + 0.3) / count,
-        rad = Math.sqrt(1 - y * y);
-      const axis = new V(rad * Math.sin(az), y, rad * Math.cos(az));
-      const anchor = new V(axis.x * 0.063, 0.151 + y * 0.048, 0.006 + axis.z * 0.077);
-      const right = new V(Math.cos(az), 0, -Math.sin(az));
-      const curl = axis.clone().cross(right);
-      const phase = rand() * 6.28,
-        length = (long ? 0.034 : 0.022) * (0.68 + 0.4 * rand()) * (0.62 + 0.38 * y);
-      const loop = (long ? 0.008 : 0.005) * (0.6 + rand() * 0.7);
-      const coil = (t: number) => {
-        const angle = phase + t * 7.8;
-        return anchor
-          .clone()
-          .addScaledVector(axis, length * (2.8 * t - 2.0 * t * t))
-          .addScaledVector(right, Math.cos(angle) * loop + 0.005 * t)
-          .addScaledVector(curl, Math.sin(angle) * loop + 0.004 * t * t);
-      };
-      const width = (long ? 0.012 : 0.009) * (0.61 + 0.45 * rand());
-      strand(coil, width, 0.9, 8);
-      if (i % 2 === 0) {
-        strand(
-          (t) =>
-            coil(t)
-              .addScaledVector(right, width * 0.55)
-              .addScaledVector(axis, width * t * 0.42),
-          width * 0.18,
-          0.8,
-          7,
-        );
-      }
-    }
-  } else if (style === 4) {
-    for (let i = 0; i < 64; i++) {
-      const a = i * 2.39996;
-      const r = 0.028 + 0.014 * rand();
-      strand(
-        (t) =>
-          new V(
-            r * Math.sin(a + t * 3) * Math.sin(t * Math.PI),
-            0.171 + 0.052 * t + r * Math.cos(a + t * 3) * Math.sin(Math.PI * t),
-            -0.061 - 0.075 * Math.sin(t * Math.PI),
-          ),
-        0.01,
-        0.65,
-        10,
-      );
+      if (i === 4) distantCount = indices.length;
     }
   } else {
-    // Kısa, dağınık üst kesim. Her tutamın kökü aynı elipsoidin yüzeyinde.
-    if (style === 5 || seed % 3 < 1) {
-      for (let i = 0; i < 326; i++) {
-        if (i === 110) distantCount = indices.length;
-        const az = i * 2.39996;
-        const y = ((i % 109) + 0.45) / 109;
-        const r = Math.sqrt(1 - y * y);
-        const axis = new V(Math.sin(az) * r, y, Math.cos(az) * r);
-        const root = new V(axis.x * 0.071, 0.143 + y * 0.063, axis.z * 0.088 + 0.005);
-        const lift = (0.009 + 0.01 * rand()) * (0.48 + 0.52 * y);
-        const side = (rand() - 0.28) * 0.015;
-        const height = rand() * 0.007;
-        strand(
-          (t) =>
-            root
-              .clone()
-              .addScaledVector(axis, lift * t)
-              .add(new V(side * t, (height + 0.006) * Math.sin(t * 2.2), (0.016 * t - 0.004) * y)),
-          i < 110 ? 0.008 : 0.005,
-          0.7,
-          5,
-        );
-      }
-    } else {
-      // Düz saç köklerini şakak çizgisine dağıt, tepede ayırıp geriye tara.
-
-      const side = seed % 2 < 1 ? 1 : -1;
-      for (let i = 0; i < 206; i++) {
-        if (i === 75) distantCount = indices.length;
-        const row = i % 37;
-        const s = (row + rand()) / 18.5 - 1;
-        const offset = rand();
-        const v = i < 75 ? 0.055 * rand() : 0.25 * rand();
-        const sweep = s < -0.54 ? 0.045 : 0.2;
-        const lift = 0.009 * (0.6 + 0.62 * offset);
-        const curl = rand() * 6.28;
-        const path = (t: number) => {
-          const a = (v + t * (1 - v)) * 2.48;
-          const angle = s * 1.14 + sweep * Math.sin(t * 3.7);
-          const tuft = Math.sin(Math.PI * Math.pow(t, 0.69));
-          const spread = Math.sin(angle);
-          const width = Math.cos(angle);
-          const x = 0.077 * spread * (1 - 0.27 * t) + 0.003 * tuft * Math.cos(5 * t + curl);
-          const y =
-            0.143 +
-            0.069 * width * Math.sin(a) +
-            lift * tuft -
-            0.014 * spread * spread +
-            0.005 * tuft * Math.sin(13 * t + curl);
-          const z =
-            0.009 + 0.091 * width * Math.cos(a) + 0.006 * tuft - 0.009 * (1 - Math.min(1, t * 10));
-          return new V(x * side, y, z);
-        };
-        strand(path, i < 75 ? 0.0082 : i < 142 ? 0.0038 : 0.00145, 0.66, 11);
-      }
-      // Alna doğru taranmış kısa katman. Uçların boyu ve yönü kesim boyunca değişir.
-      for (let i = 0; i < 84; i++) {
-        const s = (2 * (i + rand())) / 84 - 1;
-        const x = 0.059 * s;
-        const angle = Math.asin(0.77 * s);
-        const peak = 0.009 * rand();
-        const sweep = 0.006 + rand() * 0.012;
-        const wave = rand() * 6.28;
-        strand(
-          (t) => {
-            const a = 1.06 * (1 - t) + 0.06;
-            const arc = Math.sin(t * Math.PI);
-            return new V(
-              (x + sweep * arc + 0.003 * Math.sin(t * 6 + wave) * t) * side,
-              0.146 + Math.sin(a) * 0.073 * Math.cos(angle) + 0.01 * arc - 0.012 * s * s - peak * t,
-              0.01 +
-                Math.cos(a) * 0.092 * Math.cos(angle) +
-                0.008 * arc +
-                0.004 * Math.sin(wave) * t,
-            );
-          },
-          0.003 + rand() * 0.002,
-          0.54,
-          8,
-        );
-      }
+    // Kısa burgular: tepeden çıkar, ağırlıkla yana ve öne devrilir.
+    const count = 150;
+    for (let i = 0; i < count; i++) {
+      const az = i * 2.39996,
+        h = 1 - ((i + 0.5) / count) * 0.62,
+        r = Math.sqrt(1 - h * h);
+      const out = new V(Math.sin(az) * r, h, Math.cos(az) * r);
+      const root = new V(out.x * 0.07, 0.123 + out.y * 0.08, 0.004 + out.z * 0.086);
+      const length = 0.026 + 0.02 * rand(),
+        lean = new V(rand() - 0.5, 0, rand() - 0.4).multiplyScalar(0.02),
+        wave = rand() * 6.28;
+      const drop = 0.014 + 0.012 * rand();
+      tube(
+        (t) =>
+          root
+            .clone()
+            .addScaledVector(out, length * (t - 0.35 * t * t))
+            .addScaledVector(lean, t * t)
+            .add(
+              new V(
+                0.0016 * Math.sin(t * 9 + wave),
+                -drop * t * t,
+                0.0016 * Math.cos(t * 9 + wave),
+              ),
+            ),
+        (t) => (0.0036 + 0.0005 * Math.sin(t * 34 + wave)) * (1 - 0.6 * Math.pow(t, 8)) + 0.0002,
+        5,
+        9,
+      );
+      if (i === 74) distantCount = indices.length;
     }
   }
   const g = new THREE.BufferGeometry();
@@ -211,14 +396,13 @@ export function haircut(style: number, seed: number) {
   g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(indices);
   g.computeVertexNormals();
-  // Topuzun dış hatları için ilk tutamların üçte biri yeterli.
-  g.userData.distantCount = distantCount || 20 * 10 * 5 * 6;
+  g.userData.distantCount = distantCount;
   return g;
 }
 
-// Yakından görünen lifler uzakta piksel genişliğine göre yumuşar.
+/** Topuz ve burguların teli: boyuna çizgi, uzakta piksele göre yumuşar. */
 export function hairMaterial(hair: number) {
-  const mat = new THREE.MeshStandardMaterial({ color: hair, roughness: 0.76, vertexColors: true });
+  const mat = new THREE.MeshStandardMaterial({ color: hair, roughness: 0.62, vertexColors: true });
   mat.onBeforeCompile = (s) => {
     s.vertexShader =
       "varying vec2 vFibre;\n" +
@@ -229,10 +413,9 @@ export function hairMaterial(hair: number) {
         "#include <color_fragment>",
         `
      #include <color_fragment>
-     float a=vFibre.x*43.9823+sin(vFibre.y*4.);
-     float strands=(.26*sin(a)+.18*cos(a*2.))* (1.-smoothstep(.3,2.5,fwidth(a)));
-     float root=smoothstep(.0,.47,vFibre.y);
-     diffuseColor.rgb*=(.72+.39*root)*(1.+strands);
+     float a=vFibre.x*25.13+vFibre.y*26.;
+     float strands=(.20*sin(a)+.14*sin(a*2.7))*(1.-smoothstep(.3,2.5,fwidth(a)));
+     diffuseColor.rgb*=(.55+.45*smoothstep(.0,.4,vFibre.y))*(1.+strands);
    `,
       );
   };

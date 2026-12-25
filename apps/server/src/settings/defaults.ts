@@ -5,6 +5,7 @@ import {
   DecorRightsTableSchema,
   DEFAULT_LIVE_TACTIC_LEAD_SECONDS,
   DEFAULT_LIVE_TACTIC_WINDOWS,
+  DEFAULT_PLAN_RULES,
   FACILITY_MAX_LEVEL,
   FORMATIONS,
   FormationSchema,
@@ -12,6 +13,7 @@ import {
   LIVE_SPEEDS,
   LiveAdviceRulesSchema,
   LiveSpeedSchema,
+  PlanRulesSchema,
   TRADE_MAX_VALUE_GAP,
   type CommentatorSettings,
   type Formation,
@@ -1555,6 +1557,50 @@ export const SETTINGS = {
     description:
       "Dolgu genç: avcının gençleri geldikten sonra PAF kadrosu size kişiye tamamlanır (0: kapalı). Dolgu gençlerin ortalama potansiyeli, wonderkid ve hazır genç ihtimali. Dolgu genç 21 yaşını geçmeden lige satılamaz, bırakılınca havuza girmez",
   },
+  // --- Haftalık geliş (Halit kararı, 2026-12-24; GAME_DESIGN › PAF takım ve altyapı › Haftalık geliş) ---
+  // Sezonda ~22 hafta olduğu için kalite sezonluk gelişten düşüktür: en iyi avcı sezonda ~90 genç
+  // önerir, sezonluk wonderkid ihtimaliyle (%5) bu 4–5 wonderkid ederdi.
+  "youth.weeklyCount": {
+    schema: z
+      .array(
+        z.object({
+          minAbility: z.number().int().min(1).max(20),
+          count: z.number().int().min(0).max(15),
+        }),
+      )
+      .min(1),
+    default: [
+      { minAbility: 1, count: 2 },
+      { minAbility: 8, count: 3 },
+      { minAbility: 15, count: 4 },
+    ],
+    description:
+      "Avcının her hafta önerdiği genç sayısı: yeteneği minAbility ve üstündeki en yüksek basamak geçerli. Avcısız kulübe ve bot kulüplere öneri gelmez",
+  },
+  "youth.weeklyQuality": {
+    schema: z.object({
+      worst: z.object({
+        averagePotential: z.number().min(30).max(90),
+        wonderkidChance: z.number().min(0).max(1),
+      }),
+      best: z.object({
+        averagePotential: z.number().min(30).max(90),
+        wonderkidChance: z.number().min(0).max(1),
+      }),
+    }),
+    default: {
+      worst: { averagePotential: 55, wonderkidChance: 0 },
+      best: { averagePotential: 68, wonderkidChance: 0.005 },
+    },
+    description:
+      "Haftalık önerilerin kalitesi: avcının yeteneği 1 iken worst, 20 iken best; arası doğrusal (sezonluk gelişinki youth.intakeQuality)",
+  },
+  "youth.weeklyFillMaxPotential": {
+    schema: z.number().int().min(40).max(99),
+    default: 65,
+    description:
+      "Haftalık dolgu gencin en yüksek potansiyeli: gönderip yenisini bekleyerek iyi genç aranamasın. Kadro büyüklüğü ve ortalama potansiyel youth.fill'den",
+  },
   "youth.intakeAges": {
     schema: z.object({
       min: z.number().int().min(15).max(21),
@@ -1772,6 +1818,13 @@ export const SETTINGS = {
     },
     description:
       "Rakibin gizli bilgileri: Gözlem her perInstruction puanda bir takım talimatı açar (sabit sırayla); roles eşiklerinde o kadar oyuncunun (kaleci hariç) rolü açılır",
+  },
+  // TODO(design): "Planın tuttu mu?" kartının sayım sınırları (Burak isteği, 2026-12-24).
+  "analyst.planReview": {
+    schema: PlanRulesSchema,
+    default: DEFAULT_PLAN_RULES,
+    description:
+      "Planın tuttu mu? kartı: analistsiz kulübün satır sayısı, ortalaması alınan maç, artı / eksi eşiği, ağır yenilgi farkı ve sayım süreleri (sn)",
   },
   // GAME_DESIGN › Analist › Maça küçük etki (Hamıbıra onayı, 2026-12-09).
   "analyst.counterBonusMax": {
@@ -2248,6 +2301,29 @@ export const SETTINGS = {
     schema: z.number().int().min(0).max(3600),
     default: 10,
     description: "Sosyal akış: bir üyenin art arda iki yorumu arasındaki en kısa süre (saniye)",
+  },
+  // Yorum bildirimi ve ana sayfa kartı (Burak isteği, 2026-12-24). TODO(design): sayılar öneri.
+  "feed.commentNotifyMinutes": {
+    schema: z.number().int().min(0).max(1440),
+    default: 30,
+    description:
+      "Sosyal akış: aynı paylaşıma bu kadar dakika içinde gelen yorumlar tek bildirimde toplanır",
+  },
+  "feed.commentNotifyMaxClubs": {
+    schema: z.number().int().min(0).max(25),
+    default: 2,
+    description:
+      "Sosyal akış: en çok bu kadar kulübü ilgilendiren paylaşımda yorum o kulüplerin menajerlerine bildirilir (0: yalnızca kulübün taraftar hesabının paylaşımı)",
+  },
+  "feed.commentPreviewChars": {
+    schema: z.number().int().min(20).max(180),
+    default: 80,
+    description: "Sosyal akış: yorum bildiriminde yorumun en çok bu kadar karakteri görünür",
+  },
+  "feed.highlightDays": {
+    schema: z.number().int().min(1).max(60),
+    default: 7,
+    description: "Ana sayfa › Ligde konuşulan: bu kadar günden eski yorum ve paylaşım gösterilmez",
   },
   // --- Şike tespiti (GAME_DESIGN › Admin paneli ve güven › Şike tespiti; kullanıcı kararı,
   // 2026-12-08). Hamıbıra onayı (2026-12-09): bütün sayılar Halit'in Claude'unun önerisi ("eşikleri

@@ -14,6 +14,7 @@ function fakeParam() {
     value: 0,
     setValueAtTime: vi.fn(),
     linearRampToValueAtTime: vi.fn(),
+    setTargetAtTime: vi.fn(),
     exponentialRampToValueAtTime: vi.fn(),
     cancelScheduledValues: vi.fn(),
   };
@@ -218,6 +219,51 @@ describe("ses motoru", () => {
     engine.startOpening(0, 13, 20)();
     await vi.runAllTimersAsync();
     expect(nodes).not.toHaveBeenCalled();
+  });
+
+  it("uğultu gerilimi izler; duraklatınca ve maç sesleri kapalıyken güncellenmez", () => {
+    const { engine, ctx } = setup();
+    const danger = { home: 1, away: 0, hush: false };
+    const sets = () => ctx.nodes.reduce((n, x) => n + x.gain.setTargetAtTime.mock.calls.length, 0);
+    engine.update({ enabled: true });
+    engine.enterMatch();
+    engine.setTension(danger);
+    expect(sets()).toBe(0);
+    const pause = engine.holdCrowd();
+    const peak = () =>
+      Math.max(
+        ...ctx.nodes.map((x) => (x.gain.setTargetAtTime.mock.calls.at(-1)?.[0] as number) ?? 0),
+      );
+    ctx.currentTime = 0.1;
+    engine.setTension(danger);
+    const early = peak();
+    ctx.currentTime = 0.3;
+    engine.setTension(danger);
+    expect(peak()).toBeGreaterThan(early);
+    pause();
+    const before = sets();
+    engine.setTension(danger);
+    expect(sets()).toBe(before);
+    engine.holdCrowd();
+    engine.update({ match: false });
+    engine.setTension(danger);
+    expect(sets()).toBe(before);
+  });
+
+  it("gol müziği çalarken uğultu kısılır, bitince döner", async () => {
+    const { engine, ctx } = setup();
+    engine.update({ enabled: true });
+    engine.enterMatch();
+    await vi.runAllTimersAsync();
+    const ducked = () =>
+      ctx.nodes.filter((n) => n.gain.linearRampToValueAtTime.mock.calls.at(-1)?.[0] === 0.5);
+    expect(ducked()).toHaveLength(0);
+    engine.playClubSong("/goal.mp3");
+    await vi.runAllTimersAsync();
+    const [duck] = ducked();
+    expect(duck).toBeDefined();
+    engine.stopClubSong();
+    expect(duck!.gain.linearRampToValueAtTime.mock.calls.at(-1)?.[0]).toBe(1);
   });
 
   describe("kulüp marşı ve gol müziği", () => {

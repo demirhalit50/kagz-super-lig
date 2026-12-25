@@ -10,6 +10,7 @@ import {
   FEED_PREVIEW_COMMENTS,
   type FeedAccountAuthor,
   type FeedComment,
+  type FeedHighlight,
   type FeedPage,
   type FeedPost,
   type FeedPostKind,
@@ -245,6 +246,25 @@ function build() {
       userId: mockUser.id,
     });
   }
+  // Bir arkadaşın son yorumu: ana sayfadaki "Ligde konuşulan" kartında görünür.
+  const talked = posts.filter((p) => p.kind === "record").at(-1) ?? posts.at(-1);
+  const friendClub = clubs.find((c) => c.id !== mockUser.clubId);
+  if (talked && friendClub) {
+    comments.push({
+      id: "feed-friend-c1",
+      postId: talked.id,
+      author: {
+        type: "user",
+        userId: "friend-1",
+        displayName: "Halit",
+        clubId: friendClub.id,
+        clubName: friendClub.name,
+      },
+      text: "6 fark mı? O gün bizim kaleci düğündeydi, sayılmaz bu. Rövanşta görüşürüz.",
+      createdAt: new Date(Date.now() - 12 * 60_000).toISOString(),
+      userId: "friend-1",
+    });
+  }
 }
 
 export function resetFeed() {
@@ -284,6 +304,16 @@ export const feedPost = (postId: string, me: User): FeedPost | null => {
   const p = posts.find((x) => x.id === postId);
   return p ? view(p, me, FEED_COMMENTS_MAX) : null;
 };
+
+/** Başka bir üyenin en son yorum yazdığı paylaşım; yoksa en son paylaşım. */
+export function feedHighlight(me: User): FeedHighlight {
+  const last = ordered(comments.filter((c) => c.userId !== null && c.userId !== me.id)).at(-1);
+  const post = last ? posts.find((p) => p.id === last.postId) : ordered(posts).at(-1);
+  if (!post) return { post: null, comment: null };
+  if (!last) return { post: view(post, me, 0), comment: null };
+  const { userId: _userId, ...rest } = last;
+  return { post: view(post, me, 0), comment: { ...rest, mine: false } };
+}
 
 export function setFeedLike(postId: string, me: User, like: boolean) {
   const p = posts.find((x) => x.id === postId);

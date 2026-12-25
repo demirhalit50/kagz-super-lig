@@ -131,6 +131,20 @@ export const FeedPageSchema = z
   .strict();
 export type FeedPage = z.infer<typeof FeedPageSchema>;
 
+/**
+ * Ana sayfadaki "Ligde konuşulan" kartı (Burak isteği, 2026-12-24): başka bir üyenin en son yorum
+ * yazdığı paylaşım ve o yorum. Son `feed.highlightDays` günde üye yorumu yoksa en son paylaşım
+ * (`comment` null); paylaşım da yoksa `post` null ve kart gizlenir. `post.comments` boştur.
+ */
+export const FeedHighlightSchema = z
+  .object({ post: FeedPostSchema.nullable(), comment: FeedCommentSchema.nullable() })
+  .strict();
+export type FeedHighlight = z.infer<typeof FeedHighlightSchema>;
+
+/** Paylaşımın sitedeki adresi (bildirim, mesaj ve ana sayfa kartı buraya gider). */
+export const feedPostPath = (postId: string) =>
+  `/news?sekme=sosyal&paylasim=${encodeURIComponent(postId)}`;
+
 export const CreateFeedCommentBodySchema = z
   .object({ text: z.string().trim().min(1).max(FEED_TEXT_MAX) })
   .strict();

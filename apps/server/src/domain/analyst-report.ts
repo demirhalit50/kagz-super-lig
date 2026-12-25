@@ -2,6 +2,7 @@ import {
   FLANK_LABELS,
   TEAM_INSTRUCTION_REVEAL_ORDER,
   type Flank,
+  type PlanRow,
   type Side,
   type Tactic,
   type TeamInstructions,
@@ -9,8 +10,8 @@ import {
 
 /**
  * Analist raporlarının saf hesapları (Halit kararı, 2026-12-06; GAME_DESIGN › Analist). Metinler
- * Türkçe; "işe yarayan / yaramayan" ve karşı taktik önerisi GAME_DESIGN › Taktik ve maç motoru ›
- * Taktiklerin birbirini kesmesi tablosuna göre. Sayılar `settings` › `analyst.*` içindedir.
+ * Türkçe; karşı taktik önerisi GAME_DESIGN › Taktik ve maç motoru › Taktiklerin birbirini kesmesi
+ * tablosuna, maç sonu değerlendirmesi maçta sayılanlara göre. Sayılar `settings` › `analyst.*` içindedir.
  */
 
 /** Rapor derinliği (1–3): özellik eşiklere (`analyst.reportLevels`) vardıkça artar. */
@@ -48,12 +49,14 @@ type Core = Pick<
 >;
 
 /**
- * Maç sonu raporunun 3. seviyesi: karşı taktik tablosunun dört satırı kulübün ve rakibin talimatına
- * göre değerlendirilir; hiçbiri uymazsa pozisyon üretimine (xG) bakılır.
+ * Maç sonu raporunun 3. seviyesi. Lehe ve aleyhe yazılanlar seçilen ayardan değil, maçta sayılandan
+ * gelir ("Planın tuttu mu?" satırları, `league/plan-review.ts`); rakibin taktiği kullanılmaz. Satır
+ * yoksa (eski kayıt) yalnızca xG ve yorgunluk söylenir. Ağır yenilgide lehe bir şey yazılmaz.
  */
 export function tacticReview(a: {
-  own: Core;
-  opponent: Core;
+  rows: readonly Pick<PlanRow, "key" | "title" | "text" | "tone">[];
+  /** Maçın bir bölümünde yoğun pres oynandı mı (canlı emirler dahil). */
+  pressedHard: boolean;
   xgFor: number;
   xgAgainst: number;
   goalsFor: number;
@@ -62,52 +65,45 @@ export function tacticReview(a: {
   tired: number;
   /** En çok gol yenen kanat. */
   concededFlank: Flank | null;
+  /** Bu farkla ve üstüyle yenilgi ağırdır (`analyst.planReview.heavyLossGoals`). */
+  heavyLossGoals: number;
 }): { worked: string[]; didntWork: string[]; suggestion: string } {
-  const { own, opponent } = a;
-  const worked: string[] = [];
-  const didntWork: string[] = [];
-  if (own.defensiveLine >= 4) {
-    if (opponent.passingStyle >= 4) {
-      didntWork.push("Yüksek savunma hattı rakibin uzun toplarına açık kaldı.");
-    } else {
-      worked.push("Yüksek savunma hattı rakibi kendi yarı sahasına hapsetti.");
-    }
+  const heavyLoss = a.goalsAgainst - a.goalsFor >= a.heavyLossGoals;
+  const said = (tone: PlanRow["tone"]) =>
+    a.rows.filter((r) => r.tone === tone).map((r) => `${r.title}: ${r.text}`);
+  const worked = heavyLoss ? [] : said("plus");
+  const didntWork = said("minus");
+  if (a.pressedHard && a.tired >= 2) {
+    didntWork.push(`Yoğun preste ${a.tired} oyuncu maçı %60 kondisyonun altında bitirdi.`);
   }
-  if (own.pressing >= 4) {
-    if (opponent.passingStyle <= 2) worked.push("Yoğun pres kısa pasla çıkan rakibi zorladı.");
-    if (a.tired >= 2) didntWork.push("Yoğun pres kondisyonu erken bitirdi; son bölümde düştük.");
+  const xg = `xG ${a.xgFor.toFixed(1)} – ${a.xgAgainst.toFixed(1)}`;
+  if (worked.length === 0 && a.xgFor > a.xgAgainst && !heavyLoss) {
+    worked.push(`Pozisyon üretiminde üstündük (${xg}).`);
   }
-  if (own.width >= 4) {
-    if (opponent.width <= 2) worked.push("Geniş oyun ve ortalar dar savunan rakibi açtı.");
-    else didntWork.push("Kanatlardan ortalar geniş savunan rakibe karşı etkisiz kaldı.");
-  }
-  if (own.defensiveLine <= 2 && own.mentality <= 2) {
-    if (opponent.mentality >= 4 || opponent.defensiveLine >= 4) {
-      worked.push("Derin blok ve kontra, öne çıkan rakibin arkasında boşluk buldu.");
-    } else {
-      didntWork.push("İki takım da geride bekleyince gol yolları kapandı.");
-    }
-  }
-  if (worked.length === 0 && a.xgFor > a.xgAgainst) {
-    worked.push(
-      `Pozisyon üretiminde üstündük (xG ${a.xgFor.toFixed(1)} – ${a.xgAgainst.toFixed(1)}).`,
-    );
-  }
-  if (didntWork.length === 0 && a.xgAgainst > a.xgFor) {
+  if (didntWork.length === 0 && (a.xgAgainst > a.xgFor || heavyLoss)) {
     didntWork.push(
-      `Rakip daha net pozisyon buldu (xG ${a.xgFor.toFixed(1)} – ${a.xgAgainst.toFixed(1)}).`,
+      a.xgAgainst > a.xgFor
+        ? `Rakip daha net pozisyon buldu (${xg}).`
+        : `Pozisyonlar skora dönmedi (${xg}).`,
     );
   }
 
+  const minus = a.rows.find((r) => r.tone === "minus");
   let suggestion: string;
   if (a.tired >= 2) {
-    suggestion = "Sıradaki maçta yorulan oyuncuları dinlendir ya da presi bir kademe düşür.";
+    suggestion = a.pressedHard
+      ? "Sıradaki maçta yorulan oyuncuları dinlendir ya da presi bir kademe düşür."
+      : "Sıradaki maçta yorulan oyuncuları dinlendir.";
   } else if (a.goalsAgainst >= 2 && a.concededFlank) {
     suggestion = `Gollerin çoğu ${FLANK_LABELS[a.concededFlank]} tarafından geldi: o tarafı kapatacak bir düzen kur.`;
   } else if (a.goalsFor === 0 && a.xgFor < 1) {
     suggestion = "Pozisyon üretemedik: oyun anlayışını bir kademe hücuma çek.";
+  } else if (minus) {
+    suggestion = `${minus.title} ayarına bir daha bak: maçta en çok orada aksadık.`;
+  } else if (a.goalsFor < a.goalsAgainst) {
+    suggestion = "Sayılarda tek bir aksayan yer yok; tek maça bakıp her şeyi değiştirme.";
   } else {
-    suggestion = "Plan çoğunlukla tuttu; aynı düzenle devam edilebilir.";
+    suggestion = "Belirgin bir aksama görünmedi; aynı düzenle devam edilebilir.";
   }
   return { worked, didntWork, suggestion };
 }

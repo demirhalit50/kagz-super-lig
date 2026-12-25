@@ -8,7 +8,21 @@ import {
   type FeedPost,
   type User,
 } from "@kagz/shared";
-import { and, arrayContains, asc, count, desc, eq, inArray, lte, max, sql } from "drizzle-orm";
+import {
+  and,
+  arrayContains,
+  asc,
+  count,
+  desc,
+  eq,
+  inArray,
+  lte,
+  max,
+  ne,
+  gt,
+  isNotNull,
+  sql,
+} from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app";
 import { fanClubId, resolveAccount, type FeedClub } from "../ai/feed-accounts";
@@ -18,6 +32,11 @@ import { clubs, feedComments, feedLikes, feedPosts, users } from "../db/schema";
 import { HttpError, forbidden, notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
 import { getSetting } from "../settings/service";
+import {
+  dropFeedCommentNotices,
+  notifyFeedComment,
+  refreshFeedCommentNotices,
+} from "../social/feed-comment-notices";
 
 type PostRow = typeof feedPosts.$inferSelect;
 type CommentRow = Pick<
@@ -191,6 +210,37 @@ export function feedRoutes(app: FastifyInstance, { db, now }: AppDeps) {
     };
   });
 
+  registerRoute(app, contract.getFeedHighlight, async ({ user }) => {
+    const days = await getSetting(db, "feed.highlightDays");
+    const since = new Date(clock().getTime() - days * 86_400_000);
+    const [comment] = await db
+      .select()
+      .from(feedComments)
+      .where(
+        and(
+          isNotNull(feedComments.userId),
+          ne(feedComments.userId, user!.id),
+          gt(feedComments.createdAt, since),
+        ),
+      )
+      .orderBy(desc(feedComments.createdAt), desc(feedComments.id))
+      .limit(1);
+    const [post] = await db
+      .select()
+      .from(feedPosts)
+      .where(comment ? eq(feedPosts.id, comment.postId) : gt(feedPosts.createdAt, since))
+      .orderBy(desc(feedPosts.createdAt), desc(feedPosts.id))
+      .limit(1);
+    if (!post) return { post: null, comment: null };
+    const [view] = await postViews(db, [post], user!, 0);
+    return {
+      post: view!,
+      comment: comment
+        ? commentView(comment, await authorsOf(db, [], [comment.userId]), user!)
+        : null,
+    };
+  });
+
   registerRoute(app, contract.getFeedPost, async ({ params, user }) => {
     const post = await postOr404(db, params.postId);
     const [view] = await postViews(db, [post], user!, FEED_COMMENTS_MAX);
@@ -213,12 +263,24 @@ export function feedRoutes(app: FastifyInstance, { db, now }: AppDeps) {
         "Biraz yavaş kanka: art arda yorum için birkaç saniye bekle",
       );
     }
-    const [row] = await db
-      .insert(feedComments)
-      .values({ postId: params.postId, userId: me.id, text: body.text, createdAt: t })
-      .returning();
+    const row = await db.transaction(async (transaction) => {
+      const tx = transaction as unknown as Db;
+      // Aynı paylaşımın yorumları sırayla yazılır: bildirimler tek mesajda birleşir.
+      const [post] = await tx
+        .select()
+        .from(feedPosts)
+        .where(eq(feedPosts.id, params.postId))
+        .for("update");
+      if (!post) throw notFound("Paylaşım");
+      const [created] = await tx
+        .insert(feedComments)
+        .values({ postId: post.id, userId: me.id, text: body.text, createdAt: t })
+        .returning();
+      await notifyFeedComment(tx, post, me.id, t);
+      return created!;
+    });
     const authors = await authorsOf(db, [], [me.id]);
-    return commentView(row!, authors, me);
+    return commentView(row, authors, me);
   });
 
   registerRoute(app, contract.deleteFeedComment, async ({ params, user }) => {
@@ -228,7 +290,14 @@ export function feedRoutes(app: FastifyInstance, { db, now }: AppDeps) {
       .where(eq(feedComments.id, params.commentId));
     if (!comment) throw notFound("Yorum");
     if (comment.userId !== user!.id) throw forbidden("Yalnızca kendi yorumunu silebilirsin");
-    await db.delete(feedComments).where(eq(feedComments.id, params.commentId));
+    await db.transaction(async (transaction) => {
+      const tx = transaction as unknown as Db;
+      const [gone] = await tx
+        .delete(feedComments)
+        .where(eq(feedComments.id, params.commentId))
+        .returning({ postId: feedComments.postId });
+      if (gone) await refreshFeedCommentNotices(tx, gone.postId);
+    });
     return { ok: true as const };
   });
 
@@ -257,6 +326,7 @@ export function feedRoutes(app: FastifyInstance, { db, now }: AppDeps) {
         .where(eq(feedComments.id, params.commentId))
         .returning();
       if (!comment) throw notFound("Yorum");
+      await refreshFeedCommentNotices(tx, comment.postId);
       await writeAudit(tx, {
         actor: user,
         action: "feed.comment.remove",
@@ -279,6 +349,7 @@ export function feedRoutes(app: FastifyInstance, { db, now }: AppDeps) {
       // paylaşım yeniden yazılmaz.
       const [post] = await tx.delete(feedPosts).where(eq(feedPosts.id, params.postId)).returning();
       if (!post) throw notFound("Paylaşım");
+      await dropFeedCommentNotices(tx, post.id);
       await writeAudit(tx, {
         actor: user,
         action: "feed.post.remove",

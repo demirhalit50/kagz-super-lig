@@ -1,4 +1,4 @@
-import type { BigMomentKind } from "@kagz/engine";
+import type { BigMomentKind, GeneratedPlayer } from "@kagz/engine";
 import type { StoredKits } from "../domain/kits";
 import type { StoredMascot } from "../domain/mascot";
 import type {
@@ -323,6 +323,7 @@ export const pushPreferences = pgTable("push_preferences", {
   troll: boolean("troll").notNull().default(true),
   announcement: boolean("announcement").notNull().default(true),
   tournament: boolean("tournament").notNull().default(true),
+  feedComment: boolean("feed_comment").notNull().default(true),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -443,6 +444,12 @@ export const clubs = pgTable(
     youthSeededSeason: integer("youth_seeded_season"),
     /** Altyapıdan yeni gençlerin geldiği son sezon (sezonda bir kez gelir). */
     youthIntakeSeason: integer("youth_intake_season"),
+    /**
+     * Haftalık genç gelişinin (GAME_DESIGN › PAF takım ve altyapı › Haftalık geliş) yapıldığı son
+     * hafta (`ShortlistWeek.generation`) ve anı: iş tekrar çalışsa da haftada bir kez yapılır.
+     */
+    youthWeek: text("youth_week"),
+    youthWeekAt: timestamp("youth_week_at", { withTimezone: true }),
     /** Haftalık antrenman odağı (GAME_DESIGN › Gelişim, A çarpanı); hiç seçilmediyse dengeli. */
     trainingFocus: text("training_focus").$type<TrainingFocus>().notNull().default("balanced"),
     trainingUpdatedAt: timestamp("training_updated_at", { withTimezone: true }),
@@ -595,6 +602,8 @@ export const players = pgTable(
      * gençlerine yer gerekirse PAF'taki en zayıf dolgular ayrılır (`domain/youth.ts`).
      */
     youthFiller: boolean("youth_filler").notNull().default(false),
+    /** Avcının haftalık önerisinden alındı: 21 yaşını geçene kadar dolgu gençle aynı kilit. */
+    youthWeekly: boolean("youth_weekly").notNull().default(false),
     /** A takım ile PAF arasında son taşındığı an (oyuncu başına haftada bir taşıma). */
     squadMovedAt: timestamp("squad_moved_at", { withTimezone: true }),
     /** Sezon sonunda 21'i geçecek PAF oyuncusu için menajerin kararı; verilmediyse null. */
@@ -1376,6 +1385,34 @@ export const staffCandidates = pgTable(
     uniqueIndex("staff_candidates_analyst").on(t.analystId),
     index("staff_candidates_club").on(t.clubId, t.kind),
   ],
+);
+
+/** Öneri satırındaki genç: üretilen değerler ve başlangıç ilerlemesi (alınınca `players`'a yazılır). */
+export type ProspectData = GeneratedPlayer & {
+  attributeProgress: Partial<Record<AttributeKey, number>>;
+};
+
+/**
+ * Avcının genç önerileri (GAME_DESIGN › PAF takım ve altyapı › Haftalık geliş). `players` satırı
+ * menajer öneriyi alınca açılır (aynı id ile). GİZLİ: `data` potansiyeli, gelişim katsayısını ve
+ * yaşlanma profilini, `rangeSeed` aralığın tohumunu taşır; API'ye yalnızca `PlayerPublic` çıkar.
+ */
+export const youthProspects = pgTable(
+  "youth_prospects",
+  {
+    id: id(),
+    clubId: uuid("club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    /** Önerildiği hafta (`ShortlistWeek.generation`). */
+    week: text("week").notNull(),
+    /** Haftalık öneri; false ise sezonluk gelişte kadroya sığmayan genç. */
+    weekly: boolean("weekly").notNull(),
+    slot: integer("slot").notNull(),
+    data: jsonb("data").$type<ProspectData>().notNull(),
+    rangeSeed: uuid("range_seed").notNull().defaultRandom(),
+  },
+  (t) => [index("youth_prospects_club").on(t.clubId)],
 );
 
 export const budgetTransactions = pgTable(
