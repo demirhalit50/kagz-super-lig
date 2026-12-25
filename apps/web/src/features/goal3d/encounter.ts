@@ -232,18 +232,16 @@ export function planEncounters(
 
     // Çalım yiyen, sahneye yetişemeyecek kadar uzaktaysa yerini en yakın arkadaşı alır.
     const others: Who[] = [];
-    if (!tackle) {
-      const f = at(clamp(e.t + 0.4, lo, hi));
-      const [ax, ay] = [
-        f[attacker.side][2 * attacker.slot]!,
-        f[attacker.side][2 * attacker.slot + 1]!,
-      ];
-      const far = (p: Who) =>
-        Math.hypot(f[p.side][2 * p.slot]! - ax, f[p.side][2 * p.slot + 1]! - ay);
-      for (const { slot } of now![named.side])
-        if (slot && slot !== named.slot) others.push({ side: named.side, slot });
-      others.sort((p, q) => far(p) - far(q) || p.slot - q.slot).splice(3);
-    }
+    const f = at(clamp(e.t + 0.4, lo, hi));
+    const [ax, ay] = [
+      f[attacker.side][2 * attacker.slot]!,
+      f[attacker.side][2 * attacker.slot + 1]!,
+    ];
+    const far = (p: Who) =>
+      Math.hypot(f[p.side][2 * p.slot]! - ax, f[p.side][2 * p.slot + 1]! - ay);
+    for (const { slot } of now![named.side])
+      if (slot && slot !== named.slot) others.push({ side: named.side, slot });
+    others.sort((p, q) => far(p) - far(q) || p.slot - q.slot).splice(3);
     for (const defender of [named, ...others]) {
       const scene = meet(defender);
       if (!scene) continue;
@@ -254,10 +252,12 @@ export function planEncounters(
     }
 
     function meet(defender: Who): Encounter | undefined {
+      // Topu kapan kayıtta topun başındadır; yerine giren arkadaşı ise dürtüp kendi yoluna döner.
+      const owner = tackle && defender === named;
       // Savunmacının öteki işleri: topa dokunduğu anlarda ve başka sahnelerde yerinde olmalı.
       const d = index(defender);
       let earliest = Math.max(0, busyUntil.get(d) ?? 0);
-      let latest = tackle ? release - 0.04 : last;
+      let latest = owner ? release - 0.04 : last;
       for (let k = Math.max(0, key - 9); k < Math.min(frames.length, key + 12); k++) {
         const g = track.legs[track.legOf[k]!];
         const times = track.holder[k] === d ? [k * interval] : [];
@@ -282,7 +282,7 @@ export function planEncounters(
       const steps = Math.max(1, Math.round((hi - lo) / 0.15));
       for (let n = 0; n <= steps; n++) {
         const t = lo + ((hi - lo) * n) / steps;
-        if (t - 0.7 < earliest || t + (tackle ? 0.2 : 1.2) > latest) continue;
+        if (t - 0.7 < earliest || t + (owner ? 0.2 : 1.2) > latest) continue;
         const cost =
           Math.abs(t - e.t - (tackle ? 0.3 : 0.1)) * 1.1 +
           (tackle ? 3 * Math.max(0, 0.6 - release + t) : 0) +
@@ -448,11 +448,11 @@ export function planEncounters(
           }
         }
         if (!fits) return;
-        if (tackle) {
+        // Topu kaptıran, kapan çıktıktan sonra oyuna karışır.
+        if (tackle) scene.settle = release + 1.8;
+        if (owner) {
           scene.end = latest;
           if (top(t, scene.end) > SPRINT + 8) return;
-          // Topu kaptıran, kapan çıktıktan sonra oyuna karışır.
-          scene.settle = release + 1.8;
           return scene;
         }
         for (let ahead = 1.3; ahead <= LATEST && t + ahead <= latest; ahead += 0.4) {

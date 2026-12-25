@@ -51,7 +51,7 @@ export function playingCarrier(
   // Müdahale olayı topa değmeden yazılır: ayak topa gelene kadar top rakibindedir.
   if (e.type === "tackle") {
     const duel = ongoing(trackOf(m.frames, m.interval).encounters, t).find((d) => d.seq === e.seq);
-    if (duel) return t < duel.t ? duel.attacker : duel.defender;
+    if (duel && t < duel.t) return duel.attacker;
   }
   return live === undefined ? ballCarrier(m.events, n, m.lineups ?? null) : live;
 }

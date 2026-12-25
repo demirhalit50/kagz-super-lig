@@ -158,10 +158,11 @@ export function planDuels(
       (p) => p.playerId === (kind === "control" ? e.targetPlayerId : e.playerId),
     )?.slot;
     if (!slot) continue;
-    const player = { side, slot };
-    const opp = list[other].find((p) => p.playerId === e.targetPlayerId)?.slot;
     const scene =
       kind === "control" ? undefined : encounters.find((v) => v.seq === e.seq && v.kind === e.type);
+    // Yetişemeyenin yerine sahneye giren arkadaşı ayağını o uzatır.
+    const player: Player = scene?.kind === "tackle" ? scene.defender : { side, slot };
+    const opp = list[other].find((p) => p.playerId === e.targetPlayerId)?.slot;
     const rival: Player | undefined =
       scene?.kind === "dribble"
         ? scene.defender
