@@ -2051,7 +2051,7 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     body.getWorldPosition(world);
     const gap = Math.hypot(world.x - ball.x, world.z - ball.z);
     const w = lock * (1 - ramp(1.1, 1.4, gap));
-    if (w > 0) feet.impact(cue.foot, inside, yaw, ball.x, ball.z, 0, 0, 0, w, w);
+    if (w > 0) feet.impact(cue.foot, instep, yaw, ball.x, ball.z, 0, 0, 0, w, w);
   }
   const act = duelPose(body, bend, ground);
   function duel(cue: DuelCue) {
@@ -2125,7 +2125,7 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
         continue;
       }
       if (!active) {
-        bend("thigh" + suffix, w * 0.75, lunge ? -0.54 : -0.31 - 0.24 * load, 0, s * 0.06);
+        bend("thigh" + suffix, w * 0.75, lunge ? -0.42 : -0.31 - 0.24 * load, 0, s * 0.06);
         bend("calf" + suffix, w * 0.75, lunge ? 0.93 : 0.53 + 0.44 * load);
         bend("foot" + suffix, w * 0.75, lunge ? -0.4 : -0.22 - 0.2 * load);
         continue;

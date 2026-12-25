@@ -104,7 +104,7 @@ function knocked(e: Encounter, t: number) {
   const far = e.style === "slide" ? 13 : 9;
   return u <= 0
     ? 0
-    : far * (1 - (1 - clamp(u / 0.3, 0, 1)) ** 2) * (1 - smooth(0.4 * room, room - 0.06, u));
+    : far * (1 - (1 - clamp(u / 0.3, 0, 1)) ** 2) * (1 - smooth(0.3 * room, 0.8 * room, u));
 }
 
 /** Topu taşıyanın ayrılması: topu kaptıran yana savrulur, dur-kalkta gövde geride kalır. */
