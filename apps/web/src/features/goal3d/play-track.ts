@@ -26,6 +26,7 @@ import {
   type Hold,
   regretScenes,
 } from "./staging";
+import { applyEncounters, planEncounters, type Encounter } from "./encounter";
 
 /**
  * Topun gerçek izi (Burak, 2026-12-22: "top oyuncular değmeden dolaşıyor, vurmadıkları yöne
@@ -97,6 +98,8 @@ export interface Track {
   /** Korner ve taç sahneleri. */
   corners: CornerScene[];
   throws: ThrowScene[];
+  /** Çalım ve müdahalede ikilinin buluşması, başlangıç sırasıyla. */
+  encounters: Encounter[];
 }
 /** Kayıtta topun uzağında kalan vuranın topa ulaşması için yolundan sapması. */
 interface Lunge {
@@ -270,6 +273,7 @@ export function trackOf(frames: PositionFrame[], interval: number): Track {
     finale: null,
     corners: [],
     throws: [],
+    encounters: [],
   };
   let i = 0;
   while (i < n) {
@@ -336,6 +340,10 @@ export function trackOf(frames: PositionFrame[], interval: number): Track {
         lineupsAt(lineups, events as MatchEvent[], k)?.[side].find((p) => p.playerId === id)?.slot,
     );
   tracks.set(frames, track);
+  // İkililer, öteki sahneler yerleştikten sonra o karelerin üstüne kurulur.
+  track.encounters = planEncounters(track, frames, interval, events, lineups, (t) =>
+    playFrame(frames, t, interval)!,
+  );
   return track;
 }
 
@@ -369,6 +377,7 @@ function append(track: Track, frames: PositionFrame[], interval: number, from: n
       finale: null,
       corners: [],
       throws: [],
+      encounters: [],
     };
     flights(own, frames, interval, from, to);
     part = {
@@ -646,6 +655,26 @@ export function heldBetween(
   return { from: legs[k]!.b.t, until: legs[k + 1]?.a.t ?? Infinity };
 }
 
+/** Topun ayakta kaldığı sürenin iki ucu; top o an kimsenin ayağında değilse `null`. */
+export function possession(frames: PositionFrame[], interval: number, t: number) {
+  if (!plays.has(frames)) return;
+  const { holder, legs, legOf } = trackOf(frames, interval);
+  const i = clamp(Math.floor(t / interval + 1e-6), 0, frames.length - 1);
+  const k = holder[i]!;
+  if (k < 0) return null;
+  let from = i;
+  let until = i;
+  while (from > 0 && i - from < 4 && holder[from - 1] === k) from--;
+  while (until + 1 < holder.length && until - i < 4 && holder[until + 1] === k) until++;
+  const out = legs[legOf[until]!]?.a.t;
+  return {
+    who: whoOf(k),
+    from: from * interval,
+    until:
+      out !== undefined && Math.abs(out - until * interval) < interval ? out : until * interval,
+  };
+}
+
 /** Topun bu oyuncunun ayağından `t` yakınında çıktığı an; vuruş örnekleme adımına takılmasın. */
 export function departure(frames: PositionFrame[], interval: number, who: Who, t: number) {
   if (!plays.has(frames)) return;
@@ -727,6 +756,7 @@ export function playFrame(frames: PositionFrame[], t: number, interval = 0.5): P
   }
   const holds = active(track.holds, clock);
   applyHolds(holds, out, clock, f);
+  applyEncounters(ongoing(track.encounters, t), out, t);
   out.t = clock;
   if (piece && !piece.corner) stageSetPiece(piece, out, t, holds, frames, interval);
   const corner = track.corners.find((c) => t > c.from - GATHER && t < c.land + 1.6);
@@ -811,6 +841,21 @@ function near(list: Lunge[], t: number): Lunge[] {
   return lo === end ? NONE : list.slice(lo, end);
 }
 const NONE: Lunge[] = [];
+
+/** `t`de sürebilecek ikili mücadeleler (başlangıç sırasında; ikili arama). */
+export function ongoing(list: readonly Encounter[], t: number): Encounter[] {
+  let hi = list.length;
+  let lo = 0;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (list[mid]!.start < t) lo = mid + 1;
+    else hi = mid;
+  }
+  const found: Encounter[] = [];
+  for (let k = lo - 1; k >= 0 && list[k]!.start > t - 14; k--)
+    if (t < Math.max(list[k]!.end, list[k]!.settle)) found.push(list[k]!);
+  return found;
+}
 /** O an süren sahneler: başlangıç sırasındaki listede son 25 saniye. */
 /** Bir oyuncunun sahnede tutulduğu en uzun süre (gol sevinci ve dönüş). */
 const LONGEST_HOLD = 95;

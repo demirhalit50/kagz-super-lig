@@ -1171,7 +1171,12 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       mixer.update(snap ? 0 : Math.max(0, dt));
 
       const strideCue = !cue || cue.kind === "carry" || cue.kind === "press";
-      const bracing = cue?.kind === "brace" || cue?.kind === "stumble" || !!cue?.trap;
+      const bracing =
+        cue?.kind === "brace" ||
+        cue?.kind === "stumble" ||
+        cue?.kind === "lunge" ||
+        cue?.kind === "wrongfoot" ||
+        !!cue?.trap;
       if (reset || keeper || act || (!strideCue && !bracing)) football.releaseFoot();
       posture.update(
         t,
@@ -1499,7 +1504,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
             across = THREE.MathUtils.clamp(across, lateral - width, lateral + width);
           }
           // Keskin dönüşte eski yön topu oyuncunun arkasına taşımasın.
-          ahead = THREE.MathUtils.clamp(ahead, 0.25, 1.48);
+          ahead = THREE.MathUtils.clamp(ahead, 0.25, 1.55);
           across = THREE.MathUtils.clamp(across, -0.48, 0.48);
           // Küçük sekme yalnız açık alanda, iki dokunuşun arasında oluşur.
           const skip =
@@ -1527,7 +1532,14 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       } else if (cue?.trap && !act && !keeper && football.receive(cue, ball)) {
         // Alıcı ayağını topa götürdü. Eski burun düzeltmesi ikinci kez çekmesin.
         contact.weight = 0;
-      } else if (cue && !act && !keeper && ["control", "cut", "slide", "poke"].includes(cue.kind)) {
+      } else if (
+        cue &&
+        !cue.miss &&
+        !act &&
+        !keeper &&
+        ["control", "cut", "slide", "poke"].includes(cue.kind)
+      ) {
+        if (cue.kind === "poke" || cue.kind === "slide") football.pokeBall(cue, ball, yaw);
         const toe = toes[cue.foot === 1 ? 0 : 1];
         if (toe) {
           toe.getWorldPosition(contact.point);

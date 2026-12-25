@@ -226,7 +226,8 @@ export function defenceGuards() {
 
     for (const c of contacts) {
       if (c.kind !== "cut" || !c.rival?.slot) continue;
-      const age = t - c.at;
+      // Boşa düşen önce toparlanır, sonra dönüp kovalar.
+      const age = t - c.at - (c.scene ? 0.55 : 0);
       const weight = ease(0.16, 0.36, age) * (1 - ease(0.75, 1.25, age));
       if (weight <= 0) continue;
       const { side, slot } = c.rival;
