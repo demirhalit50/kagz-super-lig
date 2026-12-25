@@ -9,7 +9,7 @@ import { medicsAt } from "./care";
 import { toWorld } from "./clip";
 import type { Track } from "./play-track";
 import { modelRig, type Kit, type PlayerRig } from "./players";
-import { refereeKit } from "./referee";
+import { refereeKit } from "./referee-kit";
 import { boardAt, extrasAt } from "./swaps";
 
 /**

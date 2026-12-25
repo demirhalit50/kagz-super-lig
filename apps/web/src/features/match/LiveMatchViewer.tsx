@@ -97,6 +97,7 @@ export function LiveMatchViewer({
         condition={store.condition}
         abilities={abilities}
         shotPowers={shotPowers}
+        fixtureId={fixtureId}
         homeClubId={homeClubId}
         awayClubId={awayClubId}
         shapeSide={state?.role === "home" ? "away" : state?.role === "away" ? "home" : undefined}

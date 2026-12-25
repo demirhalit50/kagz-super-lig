@@ -1,5 +1,6 @@
 import { Link, useSearchParams } from "react-router";
 import { AnnouncementCard } from "@/features/admin/AnnouncementCard";
+import { BugReportsCard } from "@/features/admin/BugReports";
 import { BotClubsAdmin } from "@/features/admin/BotClubsAdmin";
 import { ClubTrashCard } from "@/features/admin/ClubTrash";
 import { CommentatorAdmin } from "@/features/admin/CommentatorAdmin";
@@ -27,6 +28,7 @@ const TABS = [
   { key: "invite", label: "Davet" },
   { key: "news", label: "Duyuru" },
   { key: "fixing", label: "Şike" },
+  { key: "bugs", label: "Hatalar" },
 ] as const;
 type Tab = (typeof TABS)[number]["key"];
 
@@ -73,7 +75,7 @@ function AdminPanel({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
       <div
         role="tablist"
         aria-label="Admin"
-        className="grid grid-cols-4 gap-1 rounded-lg bg-surface p-1 sm:grid-cols-8"
+        className="grid grid-cols-3 gap-1 rounded-lg bg-surface p-1 sm:grid-cols-9"
       >
         {TABS.map((t) => (
           <button
@@ -107,6 +109,7 @@ function AdminPanel({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
       )}
       {tab === "players" && <PlayersAdmin />}
       {tab === "fixing" && <MatchFixingAdmin />}
+      {tab === "bugs" && <BugReportsCard />}
       {tab === "settings" && <SettingsAdmin />}
       {tab === "commentator" && <CommentatorAdmin />}
       {tab === "invite" && (

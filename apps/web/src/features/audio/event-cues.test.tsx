@@ -97,14 +97,14 @@ describe("2D maç ekranı sesleri", () => {
         { initialProps: initial },
       );
 
-    it("başta ev sahibinin marşı, golde golü atanın gol müziği, sonda kazananın marşı", () => {
+    it("başta ev sahibinin marşı, deplasman golünde müzik yok, sonda kazananın marşı", () => {
       const { rerender } = render({ count: 1, t: 0, playing: false });
       rerender({ count: 1, t: 0, playing: true });
       expect(play.mock.calls).toEqual([["/h-anthem.mp3"]]);
       rerender({ count: 3, t: 30, playing: true });
-      expect(play.mock.calls.at(-1)).toEqual(["/a-goal.mp3"]);
+      expect(play).toHaveBeenCalledTimes(1);
       rerender({ count: 4, t: 40, playing: true });
-      expect(play).toHaveBeenCalledTimes(2);
+      expect(play).toHaveBeenCalledTimes(1);
       rerender({ count: 5, t: 5400, playing: true });
       expect(play.mock.calls.at(-1)).toEqual(["/a-anthem.mp3"]);
       // Maç bitince saat durur: kazananın marşı sürer.

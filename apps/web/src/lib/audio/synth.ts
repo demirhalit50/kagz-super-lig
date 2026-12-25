@@ -266,6 +266,8 @@ export function playRoar(
   noise: AudioBuffer,
   destination: AudioNode,
   when: number,
+  /** Seviye çarpanı (deplasman köşesinde kısık). */
+  scale = 1,
 ) {
   const aah = (shift: number, peak: number, delay: number) =>
     playVoice(ctx, noise, destination, when + delay, {
@@ -280,8 +282,8 @@ export function playRoar(
       hold: 2.6,
       release: 3.6,
     });
-  aah(1, 0.9, 0);
-  aah(1.12, 0.55, 0.18);
+  aah(1, 0.9 * scale, 0);
+  aah(1.12, 0.55 * scale, 0.18);
 }
 
 /** Kaçan fırsat: kısa, inen bir "ooo". */

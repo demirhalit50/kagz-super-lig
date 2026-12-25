@@ -42,6 +42,38 @@ const silhouettes: Record<Position, Silhouette> = {
   ST: { height: 1.012, shoulders: 0.02, waist: -0.024, legs: 0.042 },
 };
 
+type Build = {
+  /** Gövdenin ve bacakların bütün kalınlığı. */
+  girth: number;
+  height: number;
+  shoulders: number;
+  waist: number;
+  arms: number;
+  legs: number;
+};
+const BUILDS: readonly Build[] = [
+  // İnce, atletik, güçlü, tıknaz.
+  { girth: 0.945, height: 0.006, shoulders: -0.05, waist: -0.05, arms: -0.09, legs: -0.14 },
+  { girth: 0.992, height: 0, shoulders: 0.015, waist: -0.03, arms: 0, legs: 0 },
+  { girth: 1.04, height: 0.012, shoulders: 0.075, waist: 0.0, arms: 0.1, legs: 0.13 },
+  { girth: 1.05, height: -0.026, shoulders: 0.025, waist: 0.085, arms: 0.05, legs: 0.15 },
+];
+/** Mevkiye göre vücut tipinin ağırlığı: ince, atletik, güçlü, tıknaz. */
+const BUILD_ODDS: Partial<Record<Position, readonly number[]>> = {
+  GK: [2, 4, 4, 0],
+  CB: [1, 3, 5, 1],
+  DM: [2, 4, 3, 1],
+  ST: [2, 4, 3, 1],
+};
+function pickBuild(position: Position, ticket: number) {
+  const odds = BUILD_ODDS[position] ?? [4, 4, 1, 2];
+  let left = ticket * odds.reduce((sum, n) => sum + n, 0);
+  return Math.max(
+    0,
+    odds.findIndex((n) => (left -= n) < 0),
+  );
+}
+
 export function playerLook(id: string, position?: string) {
   let seed = 2166136261;
   for (const c of id) seed = Math.imul(seed ^ c.charCodeAt(0), 16777619);
@@ -84,16 +116,19 @@ export function playerLook(id: string, position?: string) {
     midface: random() * 2 - 1,
     asymmetry: random() * 2 - 1,
   };
-  const look = { ...base, ...faceLook(base, random) };
+  const look = { ...base, ...faceLook(base, random), girth: 1 };
   // Mevkisi bilinmeyen eski kayıtlarda kimlikten üretilen ilk görünümü koru.
   if (!position || !Object.hasOwn(silhouettes, position)) return look;
   const shape = silhouettes[position as Position];
-  look.height = shape.height + 0.4 * (look.height - 1);
-  look.shoulders = shape.shoulders + 0.3 * (look.shoulders - 0.0125);
-  look.waist = shape.waist + 0.44 * look.waist;
-  look.legs = shape.legs + 0.45 * (look.legs - 0.0175);
-  look.arms = Math.min(0.012, look.arms * 0.66 - 0.035 + shape.shoulders * 0.36);
-  look.neck = 1.01 + 0.58 * (look.neck - 0.99) + 0.22 * shape.shoulders;
+  // Vücut tipi: aynı mevkide de biri ince uzun, biri kalıplı olabilir.
+  const type = BUILDS[pickBuild(position as Position, random())]!;
+  look.girth = type.girth + 0.012 * (random() * 2 - 1);
+  look.height = shape.height + type.height + 0.75 * (look.height - 1);
+  look.shoulders = shape.shoulders + type.shoulders + 0.3 * (look.shoulders - 0.0125);
+  look.waist = shape.waist + type.waist + 0.44 * look.waist;
+  look.legs = shape.legs + type.legs + 0.45 * (look.legs - 0.0175);
+  look.arms = Math.min(0.1, look.arms * 0.66 - 0.035 + shape.shoulders * 0.36 + type.arms);
+  look.neck = 1.01 + 0.58 * (look.neck - 0.99) + 0.22 * shape.shoulders + 0.9 * (type.girth - 1);
   look.build = 0.98 + 0.52 * (look.build - 0.995) + 0.46 * shape.waist;
   return look;
 }
@@ -701,7 +736,7 @@ export function dressPlayer(
           .replace(
             "#include <roughnessmap_fragment>",
             // Ten hafif yağlı parlar.
-            "#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.5,skinPart);",
+            "#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.43,skinPart);",
           )
           .replace(
             "#include <lights_physical_fragment>",
@@ -712,7 +747,7 @@ export function dressPlayer(
             "#include <opaque_fragment>",
             // Tenin altından geçen ışık: gölgede kalan yer sıcak kırmızıya kayar, ten canlı durur.
             `float lum=dot(outgoingLight,vec3(.299,.587,.114));
-      outgoingLight=mix(outgoingLight,outgoingLight*vec3(1.06,.98,.95)+diffuseColor.rgb*vec3(.10,.048,.034)*(1.-smoothstep(.05,.6,lum)),skinPart);
+      outgoingLight=mix(outgoingLight,outgoingLight*vec3(1.06,.98,.95)+diffuseColor.rgb*vec3(.155,.082,.060)*(1.-smoothstep(.05,.6,lum)),skinPart);
       #include <opaque_fragment>`,
           );
       if (mat.name === "skin") s.fragmentShader = blendNeck(s.fragmentShader, "neckSkin");
@@ -780,8 +815,9 @@ export function dressPlayer(
     profile.uShape.value.set(look.jaw, look.nose, look.build - 1);
     profile.uFrame.value.set(look.shoulders, look.waist, look.arms, look.legs);
     profile.uNeck.value = look.neck;
-    root.scale.set(1, look.height, 1);
-    head?.scale.set(look.width, 1 / look.height, 1);
+    root.scale.set(look.girth, look.height, look.girth);
+    // Baş gövdeyle şişmez.
+    head?.scale.set(look.width / look.girth, 1 / look.height, 1 / look.girth);
     if (samePlayer) return;
     blinkSeed = look.seed;
     applyFace(profile, look);

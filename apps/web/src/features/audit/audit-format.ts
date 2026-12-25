@@ -32,6 +32,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "club.delete": "Bot takım çöp kutusuna taşındı",
   "club.restore": "Takım çöp kutusundan geri alındı",
   "news.announce": "Duyuru yayımlandı",
+  "bugReport.done": "Hata bildirimi güncellendi",
   "group_invite.create": "Grup davet bağlantısı oluşturuldu",
   "group_invite.revoke": "Grup davet bağlantısı iptal edildi",
   "group_invite.join": "Grup bağlantısıyla üye oldu",

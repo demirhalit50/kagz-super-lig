@@ -97,6 +97,7 @@ import {
   ScoutShortlistSchema,
   SignScoutBodySchema,
 } from "./scout";
+import { BugReportSchema, CreateBugReportBodySchema } from "./bug-report";
 import { IdSchema, OkSchema, UserSchema } from "./common";
 import { ClubFacilitiesSchema, FacilityKindSchema } from "./facility";
 import {
@@ -2458,6 +2459,30 @@ export const contractPart2 = {
     params: z.object({ clubId: IdSchema }).strict(),
     body: AdminRestoreClubBodySchema,
     response: ClubSchema,
+    access: "admin",
+  }),
+  /** Maç ekranından hata bildir. 429 `too_many_reports`: günlük sınır doldu. */
+  createBugReport: endpoint({
+    method: "POST",
+    path: "/bug-reports",
+    body: CreateBugReportBodySchema,
+    response: OkSchema,
+    access: "user",
+  }),
+  /** Hata bildirimleri: açık olanlar önce, sonra en yeni. */
+  adminListBugReports: endpoint({
+    method: "GET",
+    path: "/admin/bug-reports",
+    response: z.array(BugReportSchema),
+    access: "admin",
+  }),
+  /** Bildirimi kapat ya da yeniden aç. */
+  adminSetBugReportDone: endpoint({
+    method: "POST",
+    path: "/admin/bug-reports/:reportId/done",
+    params: z.object({ reportId: IdSchema }).strict(),
+    body: z.object({ done: z.boolean() }).strict(),
+    response: OkSchema,
     access: "admin",
   }),
   /** Herkese duyuru yaz (haber akışında "Duyuru"). */

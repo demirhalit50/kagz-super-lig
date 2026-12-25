@@ -77,7 +77,8 @@ export function drivePath(
   const mean = distance / duration;
   const drag = Math.min(
     0.68,
-    distance * (kind === "placed" || kind === "curl" ? 0.014 : 0.014 + 0.011 * power),
+    distance *
+      (kind === "placed" || kind === "finesse" || kind === "curl" ? 0.014 : 0.014 + 0.011 * power),
     Math.max(0, Math.log(38 / mean) * 1.8),
   );
   // Motorun seyrek örneklerinde bekleme de uçuş süresine girebilir.

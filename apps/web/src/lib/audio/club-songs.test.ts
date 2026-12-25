@@ -46,10 +46,11 @@ describe("kulüp marşı ve gol müziği: hangi an hangi parça", () => {
     expect(songCueForEvent(events, 2)).toBeNull();
   });
 
-  it("golde golü kazanan takımın gol müziği (kendi kalesine golde de yararlanan)", () => {
-    const events = [ev("kickoff", 0), ev("ownGoal", 50, "home"), ev("goal", 50, "away")];
+  it("yalnızca ev sahibinin golünde müzik (kendi kalesine golde de yararlanan); deplasman golünde sessizlik", () => {
+    const events = [ev("kickoff", 0), ev("ownGoal", 50, "away"), ev("goal", 50, "home")];
     expect(songCueForEvent(events, 1)).toBeNull();
-    expect(songCueForEvent(events, 2)).toEqual({ kind: "goal", side: "away" });
+    expect(songCueForEvent(events, 2)).toEqual({ kind: "goal", side: "home" });
+    expect(songCueForEvent([ev("goal", 50, "away")], 0)).toBeNull();
   });
 
   it("maç sonunda kazananın marşı; beraberlikte yok", () => {
@@ -60,11 +61,11 @@ describe("kulüp marşı ve gol müziği: hangi an hangi parça", () => {
   });
 
   it("2D: büyük atlamada ve geri gidişte parça yok; 3D: maç saati penceresi", () => {
-    const events = [ev("kickoff", 0), ev("pass", 3), ev("goal", 30, "away")];
+    const events = [ev("kickoff", 0), ev("pass", 3), ev("goal", 30, "home")];
     expect(songCueBetween(events, 0, 1)).toEqual({ kind: "anthem", side: "home" });
-    expect(songCueBetween(events, 1, 3)).toEqual({ kind: "goal", side: "away" });
+    expect(songCueBetween(events, 1, 3)).toEqual({ kind: "goal", side: "home" });
     expect(songCueBetween(events, 3, 1)).toBeNull();
-    expect(songCueInWindow(events, 29.5, 30.5)).toEqual({ kind: "goal", side: "away" });
+    expect(songCueInWindow(events, 29.5, 30.5)).toEqual({ kind: "goal", side: "home" });
     expect(songCueInWindow(events, 20, 30)).toBeNull();
   });
 

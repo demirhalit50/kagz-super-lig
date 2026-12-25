@@ -23,7 +23,7 @@ describe("3D tribün ve seyirci", () => {
     expect(north[STAND_ROWS - 1]!.size[1]).toBeGreaterThan(north[0]!.size[1]);
   });
 
-  it("seyirci rastgelesiz; kale arkaları kendi takımının, yanlar çoğunlukla ev sahibinin", () => {
+  it("seyirci rastgelesiz; kale arkaları kendi takımının, yanlar ev sahibinin", () => {
     const seats = crowdSeats();
     expect(seats).toEqual(crowdSeats());
     expect(seats.length).toBeGreaterThan(1500);
@@ -34,10 +34,9 @@ describe("3D tribün ve seyirci", () => {
     expect(west.length).toBeGreaterThan(0);
     expect(west.every((s) => s.fan === "home")).toBe(true);
     expect(east.every((s) => s.fan === "away")).toBe(true);
-    const sides = seats.filter((s) => Math.abs(s.z) > 34 + SIDE_GAP - 1);
-    const home = sides.filter((s) => s.fan === "home").length / sides.length;
-    expect(home).toBeGreaterThan(0.6);
-    expect(home).toBeLessThan(0.8);
+    // Doğu kale arkasının köşe dönüşleri de deplasmanındır.
+    const sides = seats.filter((s) => Math.abs(s.z) > 34 + SIDE_GAP - 1 && s.x < 50);
+    expect(sides.every((s) => s.fan === "home")).toBe(true);
     for (const s of seats) {
       expect(s.phase).toBeGreaterThanOrEqual(0);
       expect(s.phase).toBeLessThan(Math.PI * 2);

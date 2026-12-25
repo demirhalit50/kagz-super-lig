@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { ATMOSPHERE } from "./daylight";
 import type { CrowdMood } from "./crowd-mood";
 import { fanGeometry, fanMaterial, fanUniforms } from "./fans";
 import type { Kit } from "./players";
@@ -80,8 +81,8 @@ function atlas(renderer: THREE.WebGLRenderer, kit: Kit): THREE.WebGLRenderTarget
         0,
       ),
     );
-    if (c % 8 < 4) tint.copy(primary);
-    else if (c % 8 === 4) tint.copy(secondary);
+    if (c % 8 < 6) tint.copy(primary);
+    else if (c % 8 === 6) tint.copy(secondary);
     else tint.setHex(neutral[c % neutral.length]!);
     mesh.setColorAt(i, tint.multiplyScalar(0.62 + 0.38 * hash(c + 40)));
   }
@@ -191,6 +192,7 @@ export function upperCrowd(
     material.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, {
         uTime: uniforms.uTime,
+        uFanNight: ATMOSPHERE.night,
         uTense: uniforms.uTense,
         uJoy: joy,
         uGrief: grief,
@@ -217,10 +219,10 @@ export function upperCrowd(
             transformed.y+=(.05*step(.6,look.y)+.3*uJoy)*abs(sin(uTime*(4.+2.*look.y)+look.y*60.));`,
           );
       s.fragmentShader =
-        "varying float vShade;\n" +
+        "varying float vShade;\nuniform float uFanNight;\n" +
         s.fragmentShader.replace(
           "#include <map_fragment>",
-          "#include <map_fragment>\ndiffuseColor.rgb*=vShade;",
+          "#include <map_fragment>\ndiffuseColor.rgb*=vShade*mix(1.,1.55,uFanNight);",
         );
     };
     material.side = THREE.DoubleSide;

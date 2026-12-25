@@ -9,6 +9,10 @@ import { contactClock, type DrivenShot } from "./strike";
 import { upcomingStep } from "./gait";
 import { upperTier, supporterFlags } from "./upper-tier";
 import { renderPortrait } from "./portrait";
+import { frameGoal, goalMoment } from "./goal-moment";
+import { apart, lyingFoul, ROOM } from "./apart";
+import { replayView, type ReplayCamera } from "./replays";
+import { stride } from "./stride";
 import { ballInNet, frameKnock, goalMesh, netImpact, overRoof } from "./goal";
 import { contactShadows, perimeter } from "./pitch-details";
 import { BALL_R, createBall } from "./ball";
@@ -110,6 +114,8 @@ export interface RenderState {
   /** Kamera ve oyuncular yumuşatmadan yerine geçer (ilk kare, baştan oynatma). */
   snap?: boolean;
   cameraCut?: boolean;
+  /** Maç içi ağır çekim tekrar (replays.ts): kamera bu açıdan bakar, yönetmen planları susar. */
+  replay?: ReplayCamera;
 }
 
 export interface GoalScene {
@@ -465,6 +471,8 @@ export function createGoalScene(
   });
   const camPos = new THREE.Vector3(0, 30, 60);
   const camLook = new THREE.Vector3();
+  /** Kameranın gerçekten baktığı yer: şut anında kaleye çekilir (goal-moment.ts). */
+  const aim = new THREE.Vector3();
   const previousBall = new THREE.Vector2();
   /** Yayında şu an kesilen plan (director.ts). */
   let onAir: Shot | undefined;
@@ -648,6 +656,8 @@ export function createGoalScene(
     }
   }
 
+  /** Oyuncuların son çizildiği yer (stride.ts). */
+  const strides: Record<Side, { x: number; z: number }[]> = { home: [], away: [] };
   let lastT: number | null = null;
   const sampleContact = contactClock();
   return {
@@ -695,6 +705,7 @@ export function createGoalScene(
       swapped,
       snap = false,
       cameraCut = false,
+      replay,
     }) {
       const sample = sampleContact(opts.actions, t, snap);
       if (sample) {
@@ -842,7 +853,13 @@ export function createGoalScene(
       // Yakında bütün kameralarda çap 22 cm. Uzakta görünürlük için
       // yapılan büyütme kramponla temas ölçüsünü değiştirmesin.
       if (opts.continuous) {
-        const extra = mode === "wide" ? 0.5 : mode === "close" ? 0 : 0.23;
+        // Uzaktan seçilsin diye büyür; kamera topa yaklaştıkça (şut, faul, sevinç) gerçek boyuna iner.
+        const apart =
+          camera.position.distanceTo(ball.mesh.position) * Math.tan((camera.fov * Math.PI) / 360);
+        const extra =
+          mode === "close"
+            ? 0
+            : (mode === "wide" ? 0.5 : 0.4) * THREE.MathUtils.smoothstep(apart, 7, 17);
         ball.mesh.scale.setScalar(1 + extra * footInfluence);
       }
       // Köşe yayındaki, elde tutulan ve kavisli uçan top (corner-scene.ts, throw-in.ts).
@@ -860,6 +877,18 @@ export function createGoalScene(
       const roof = knock && overRoof(knock, t, ballHeight);
       if (roof) ballHeight = roof.height;
       if (hit) [bx, ballHeight, bz] = ballInNet(hit, bx, ballHeight, bz);
+      // Yatanın üstüne top düşmez, faulü yapan basmaz (apart.ts).
+      const lying = live && track ? lyingFoul(track.fouls, t) : undefined;
+      let bed: { x: number; z: number } | undefined;
+      if (lying) {
+        const { side, slot } = lying.foul.victim;
+        // Düşüş gövdeyi ayak yerinden ileri taşır: boşluk kalçanın çevresindedir.
+        const { x, z } =
+          teams[side][slot]!.pelvis?.getWorldPosition(shadowPoint) ??
+          teams[side][slot]!.group.position;
+        bed = { x, z };
+        if (ballHeight < 0.6 && !held) [bx, bz] = apart(bx, bz, bed, ROOM.ball, lying.weight);
+      }
       const radius = BALL_R * ball.mesh.scale.x;
       // Oyun durmuşken top kendiliğinden yerine kaymaz: yeni top duran topun yerine konur.
       ball.mesh.visible = !(record as PlayFrame).hidden || (held?.weight ?? 0) > 0.99;
@@ -897,6 +926,14 @@ export function createGoalScene(
           const guard = guards[side][i];
           x += guard?.dx ?? 0;
           z += guard?.dz ?? 0;
+          if (bed && lying && side === lying.foul.fouler.side && i === lying.foul.fouler.slot)
+            [x, z] = apart(x, z, bed, ROOM.fouler, lying.weight);
+          // Kaleci uçarken sınırlanmaz.
+          if (live && i > 0) {
+            const at = strides[side][i];
+            if (at && !jump && !entered) [x, z] = stride(at, x, z, dt, { x: bx, z: bz });
+            strides[side][i] = { x, z };
+          }
           const motion = step?.(side, i);
           // Maç sonunda oyuncular topa değil birbirlerine ve tribüne bakar.
           const mood = finale ? moodAt(finale, t, side, i) : undefined;
@@ -1069,7 +1106,7 @@ export function createGoalScene(
       if (edge && track && movement) {
         // Çizgi kenarındakiler önceki karenin kadrajına göre elenir; onlara kesilen planın ilk
         // karesinde kamera henüz yerinde değildir, hepsi çizilir.
-        const next = mode === "broadcast" ? shotAt(shots, t) : undefined;
+        const next = mode === "broadcast" && !replay ? shotAt(shots, t) : undefined;
         const near = !!next && EDGE_SHOTS.has(next.kind);
         const cut = jump || (near && next.from !== onAir?.from);
         frustum.setFromProjectionMatrix(
@@ -1092,7 +1129,7 @@ export function createGoalScene(
         for (const { visible, position, rotation } of edge.groups)
           if (visible) shadows.put(shadowCount++, position.x, position.z, 1, 0.76, rotation.y);
       }
-      const airing = live && mode === "broadcast" ? shotAt(shots, t) : undefined;
+      const airing = live && mode === "broadcast" && !replay ? shotAt(shots, t) : undefined;
       for (const side of ["home", "away"] as const) {
         const rig = mascots[side];
         if (!rig) continue;
@@ -1233,7 +1270,7 @@ export function createGoalScene(
         // Yakın taç çizgisinde kamera tribünün içine girmesin (yerinde döner).
         if (live) pos.z -= bz * 0.22;
       }
-      const shot = live && mode === "broadcast" ? shotAt(shots, t) : undefined;
+      const shot = live && mode === "broadcast" && !replay ? shotAt(shots, t) : undefined;
       if (shot?.from !== onAir?.from) {
         // Plana keserek girilir; oyun sürerken (korner, serbest vuruş) kamera kayarak döner.
         if (shot || (onAir && onAir.kind !== "corner" && onAir.kind !== "freeKick"))
@@ -1296,6 +1333,18 @@ export function createGoalScene(
                 // geçebiliyordu. Sadece bu yakın açıda gecikmeyi süreyle sınırla.
                 1 - Math.exp(-Math.max(0, dt) * 18)
               : 0.08;
+      const moment =
+        live && mode === "broadcast" && !shot && !replay && ball.mesh.visible
+          ? goalMoment(movement?.events ?? [], t) *
+            THREE.MathUtils.smoothstep(Math.abs(ball.mesh.position.x), 20, 32)
+          : 0;
+      // Kale anında kamera çizginin hizasına kaymaz: filenin içi ve kaleci önden görünür.
+      if (moment > 0)
+        target.pos.x = THREE.MathUtils.lerp(
+          target.pos.x,
+          THREE.MathUtils.clamp(target.pos.x, -31, 31),
+          moment,
+        );
       camPos.lerp(target.pos, k);
       const pan = live && !jump && !cameraCut && mode === "broadcast" ? 1 - Math.exp(-dt * 6.7) : k;
       camLook.lerp(target.look, pan);
@@ -1323,12 +1372,31 @@ export function createGoalScene(
             : mode === "behindGoal"
               ? THREE.MathUtils.lerp(BASE_FOV, 24, party)
               : BASE_FOV;
-      if (Math.abs(camera.fov - fov) > 0.01) {
-        camera.fov += (fov - camera.fov) * k;
+      if (moment > 0) {
+        const keeper = (["home", "away"] as const)
+          .map((side) => teams[side][0]!.group.position)
+          .find((p) => p.x * ball.mesh.position.x > 0 && Math.abs(p.x) > 40);
+        const view = frameGoal(camPos, ball.mesh.position, camera.aspect, fov, keeper);
+        camera.fov = THREE.MathUtils.lerp(fov, view.fov, moment);
+        camera.updateProjectionMatrix();
+        aim.copy(camLook).lerp(view.look, moment);
+      } else {
+        aim.copy(camLook);
+        if (Math.abs(camera.fov - fov) > 0.01) {
+          camera.fov += (fov - camera.fov) * k;
+          camera.updateProjectionMatrix();
+        }
+      }
+      if (replay) {
+        const view = replayView(replay, ball.mesh.position);
+        camPos.set(...view.pos);
+        camLook.set(...view.look);
+        aim.copy(camLook);
+        camera.fov = (view.fov * broadcastFov(camera.aspect)) / BASE_FOV;
         camera.updateProjectionMatrix();
       }
       camera.position.copy(camPos);
-      camera.lookAt(camLook);
+      camera.lookAt(aim);
       sky?.position.copy(camera.position);
       {
         // Animasyon saati ilerler. Kamera dışında kalan iskeletleri GPU'ya göndermeyiz.
@@ -1353,7 +1421,7 @@ export function createGoalScene(
           }
         }
       }
-      const closeUp = !!shot && NEAR_SHOTS.has(shot.kind);
+      const closeUp = !!replay || (!!shot && NEAR_SHOTS.has(shot.kind));
       // Halka oyunu izlerken topu süreni gösterir; kesilen yakın planda gereksizdir.
       if (closeUp) ring.visible = false;
       turf.update(camera, renderer.domElement.height, camLook, t);

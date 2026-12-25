@@ -1426,7 +1426,7 @@ export function alignActions(
           }
           return n;
         };
-        const straight = !["placed", "curl", "outside"].includes(a.technique.kind);
+        const straight = !["placed", "finesse", "curl", "outside"].includes(a.technique.kind);
         path.bend = fair(clearLane(path.bend, straight, touched));
         a.technique.bend = path.bend;
       }

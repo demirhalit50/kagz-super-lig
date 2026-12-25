@@ -33,10 +33,17 @@ export type Shot = {
 );
 
 interface Piece {
+  who?: { side: Side; slot: number };
   from: number;
   kick: number;
   x: number;
   y: number;
+}
+
+/** Boş kalan `from`–`until` arasını oyuncunun planıyla doldurur; başka plana binmez, kısaysa atlar. */
+function fillWait(shots: Shot[], from: number, until: number, who: { side: Side; slot: number }) {
+  for (const s of shots) if (s.from < until && s.until > from) from = Math.max(from, s.until + 0.2);
+  if (until - from >= 4) shots.push({ kind: "player", from, until, ...who });
 }
 
 /** Kaçan şut bu xG'nin üstündeyse vuran yakından gösterilir. */
@@ -126,6 +133,12 @@ export function shotList(
       slot,
     });
   });
+  // Oyun durmuşken boş saha gösterilmez: topu kullanacak oyuncu yakından (Burak, 2026-12-25).
+  for (const f of fouls) {
+    const piece = pieces.find((p) => p.kick > f.t + 8 && p.kick < f.t + 45);
+    const wall = walls.some((w) => w.direct && piece && Math.abs(w.kick - piece.kick) < 1);
+    if (piece?.who) fillWait(shots, f.t + 7, piece.kick - (wall ? 6.2 : 3.5), piece.who);
+  }
   // Sakatlık: görevliler çalışırken yakından, oyuncu kenara giderken bir kez daha.
   for (const c of cares) {
     shots.push({ kind: "care", from: c.there - 1.5, until: c.there + 12, x: c.x, y: c.y });

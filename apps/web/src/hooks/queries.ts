@@ -969,6 +969,24 @@ export const useRestoreClub = () =>
     [["clubs"], ["club"], ["fixtures"]],
   );
 
+/** Maç ekranından hata bildir. */
+export const useReportBug = () =>
+  useMutation({
+    mutationFn: (body: Parameters<typeof api.createBugReport>[0]["body"]) =>
+      api.createBugReport({ body }),
+  });
+
+/** Hata bildirimleri (admin). */
+export const useBugReports = () =>
+  useQuery({ queryKey: ["bug-reports"], queryFn: () => api.adminListBugReports() });
+
+export const useSetBugReportDone = () =>
+  useAdminMutation(
+    (v: { reportId: string; done: boolean }) =>
+      api.adminSetBugReportDone({ params: { reportId: v.reportId }, body: { done: v.done } }),
+    [["bug-reports"]],
+  );
+
 /** Herkese duyuru yaz: haber akışı yenilenir. */
 export const useCreateAnnouncement = () =>
   useAdminMutation(

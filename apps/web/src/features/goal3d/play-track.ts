@@ -27,6 +27,7 @@ import {
   regretScenes,
 } from "./staging";
 import { applyEncounters, planEncounters, type Encounter } from "./encounter";
+import { applyShades, planOnside, type Shade } from "./onside";
 
 /**
  * Topun gerçek izi (Burak, 2026-12-22: "top oyuncular değmeden dolaşıyor, vurmadıkları yöne
@@ -100,6 +101,8 @@ export interface Track {
   throws: ThrowScene[];
   /** Çalım ve müdahalede ikilinin buluşması, başlangıç sırasıyla. */
   encounters: Encounter[];
+  /** Pas anında ofsayt çizgisine göre düzeltilen yerler (onside.ts). */
+  shades: Shade[];
 }
 /** Kayıtta topun uzağında kalan vuranın topa ulaşması için yolundan sapması. */
 interface Lunge {
@@ -133,6 +136,10 @@ const SET_NEAR = 6;
 const LUNGE = 80;
 /** Sapmanın temastan önceki ve sonraki süresi (sn). */
 const LUNGE_SECONDS = 1.3;
+/** Pasın istenen ortalama ve varış hızı (dm/sn); pasörün topu fazladan tutabileceği süre (sn). */
+const BRISK = 110;
+const ARRIVE = 62;
+const HOLD_ON = 0.24;
 /** Vuranın gerilme mesafesi ve koşusu. */
 const RUN_UP = 27;
 const RUN_UP_SECONDS = 1.5;
@@ -274,6 +281,7 @@ export function trackOf(frames: PositionFrame[], interval: number): Track {
     corners: [],
     throws: [],
     encounters: [],
+    shades: [],
   };
   let i = 0;
   while (i < n) {
@@ -344,6 +352,7 @@ export function trackOf(frames: PositionFrame[], interval: number): Track {
   track.encounters = planEncounters(track, frames, interval, events, lineups, (t) =>
     playFrame(frames, t, interval)!,
   );
+  planOnside(track, events, lineups, (t) => playFrame(frames, t, interval)!);
   return track;
 }
 
@@ -378,6 +387,7 @@ function append(track: Track, frames: PositionFrame[], interval: number, from: n
       corners: [],
       throws: [],
       encounters: [],
+      shades: [],
     };
     flights(own, frames, interval, from, to);
     part = {
@@ -548,6 +558,14 @@ function flights(
     return { in: touch, out: touch, node };
   });
 
+  // Sekiz metre çevresinde kimse yokken (direk değilse) top yön değiştirmez: ara nokta atlanır.
+  for (let k = touches.length - 2; k > 0; k--) {
+    const { in: touch, node } = touches[k]!;
+    const post = touch.x < 12 || touch.x > PITCH_LENGTH - 12;
+    if (touch.who || node.rest || post) continue;
+    if (nearest(frames[node.i]!, touch.x, touch.y).gap > LUNGE) touches.splice(k, 1);
+  }
+
   if (touches.length === 1) {
     // Top yerinde dururken el değiştirdi (kapılan top): yeni sahibinin ayağına kısa yuvarlanır.
     const ends = [from, to].map((m) => {
@@ -606,12 +624,46 @@ function flights(
       }
       if (steady && speed < FETCH_SPEED + 8 && alone && length > FETCH_HIDE) leg.fetch = true;
     }
+    // Oyun durmuşken yeni yerine süzülen top: yerinde bekler, sonunda oraya konmuş görünür.
+    if (!leg.fetch && total > 2.5 && length > 15 && length / total < 25) {
+      leg.a = { ...a, t: b.t - 0.8 };
+      leg.travel = 0.8;
+      leg.fetch = true;
+    }
+    if (a.who && b.who && !node.rest && !leg.fetch) hurry(leg, frames, interval, length);
     const index = track.legs.push(leg) - 1;
     for (let m = k ? ia : touches[k]!.node.i; m < ib; m++) track.legOf[m] = index;
     // Bekleyen top da bu uçuşun sonundadır.
     const next = touches[k + 1]!;
     for (let m = next.node.i; m < next.node.j; m++) if (track.legOf[m]! < 0) track.legOf[m] = index;
   }
+}
+
+/**
+ * Pas alıcıya sürünerek varmaz (Burak, 2026-12-25: "top temas olmadan çok sürükleniyor"). Kayıtta
+ * top ağır gidiyorsa pasör onu ayağında biraz daha tutar, top çıkınca da canlı gider.
+ */
+function hurry(leg: Leg, frames: PositionFrame[], interval: number, length: number) {
+  const { a, b } = leg;
+  if (length < 25) return;
+  // Havadan gelen top (orta, kafaya pas) kendi kavisini izler.
+  for (let m = Math.ceil(a.t / interval); m * interval < b.t; m++)
+    if ((frames[m]?.ballHeight ?? 0) > 8) return;
+  const want = length / BRISK;
+  const spare = Math.min(HOLD_ON, leg.travel - want);
+  if (spare > 0.04) {
+    const [px, py] = spot(
+      interpolateFrame(frames, a.t + spare, interval)!,
+      (a.who!.side === "home" ? 0 : 11) + a.who!.slot,
+    );
+    // Pasör bu arada topun yanında kalmalı.
+    if (Math.hypot(px - a.x, py - a.y) < 15) {
+      leg.a = { ...a, t: a.t + spare };
+      leg.travel = Math.max(0.2, Math.min(leg.travel - spare, b.t - leg.a.t));
+    }
+  }
+  const pace = length / leg.travel;
+  leg.drag = Math.min(leg.drag, Math.max(0.05, 1 - ARRIVE / pace));
 }
 
 function lunge(
@@ -729,7 +781,7 @@ export function playFrame(frames: PositionFrame[], t: number, interval = 0.5): P
     out.ball = [...legSpot(leg, t)] as [number, number];
     if (leg.loft && t >= leg.a.t && t <= leg.b.t)
       out.loft = { height: loftHeight(leg, t), flight: leg.loft };
-    if (leg.fetch && t > leg.a.t + 0.1 && t < leg.b.t - 0.1) out.hidden = true;
+    if (leg.fetch && t > leg.a.t && t < leg.b.t - 0.05) out.hidden = true;
   } else if (track.holder[i]! >= 0) {
     // Ayaktaki top oyuncunun koştuğu yönde, önünde gider.
     const a = track.holder[i]!;
@@ -757,6 +809,7 @@ export function playFrame(frames: PositionFrame[], t: number, interval = 0.5): P
   const holds = active(track.holds, clock);
   applyHolds(holds, out, clock, f);
   applyEncounters(ongoing(track.encounters, t), out, t);
+  applyShades(track.shades, out, t);
   out.t = clock;
   if (piece && !piece.corner) stageSetPiece(piece, out, t, holds, frames, interval);
   const corner = track.corners.find((c) => t > c.from - GATHER && t < c.land + 1.6);

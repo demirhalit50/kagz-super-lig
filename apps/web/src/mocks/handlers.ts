@@ -158,6 +158,7 @@ import {
   tournamentOverview,
   tournamentTitlesOf,
 } from "./tournament";
+import { addBugReport, listBugReports, resetBugReports, setBugReportDone } from "./bug-reports";
 import { addAnnouncement, listNews, resetAnnouncements } from "./news";
 import {
   addFeedComment,
@@ -803,6 +804,7 @@ export function resetMockSession() {
   groupInvites.clear();
   resetClubTrash();
   resetAnnouncements();
+  resetBugReports();
   resetFeed();
   totpStates.clear();
   // Mock admin kurulumu yapmış başlar; panele girerken kod sorulur.
@@ -3206,6 +3208,34 @@ export const handlers = [
       reason: parsed.data.reason,
     });
     return withDivision(r.value);
+  }),
+  handle(contract.createBugReport, ({ body }) => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    const parsed = contract.createBugReport.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Bildirim geçersiz");
+    const fixture = fixturesWithScores().find((f) => f.id === parsed.data.fixtureId);
+    if (!fixture) return error(404, "not_found", "Maç bulunamadı");
+    const name = (id: string) => clubs.find((c) => c.id === id)?.name ?? "?";
+    addBugReport(
+      parsed.data,
+      user.displayName,
+      `${name(fixture.homeClubId)} – ${name(fixture.awayClubId)}`,
+    );
+    return { ok: true as const };
+  }),
+  handle(contract.adminListBugReports, () => {
+    if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    return listBugReports();
+  }),
+  handle(contract.adminSetBugReportDone, ({ params, body }) => {
+    const admin = session.user();
+    if (admin?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const done = (body as { done: boolean }).done;
+    const report = setBugReportDone(params.reportId!, done);
+    if (!report) return error(404, "not_found", "Bildirim bulunamadı");
+    writeAudit(admin, "bugReport.done", report.id, null, { done });
+    return { ok: true as const };
   }),
   handle(contract.adminCreateAnnouncement, ({ body }) => {
     const admin = session.user();

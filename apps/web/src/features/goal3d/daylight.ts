@@ -94,7 +94,7 @@ function rimLight(mat: THREE.MeshStandardMaterial) {
       `
       float facing=clamp(dot(normal,normalize(vViewPosition)),0.,1.);
       float rim=pow(1.-facing,3.2);
-      outgoingLight+=vec3(1.,.97,.9)*rim*(.045+.16*dot(outgoingLight,vec3(.33)));
+      outgoingLight+=vec3(1.,.97,.9)*rim*(.075+.2*dot(outgoingLight,vec3(.33)));
       #include <opaque_fragment>
     `,
     );
