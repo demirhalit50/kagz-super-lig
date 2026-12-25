@@ -256,7 +256,7 @@ describe("ses motoru", () => {
     engine.enterMatch();
     await vi.runAllTimersAsync();
     const ducked = () =>
-      ctx.nodes.filter((n) => n.gain.linearRampToValueAtTime.mock.calls.at(-1)?.[0] === 0.5);
+      ctx.nodes.filter((n) => n.gain.linearRampToValueAtTime.mock.calls.at(-1)?.[0] === 0.75);
     expect(ducked()).toHaveLength(0);
     engine.playClubSong("/goal.mp3");
     await vi.runAllTimersAsync();

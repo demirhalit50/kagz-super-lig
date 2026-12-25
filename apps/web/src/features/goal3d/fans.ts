@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { ATMOSPHERE } from "./daylight";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 /**
@@ -446,6 +447,9 @@ void fanPose(vec3 p,vec3 n){
   float sad=mix(uSad.x,uSad.y,away)*(1.-cheer)*step(.12,fanHash(21.));
   float tense=mix(uTense.x,uTense.y,away)*(1.-bench)*(1.-cheer)*(1.-sad);
   float sit=min(1.,aSit)*(1.-max(cheer,smoothstep(.15,.7,tense)*step(.25,fanHash(22.))));
+  // Gol yiyen ev sahibi tribünü yerine çöker; toplu tezahürat da kesilir.
+  float gone=smoothstep(.15,.8,sad)*(1.-bench);
+  sit=max(sit,gone*(1.-away)*step(.14,fanHash(29.)));
   // Herkes kendi süresinde hareket değiştirir.
   float span=12.+16.*fanHash(11.);
   float turn=uTime/span+7.*fanHash(12.);
@@ -460,11 +464,12 @@ void fanPose(vec3 p,vec3 n){
   float show=uTime/34.+away*.5;
   float kind=mod(floor(show),3.);
   float clock=fract(show)*34.-length(seat.xz-vec2(mix(-34.,34.,away),-48.))*.055-1.5*fanHash(17.);
-  float joined=step(fanHash(16.),.78)*(1.-bench)*smoothstep(2.,3.,clock)*(1.-smoothstep(19.,20.5,clock));
+  // Deplasman köşesi daha az kişiyle bağırır.
+  float joined=(1.-gone)*step(fanHash(16.),mix(.86,.42,away))*(1.-bench)*smoothstep(2.,3.,clock)*(1.-smoothstep(19.,20.5,clock));
   float beat=sin(free);
   if(kind<.5 && joined>.01){ act=9.; w=joined; beat=sin(uTime*8.4); }
   else if(kind<1.5 && joined>.01){ act=4.; w=joined; }
-  if(kind>1.5 && bench<.5){
+  if(kind>1.5 && bench<.5 && gone<.05){
     // Dalga: tribün boyunca koşan ayağa kalkış.
     float run=fract(show)*34.*1.15-(atan(seat.z,seat.x)+3.1416)*2.2;
     float lift=smoothstep(0.,.5,run)*(1.-smoothstep(.7,1.5,run))+smoothstep(0.,.5,run-16.)*(1.-smoothstep(.7,1.5,run-16.));
@@ -548,9 +553,9 @@ void fanPose(vec3 p,vec3 n){
     if(fanHash(8.)<.68||fanHash(1.)<.5||aSit>1.5) p=vec3(0.,1.35,0.);
   }
   // Ayaktakiler tezahüratla yaylanır, golde herkes zıplar, üzülünce kimse kımıldamaz.
-  float fan=step(.6,fanHash(15.))*(1.-step(.5,aSit))*(1.-sad)*(1.-tense);
+  float fan=step(.6,fanHash(15.))*(1.-step(.5,aSit))*(1.-.5*away)*(1.-sad)*(1.-tense);
   float together=kind<.5?joined:0.;
-  float hop=max(fan*.045,together*.07)*abs(sin(uTime*(together>.1?4.2:3.6)+floor(aPhase*2.)*.35*(1.-together)))+(1.-bench)*glow*.26*abs(sin(uTime*(5.6+1.4*fanHash(27.))+aPhase));
+  float hop=max(fan*.045,together*.07)*abs(sin(uTime*(together>.1?4.2:3.6)+floor(aPhase*2.)*.35*(1.-together)))+(1.-bench)*glow*mix(.34,.2,away)*abs(sin(uTime*(5.6+1.4*fanHash(27.))+aPhase));
   p.x+=up*((.03+.03*cheer)*wave*(1.-.7*sad)+hug*aWho.z*.17);
   p.z+=up*(.03*cos(uTime*1.75+aPhase)+.13*sit+.1*tense+.05*sad);
   p.y+=hop-.44*sit;
@@ -675,7 +680,7 @@ export const fanUniforms = (home: THREE.Color, away: THREE.Color): FanUniforms =
 export function fanMaterial(uniforms: FanUniforms): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ roughness: 0.88 });
   material.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, uniforms);
+    Object.assign(s.uniforms, uniforms, { uFanNight: ATMOSPHERE.night });
     s.vertexShader =
       FAN_VERTEX +
       s.vertexShader
@@ -691,6 +696,7 @@ export function fanMaterial(uniforms: FanUniforms): THREE.MeshStandardMaterial {
             "vTrim=aScarf;\nvTeam=uTeam[int(aWho.y+.5)];vFanInfo=vec4(part,fanHash(8.),aSit,aWho.x);",
         );
     s.fragmentShader =
+      "uniform float uFanNight;\n" +
       FAN_FRAGMENT +
       s.fragmentShader
         .replace(
@@ -700,7 +706,9 @@ export function fanMaterial(uniforms: FanUniforms): THREE.MeshStandardMaterial {
         .replace(
           "#include <emissivemap_fragment>",
           // Telefonun ekranı ve ışığı.
-          "#include <emissivemap_fragment>\nif(vFanInfo.x>7.5&&vFanInfo.x<8.5) totalEmissiveRadiance+=vec3(2.2,2.5,3.);",
+          "#include <emissivemap_fragment>\nif(vFanInfo.x>7.5&&vFanInfo.x<8.5) totalEmissiveRadiance+=vec3(2.2,2.5,3.);\n" +
+            // Gece tribün projektörlerin sahadan dönen ışığıyla aydınlanır: renkler seçilir.
+            "totalEmissiveRadiance+=diffuseColor.rgb*mix(.05,.5,uFanNight);",
         )
         // Uzakta tek piksele inen seyircilerin ışık farklarını yumuşat.
         .replace(
@@ -712,6 +720,6 @@ export function fanMaterial(uniforms: FanUniforms): THREE.MeshStandardMaterial {
     `,
         );
   };
-  material.customProgramCacheKey = () => "fans-2";
+  material.customProgramCacheKey = () => "fans-3";
   return material;
 }

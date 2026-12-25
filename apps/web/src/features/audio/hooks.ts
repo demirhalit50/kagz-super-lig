@@ -2,7 +2,13 @@ import type { MatchEvent } from "@kagz/shared";
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import type { CrowdTension } from "@/features/match/crowd-tension";
 import { useClubSongs } from "@/hooks/queries";
-import { clubSongSrc, songCueBetween, songUrl, type MatchSongs } from "@/lib/audio/club-songs";
+import {
+  clubSongSrc,
+  defaultGoalSong,
+  songCueBetween,
+  songUrl,
+  type MatchSongs,
+} from "@/lib/audio/club-songs";
 import { MAX_CUE_STEP, cuesBetween } from "@/lib/audio/cues";
 import { soundEngine } from "@/lib/audio/engine";
 import type { SoundPrefs } from "@/lib/audio/prefs";
@@ -43,7 +49,7 @@ export function useCrowdTension(sample: () => CrowdTension, playing: boolean): v
 
 /**
  * Maçtaki iki kulübün marşı ve gol müziği (GAME_DESIGN › Ses ve müzik › Kulüp marşı ve gol
- * müziği). Yalnızca ses ve maç sesleri açıkken istenir; ev sahibinin marşı ve iki gol müziği
+ * müziği). Yalnızca ses ve maç sesleri açıkken istenir; ev sahibinin marşı ve gol müziği
  * önceden indirilir (kazananın marşı maç sonunda).
  */
 export function useMatchSongs(
@@ -57,13 +63,17 @@ export function useMatchSongs(
   const songs = useMemo((): MatchSongs | null => {
     if (!on || (!home && !away)) return null;
     return {
-      home: { anthem: clubSongSrc("anthem", home?.anthem), goal: clubSongSrc("goal", home?.goal) },
+      home: {
+        anthem: clubSongSrc("anthem", home?.anthem),
+        // Müzik seçmemiş kulübün golü de müziksiz kalmaz: hazır parçalardan biri, hep aynısı.
+        goal: clubSongSrc("goal", home?.goal) ?? defaultGoalSong(homeClubId ?? ""),
+      },
       away: { anthem: clubSongSrc("anthem", away?.anthem), goal: clubSongSrc("goal", away?.goal) },
     };
-  }, [on, home, away]);
+  }, [on, home, away, homeClubId]);
   useEffect(() => {
     if (!songs) return;
-    const urls = [songs.home.anthem, songs.home.goal, songs.away.goal];
+    const urls = [songs.home.anthem, songs.home.goal];
     soundEngine().preloadClubSongs(urls.filter((u): u is string => !!u));
   }, [songs]);
   return songs;
@@ -73,16 +83,18 @@ export function useMatchSongs(
 export const CHANT_FIRST = 75;
 /** İki tribün marşı arasındaki en kısa ve en uzun süre (sn, gerçek zaman). */
 export const CHANT_GAP = [130, 200] as const;
+/** Deplasman taraftarının marşı bu oranda kısık duyulur. */
+export const CHANT_AWAY = 0.45;
 /** O an başka parça çalıyorsa bu kadar sonra yeniden denenir (sn). */
 const CHANT_RETRY = 15;
 
 /**
- * Maç oynarken arada bir taraftar marşı (Burak isteği, 2026-12-22): iki kulübün kendi seçtiği
- * marşlar sırayla, deplasmandan başlayarak (ev sahibininki maç başında çalmıştır). Marşı olmayan
+ * Maç oynarken arada bir taraftar marşı (Burak isteği, 2026-12-22): stat ev sahibinindir, dört
+ * marştan biri deplasmanındır ve uzaktan, kısık gelir (2026-12-25). Marşı olmayan
  * kulüp atlanır. Süreler gerçek zamandır: hızlı oynatılan maçta sıklaşmaz.
  */
 export function useCrowdChants(songs: MatchSongs | null, playing: boolean): void {
-  const turn = useRef(1);
+  const turn = useRef(0);
   const home = songs?.home.anthem ?? null;
   const away = songs?.away.anthem ?? null;
   useEffect(() => {
@@ -90,8 +102,10 @@ export function useCrowdChants(songs: MatchSongs | null, playing: boolean): void
     let timer: ReturnType<typeof setTimeout>;
     const wait = (seconds: number) => {
       timer = setTimeout(() => {
-        const url = turn.current % 2 ? (away ?? home) : (home ?? away);
-        if (!url || !soundEngine().playChant(url)) return wait(CHANT_RETRY);
+        const guest = turn.current % 4 === 2 || !home;
+        const url = guest ? (away ?? home) : home;
+        if (!url || !soundEngine().playChant(url, url === home ? 1 : CHANT_AWAY))
+          return wait(CHANT_RETRY);
         turn.current++;
         wait(CHANT_GAP[0] + Math.random() * (CHANT_GAP[1] - CHANT_GAP[0]));
       }, seconds * 1000);

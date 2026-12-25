@@ -11,6 +11,7 @@ import { upperTier, supporterFlags } from "./upper-tier";
 import { renderPortrait } from "./portrait";
 import { frameGoal, goalMoment } from "./goal-moment";
 import { apart, lyingFoul, ROOM } from "./apart";
+import { replayView, type ReplayAngle } from "./replays";
 import { stride } from "./stride";
 import { ballInNet, frameKnock, goalMesh, netImpact, overRoof } from "./goal";
 import { contactShadows, perimeter } from "./pitch-details";
@@ -113,6 +114,8 @@ export interface RenderState {
   /** Kamera ve oyuncular yumuşatmadan yerine geçer (ilk kare, baştan oynatma). */
   snap?: boolean;
   cameraCut?: boolean;
+  /** Maç içi ağır çekim tekrar (replays.ts): kamera bu açıdan bakar, yönetmen planları susar. */
+  replay?: ReplayAngle;
 }
 
 export interface GoalScene {
@@ -702,6 +705,7 @@ export function createGoalScene(
       swapped,
       snap = false,
       cameraCut = false,
+      replay,
     }) {
       const sample = sampleContact(opts.actions, t, snap);
       if (sample) {
@@ -1102,7 +1106,7 @@ export function createGoalScene(
       if (edge && track && movement) {
         // Çizgi kenarındakiler önceki karenin kadrajına göre elenir; onlara kesilen planın ilk
         // karesinde kamera henüz yerinde değildir, hepsi çizilir.
-        const next = mode === "broadcast" ? shotAt(shots, t) : undefined;
+        const next = mode === "broadcast" && !replay ? shotAt(shots, t) : undefined;
         const near = !!next && EDGE_SHOTS.has(next.kind);
         const cut = jump || (near && next.from !== onAir?.from);
         frustum.setFromProjectionMatrix(
@@ -1125,7 +1129,7 @@ export function createGoalScene(
         for (const { visible, position, rotation } of edge.groups)
           if (visible) shadows.put(shadowCount++, position.x, position.z, 1, 0.76, rotation.y);
       }
-      const airing = live && mode === "broadcast" ? shotAt(shots, t) : undefined;
+      const airing = live && mode === "broadcast" && !replay ? shotAt(shots, t) : undefined;
       for (const side of ["home", "away"] as const) {
         const rig = mascots[side];
         if (!rig) continue;
@@ -1266,7 +1270,7 @@ export function createGoalScene(
         // Yakın taç çizgisinde kamera tribünün içine girmesin (yerinde döner).
         if (live) pos.z -= bz * 0.22;
       }
-      const shot = live && mode === "broadcast" ? shotAt(shots, t) : undefined;
+      const shot = live && mode === "broadcast" && !replay ? shotAt(shots, t) : undefined;
       if (shot?.from !== onAir?.from) {
         // Plana keserek girilir; oyun sürerken (korner, serbest vuruş) kamera kayarak döner.
         if (shot || (onAir && onAir.kind !== "corner" && onAir.kind !== "freeKick"))
@@ -1330,7 +1334,7 @@ export function createGoalScene(
                 1 - Math.exp(-Math.max(0, dt) * 18)
               : 0.08;
       const moment =
-        live && mode === "broadcast" && !shot && ball.mesh.visible
+        live && mode === "broadcast" && !shot && !replay && ball.mesh.visible
           ? goalMoment(movement?.events ?? [], t) *
             THREE.MathUtils.smoothstep(Math.abs(ball.mesh.position.x), 20, 32)
           : 0;
@@ -1383,6 +1387,14 @@ export function createGoalScene(
           camera.updateProjectionMatrix();
         }
       }
+      if (replay) {
+        const view = replayView(replay, ball.mesh.position);
+        camPos.set(...view.pos);
+        camLook.set(...view.look);
+        aim.copy(camLook);
+        camera.fov = (view.fov * broadcastFov(camera.aspect)) / BASE_FOV;
+        camera.updateProjectionMatrix();
+      }
       camera.position.copy(camPos);
       camera.lookAt(aim);
       sky?.position.copy(camera.position);
@@ -1409,7 +1421,7 @@ export function createGoalScene(
           }
         }
       }
-      const closeUp = !!shot && NEAR_SHOTS.has(shot.kind);
+      const closeUp = !!replay || (!!shot && NEAR_SHOTS.has(shot.kind));
       // Halka oyunu izlerken topu süreni gösterir; kesilen yakın planda gereksizdir.
       if (closeUp) ring.visible = false;
       turf.update(camera, renderer.domElement.height, camLook, t);

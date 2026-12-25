@@ -12,14 +12,16 @@ describePlay(frames, events);
 const track = trackOf(frames, 0.5);
 
 const OPEN = new Set(["pass", "dribble", "cross", "longBall", "interception", "tackle"]);
-type Sample = { ball: [number, number]; gap: number; low: boolean };
+type Sample = { ball: [number, number]; gap: number; low: boolean; hidden?: boolean };
 function sample(t: number, view: typeof interpolateFrame): Sample {
   const f = view(frames, t, 0.5)!;
   let gap = Infinity;
   for (const team of [f.home, f.away])
     for (let j = 0; j < 22; j += 2)
       gap = Math.min(gap, Math.hypot(team[j]! - f.ball[0], team[j + 1]! - f.ball[1]));
-  return { ball: f.ball, gap, low: (f.ballHeight ?? 0) < 18 };
+  // Çizilmeyen (yeni yerine konan) top sayılmaz.
+  const hidden = (f as { hidden?: boolean }).hidden;
+  return { ball: f.ball, gap, low: !hidden && (f.ballHeight ?? 0) < 18, hidden };
 }
 /** Yakınında kimse yokken topun hızının birden değiştiği an sayısı (ilk 20 dakika). */
 function ghostTouches(view: typeof interpolateFrame) {
@@ -33,7 +35,7 @@ function ghostTouches(view: typeof interpolateFrame) {
       c.ball[0] - 2 * b.ball[0] + a.ball[0],
       c.ball[1] - 2 * b.ball[1] + a.ball[1],
     );
-    if (turn > 4 && b.low && Math.min(a.gap, b.gap, c.gap) > 13) count++;
+    if (turn > 4 && b.low && !a.hidden && !c.hidden && Math.min(a.gap, b.gap, c.gap) > 13) count++;
   }
   return count;
 }

@@ -123,12 +123,8 @@ export function standRows(endGap = END_GAP): StandRow[] {
   return rows;
 }
 
-/** Kimin taraftarı: kale arkaları kendi takımının, yanlar çoğunlukla ev sahibinin. */
-function fanOf(side: StandSide, along: number, row: number): "home" | "away" {
-  if (side === "west") return "home";
-  if (side === "east") return "away";
-  return hash(Math.round(along * 10), row, side === "north" ? 1 : 2) < 0.7 ? "home" : "away";
-}
+/** Kimin taraftarı: stat ev sahibinindir, deplasmana yalnızca doğu kale arkası ayrılır. */
+const fanOf = (side: StandSide): "home" | "away" => (side === "east" ? "away" : "home");
 
 /** Dolu koltuklar (rastgelesiz). */
 export function crowdSeats(endGap = END_GAP): Seat[] {
@@ -150,7 +146,7 @@ export function crowdSeats(endGap = END_GAP): Seat[] {
           y: (r + 1) * ROW_RISE,
           z,
           yaw: f.yaw + (hash(i, r, si + 31) - 0.5) * 0.6,
-          fan: fanOf(side, along, r),
+          fan: fanOf(side),
           phase: hash(i, r, si + 53) * Math.PI * 2,
           // Yan tribünlerde bir kısmı oturarak izler, kale arkası hep ayakta.
           sit: f.horizontal && hash(i, r, si + 71) < 0.2 ? 1 : 0,
@@ -334,9 +330,9 @@ export function buildStands(
       const pair = colors[s.fan];
       const roll = hash(i, seed, 5);
       if (s.shirt) tint.set(s.shirt);
-      else if (roll < 0.66) tint.copy(pair[roll < 0.52 ? 0 : 1]!);
+      else if (roll < 0.84) tint.copy(pair[roll < 0.68 ? 0 : 1]!);
       else tint.setHex(neutral[seed % neutral.length]!);
-      mesh.setColorAt(i, tint.multiplyScalar(s.shirt ? 1 : 0.5 + hash(i, seed, 7) * 0.5));
+      mesh.setColorAt(i, tint.multiplyScalar(s.shirt ? 1 : 0.66 + hash(i, seed, 7) * 0.34));
     });
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;

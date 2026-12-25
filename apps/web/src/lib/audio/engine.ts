@@ -38,11 +38,14 @@ const VOICE_MUSIC_DUCK = 0.3;
 /** Sesli sohbetteyken maç sesleri (tribün, düdük, marş, gol müziği) bu oranda kısılır (≈ −6 dB). */
 const VOICE_MATCH_DUCK = 0.5;
 /** Maç oynarken tribün uğultusunun seviyesi. */
-const CROWD_LEVEL = 0.35;
+const CROWD_LEVEL = 0.46;
 /** Golde uğultu bu kadar kabarır, birkaç saniyede iner. */
-const CROWD_GOAL_LEVEL = 0.6;
+const CROWD_GOAL_LEVEL = 0.95;
+/** Deplasman golünde ev sahibi tribünü susar: uğultu buraya iner ve bu kadar kalır (sn). */
+const CROWD_SHOCK_LEVEL = 0.05;
+const CROWD_SHOCK_SECONDS = 11;
 /** Gol müziği ve marş / tribün marşı çalarken uğultu bu oranda kısılır. */
-const SONG_CROWD_DUCK = 0.5;
+const SONG_CROWD_DUCK = 0.75;
 const CHANT_CROWD_DUCK = 0.7;
 /** Gerilim güncellemesi arasındaki en uzun adım (sn): uzun aradan sonra ses sıçramasın. */
 const TENSION_MAX_STEP = 0.25;
@@ -347,13 +350,13 @@ export class SoundEngine {
    * geliyormuş gibi boğuk, yankılı ve daha kısık. Başka parça çalıyorsa araya girmez, `false`
    * döner. Gol müziği onu susturur.
    */
-  playChant(url: string): boolean {
+  playChant(url: string, level = 1): boolean {
     if (this.song || this.songLoading || !this.ctx || !this.matchAudible()) return false;
-    this.startSong(url, true);
+    this.startSong(url, true, level);
     return true;
   }
 
-  private startSong(url: string, chant: boolean): void {
+  private startSong(url: string, chant: boolean, level = 1): void {
     const ctx = this.ctx;
     if (!ctx || !this.matchAudible()) return;
     const token = ++this.songToken;
@@ -373,7 +376,7 @@ export class SoundEngine {
         const gain = ctx.createGain();
         gain.gain.value = chant ? 0 : SONG_LEVEL;
         if (chant) {
-          ramp(gain.gain, 1, ctx.currentTime, CHANT_FADE_IN);
+          ramp(gain.gain, level, ctx.currentTime, CHANT_FADE_IN);
           this.chantBus ??= createChantBus(ctx, bus);
           src.connect(gain).connect(this.chantBus);
         } else src.connect(gain).connect(bus);
@@ -471,9 +474,18 @@ export class SoundEngine {
     const bus = this.matchBus;
     switch (cue) {
       case "goal":
-        playRoar(ctx, this.noise, bus, when);
-        this.playApplause(when + 0.35, 0.8);
+        // Ev sahibi golü: patlama, ardından ikinci dalga ve uzun alkış.
+        playRoar(ctx, this.noise, bus, when, 1.35);
+        playRoar(ctx, this.noise, bus, when + 2.4, 0.8);
+        this.playApplause(when + 0.35, 1);
         this.swellCrowd(when);
+        break;
+      case "goalAway":
+        // Tribün donar: kısa bir "of", sonra sessizlik; uzaktan deplasman köşesi sevinir.
+        this.fadeOutSong();
+        playOoh(ctx, this.noise, bus, when, false, 0.7);
+        this.hushCrowd(when);
+        playRoar(ctx, this.noise, bus, when + 0.5, 0.16);
         break;
       case "sigh":
         playOoh(ctx, this.noise, bus, when, false, 0.45);
@@ -704,6 +716,17 @@ export class SoundEngine {
     s.src.stop(now + SONG_FADE + 0.05);
   }
 
+  /** Deplasman golü: uğultu birden kesilir, tribün yavaş yavaş kendine gelir. */
+  private hushCrowd(when: number): void {
+    const level = this.crowd?.level;
+    if (!level || this.crowdHolds === 0) return;
+    level.cancelScheduledValues(when);
+    level.setValueAtTime(level.value, when);
+    level.linearRampToValueAtTime(CROWD_SHOCK_LEVEL, when + 0.8);
+    level.setValueAtTime(CROWD_SHOCK_LEVEL, when + CROWD_SHOCK_SECONDS);
+    level.linearRampToValueAtTime(CROWD_LEVEL, when + CROWD_SHOCK_SECONDS + 8);
+  }
+
   /** Golde uğultu kabarır, sonra yavaşça eski seviyesine iner. */
   private swellCrowd(when: number): void {
     const level = this.crowd?.level;
@@ -711,8 +734,8 @@ export class SoundEngine {
     level.cancelScheduledValues(when);
     level.setValueAtTime(level.value, when);
     level.linearRampToValueAtTime(CROWD_GOAL_LEVEL, when + 0.5);
-    level.setValueAtTime(CROWD_GOAL_LEVEL, when + 3);
-    level.linearRampToValueAtTime(CROWD_LEVEL, when + 9);
+    level.setValueAtTime(CROWD_GOAL_LEVEL, when + 6);
+    level.linearRampToValueAtTime(CROWD_LEVEL, when + 15);
   }
 }
 

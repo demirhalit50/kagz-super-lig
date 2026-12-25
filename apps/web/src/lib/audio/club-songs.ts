@@ -1,9 +1,15 @@
-import type { ClubSong, ClubSongKind, MatchEvent, Side } from "@kagz/shared";
+import {
+  CLUB_SONG_PRESETS,
+  type ClubSong,
+  type ClubSongKind,
+  type MatchEvent,
+  type Side,
+} from "@kagz/shared";
 import { MAX_CUE_SECONDS, MAX_CUE_STEP } from "./cues";
 
 /**
  * Kulüp marşı ve gol müziği (GAME_DESIGN › Ses ve müzik › Kulüp marşı ve gol müziği): maç
- * başında ev sahibinin marşı, golde golü atan takımın gol müziği, maç sonunda kazananın marşı
+ * başında ev sahibinin marşı, ev sahibinin golünde gol müziği (deplasman golünde çalmaz), maç sonunda kazananın marşı
  * (beraberlikte çalmaz).
  */
 export interface SongCue {
@@ -13,6 +19,14 @@ export interface SongCue {
 
 /** Bir maçtaki iki kulübün parça adresleri (seçilmemişse null). */
 export type MatchSongs = Record<Side, Record<ClubSongKind, string | null>>;
+
+/** Gol müziği seçmemiş kulübün hazır parçası: kulübe göre değişir, hep aynıdır. */
+export function defaultGoalSong(clubId: string): string {
+  const presets = CLUB_SONG_PRESETS.goal;
+  let sum = 0;
+  for (const c of clubId) sum = (sum * 31 + c.charCodeAt(0)) % 9973;
+  return presetSongUrl("goal", presets[sum % presets.length]!.id);
+}
 
 /** Hazır parçanın dosyası (`public/audio/club`). */
 export function presetSongUrl(kind: ClubSongKind, presetId: string): string {
@@ -37,7 +51,8 @@ export function songCueForEvent(events: readonly MatchEvent[], index: number): S
         : null;
     case "goal":
       // Kendi kalesine golde `side` yararlanan takımdır: golü kim kazandıysa onun müziği.
-      return e.side ? { kind: "goal", side: e.side } : null;
+      // Stat ev sahibinindir: deplasman golünde müzik çalmaz (Burak kararı, 2026-12-25).
+      return e.side === "home" ? { kind: "goal", side: "home" } : null;
     case "fullTime": {
       let home = 0;
       let away = 0;

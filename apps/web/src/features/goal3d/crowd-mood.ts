@@ -16,12 +16,15 @@ export interface CrowdMood {
   ball: [number, number];
 }
 
-const JOY = 9;
-const GRIEF = 12;
+/** Ev sahibi golü: uzun coşku; deplasman golü: küçük köşenin kısa sevinci (Burak, 2026-12-25). */
+const JOY = { home: 14, away: 8 } as const;
+/** Gol yiyen ev sahibi tribünü bu kadar süre oturup susar (sn). */
+const GRIEF = { home: 22, away: 12 } as const;
 
 /** Golden sonra coşku (0–1): hemen başlar, yavaşça söner. */
-export function cheerAmount(age: number): number {
-  return age < 0 || age > JOY ? 0 : Math.min(1, age / 0.3) * (1 - smooth(3, JOY, age));
+export function cheerAmount(age: number, side: Side = "home"): number {
+  const end = JOY[side];
+  return age < 0 || age > end ? 0 : Math.min(1, age / 0.3) * (1 - smooth(end / 3, end, age));
 }
 
 export function crowdMood(
@@ -33,11 +36,12 @@ export function crowdMood(
   live: boolean,
 ): CrowdMood {
   const age = cheerT === null ? -1 : (t - cheerT) / pace;
-  const joy = cheerAmount(age);
-  const grief = age < 0.2 ? 0 : smooth(0.2, 1, age) * (1 - smooth(GRIEF - 4, GRIEF, age));
   const home = scorer !== "away";
+  const joy = cheerAmount(age, home ? "home" : "away");
+  const hurt = GRIEF[home ? "away" : "home"];
+  const grief = age < 0.2 ? 0 : smooth(0.2, 1, age) * (1 - smooth(hurt - 5, hurt, age));
   // Kale önündeki top iki tarafı da ayağa kaldırır; golden sonraki duraklamada sakinleşirler.
-  const danger = live && !(age >= 0 && age < GRIEF) ? goalDanger(ball[0], ball[1]) : 0;
+  const danger = live && !(age >= 0 && age < 12) ? goalDanger(ball[0], ball[1]) : 0;
   return {
     time: t / pace,
     cheer: home ? [joy, 0] : [0, joy],

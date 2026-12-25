@@ -27,6 +27,7 @@ import { MatchMascotsContext } from "../goal3d/mascot-context";
 import type { GoalScene, RenderState } from "../goal3d/scene";
 import { playFrame } from "../goal3d/play-track";
 import { FINALE_SECONDS } from "../goal3d/finale";
+import { planReplays, replayAt } from "../goal3d/replays";
 import { useFinaleClock } from "./finale";
 import { eventCountAt, frameTime, mirrorFrame } from "./replay";
 import { KitColorsContext, KitCrestsContext, WornKitsContext, type PitchSlot } from "./Pitch";
@@ -64,7 +65,7 @@ export function MatchPitch3D({
   awayName,
   frames,
   interval,
-  t: clock,
+  t: matchClock,
   swapped,
   events,
   initial,
@@ -113,7 +114,14 @@ export function MatchPitch3D({
     const over = events.filter((e) => e.type === "fullTime").at(-1)?.t;
     return over !== undefined && (frames.length - 1) * interval >= over - interval ? over : null;
   }, [events, frames, interval]);
-  const t = clock + useFinaleClock(clock, ready ? end : null, FINALE_SECONDS);
+  const live = matchClock + useFinaleClock(matchClock, ready ? end : null, FINALE_SECONDS);
+  // Oyun durmuşken ağır çekim tekrar: sahne geçmiş anı çizer, maç saati akar (goal3d/replays.ts).
+  const replays = useMemo(
+    () => (frames.length > 2 ? planReplays(events, frames, interval) : []),
+    [events, frames, interval],
+  );
+  const again = mode === "broadcast" && ready ? replayAt(replays, live) : undefined;
+  const t = again?.t ?? live;
   const second = Math.floor(t);
   const motion = useMemo(
     () => motionWindow(events, initial, frames, interval, second, swapped),
@@ -217,11 +225,12 @@ export function MatchPitch3D({
       mode,
       snap,
       cameraCut: prev?.mode !== mode,
+      replay: again?.replay.angle,
       ballHeight: motion.height(t, frame),
       contacts: motion.contacts,
       swapped,
       movement: { frames, interval, lineups, sentOff, events },
-      live: { carrier, lineups, sentOff, cheerT, cheerSide, condition },
+      live: { carrier: again ? null : carrier, lineups, sentOff, cheerT, cheerSide, condition },
     };
     try {
       scene.current.render(state);
@@ -247,6 +256,7 @@ export function MatchPitch3D({
     cheerSide,
     onFail,
     motion,
+    again?.replay.angle,
   ]);
   const selectPlayer = (slot: PitchSlot) => {
     const portrait = scene.current?.portrait?.(slot.side, slot.slot);
@@ -299,7 +309,15 @@ export function MatchPitch3D({
           </div>
         </div>
       )}
-      {ready && player && carrier && !sentOff.has(player.playerId) && (
+      {again && (
+        <div
+          role="status"
+          className="absolute top-3 left-3 flex items-center gap-2 rounded-lg bg-red-600 px-3 py-1.5 text-sm font-bold shadow-md"
+        >
+          <span aria-hidden>●</span> TEKRAR
+        </div>
+      )}
+      {ready && !again && player && carrier && !sentOff.has(player.playerId) && (
         <button
           type="button"
           className="absolute bottom-2 left-2 max-w-[55%] truncate inline-flex items-center gap-2 rounded-lg border-l-4 bg-slate-950/85 px-2.5 py-1.5 text-xs font-bold shadow-md"
@@ -312,7 +330,7 @@ export function MatchPitch3D({
           <span className="truncate">{player.name}</span>
         </button>
       )}
-      {ready && mode !== "wide" && (
+      {ready && !again && mode !== "wide" && (
         <svg
           aria-label="Taktik radar"
           viewBox={`0 0 ${PITCH_LENGTH} ${PITCH_WIDTH}`}

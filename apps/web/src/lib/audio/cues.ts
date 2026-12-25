@@ -17,6 +17,8 @@ export type Cue =
   | "whistleFullTime"
   /** Gol: tribün coşkusu ve alkış. */
   | "goal"
+  /** Deplasman golü: ev sahibi tribünü susar, uzaktan küçük bir sevinç gelir. */
+  | "goalAway"
   /** Küçük fırsat kaçtı: kısık, kısa bir "of". */
   | "sigh"
   /** Zayıf şut kurtarıldı: kısa, hafif alkış. */
@@ -67,7 +69,7 @@ export function cueForEvent(events: readonly MatchEvent[], index: number): Cue |
     case "fullTime":
       return "whistleFullTime";
     case "goal":
-      return "goal";
+      return e.side === "away" ? "goalAway" : "goal";
     case "redCard":
     case "brawl":
       return "uproar";
