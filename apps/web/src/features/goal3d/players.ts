@@ -1,3 +1,4 @@
+import { refereeKit } from "./referee-kit";
 import { CHEER_SECONDS, cheerPose, scorerCheer, wallPose } from "./cheer";
 import type { Signal } from "./intent";
 import { stepOffset } from "./placement";
@@ -97,7 +98,7 @@ export interface PlayerRig {
   ): void;
 }
 
-/** Kalecinin forması: iki takımın ana renginden en uzak aday (kaleciler de birbirinden ayrı). */
+/** Kalecinin forması: iki takımın ana renginden ve hakemden en uzak aday (kaleciler de birbirinden ayrı). */
 const KEEPER_COLORS = ["#22c55e", "#facc15", "#a855f7", "#111827", "#06b6d4", "#f472b6"];
 export function keeperKits(home: Kit, away: Kit): Record<Side, Kit> {
   // Yüklenen forma şablondan başka renkteyse görülen renk esas alınır.
@@ -113,8 +114,10 @@ export function keeperKits(home: Kit, away: Kit): Record<Side, Kit> {
       const d = (k: string) => Math.min(...avoid.map((a) => dist(k, a)));
       return d(c) > d(best) ? c : best;
     });
-  const h = pick([home.primary, away.primary]);
-  const a = pick([home.primary, away.primary, h]);
+  // Hakemle de karışmaz: sarı hakem varken sarı, siyah hakem varken koyu kaleci olmaz.
+  const referee = refereeKit(home, away).primary;
+  const h = pick([home.primary, away.primary, referee]);
+  const a = pick([home.primary, away.primary, referee, h]);
   return {
     home: { primary: h, secondary: "#111827", ...(home.crest ? { crest: home.crest } : {}) },
     away: { primary: a, secondary: "#111827", ...(away.crest ? { crest: away.crest } : {}) },

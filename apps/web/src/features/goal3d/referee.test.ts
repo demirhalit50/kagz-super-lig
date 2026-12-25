@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import * as mock from "@/mocks/data";
 import { describePlay, playFrame, trackOf } from "./play-track";
 import { keeperKits } from "./players";
-import { refereeAt, refereeKit } from "./referee";
+import { refereeAt } from "./referee";
+import { refereeKit } from "./referee-kit";
 
 describe("hakem", () => {
   const fixture = mock.fixturesWithScores().find((f) => f.score)!;
