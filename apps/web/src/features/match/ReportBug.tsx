@@ -79,7 +79,11 @@ export function ReportBug({
               )
             }
           >
-            <div role="group" aria-label="Neyde hata var?" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <div
+              role="group"
+              aria-label="Neyde hata var?"
+              className="grid grid-cols-2 gap-2 sm:grid-cols-3"
+            >
               {BUG_KINDS.map((k) => (
                 <button
                   key={k}
