@@ -78,7 +78,8 @@ vec3 sculpt(vec3 p){
  }
  if(x>.20 && y>1.32){
    float arm=smoothstep(.20,.28,x)*(1.-smoothstep(.54,.725,x));
-   float muscle=uFrame.z*arm*(.75+.25*cos((x-.355)*26.));
+   // Paket modelin kolu vücutçu kolu: futbolcununki ince ve uzundur.
+   float muscle=uFrame.z*arm*(.75+.25*cos((x-.355)*26.))-.13*smoothstep(.24,.33,x)*(1.-smoothstep(.5,.66,x));
    // Ön kolun en geniş kesitini incelt, dirsekten bileğe doğru geçişi koru.
    float forearm=smoothstep(.415,.505,x)*(1.-smoothstep(.53,.675,x));
    muscle-=.21*forearm+.15*smoothstep(.36,.43,x)*(1.-smoothstep(.46,.56,x));
@@ -94,7 +95,7 @@ vec3 sculpt(vec3 p){
  p.x+=p.x*trunk*(uFrame.x*taper+uFrame.y*(1.-taper))*1.1;
  p.z+=(p.z+.021)*trunk*(.05+uShape.z);
  // Omuz çizgisi boyundan kola doğru iner: düz ve şişkin omuz zırh gibi duruyordu.
- p.y-=.017*smoothstep(.1,.2,x)*(1.-smoothstep(.27,.35,x))*smoothstep(1.44,1.515,y);
+ p.y-=.026*smoothstep(.1,.2,x)*(1.-smoothstep(.27,.35,x))*smoothstep(1.44,1.515,y);
  p.y+=.005*smoothstep(1.48,1.54,y)*smoothstep(.065,.104,x)*(1.-smoothstep(.108,.212,x));
  // Göğüs ve kanat sırtı: paket model süper kahraman kalıbında, futbolcu daha ince.
  float chest=(1.-smoothstep(.2,.26,x))*smoothstep(1.16,1.26,y)*(1.-smoothstep(1.40,1.47,y));
@@ -116,8 +117,8 @@ vec3 sculpt(vec3 p){
  if(x>.19 && x<.352 && y>1.3){
    // Kol: şişkin omuz iner, kol ağzı bol kalır; kumaş dirseğe doğru açılır.
    vec2 a=vec2(p.y-1.446,p.z+.072);
-   float slim=.2*smoothstep(.17,.24,x)*(1.-smoothstep(.27,.345,x));
-   float sleeve=.009*smoothstep(.25,.33,x);
+   float slim=.27*smoothstep(.17,.24,x)*(1.-smoothstep(.27,.345,x));
+   float sleeve=.021*smoothstep(.235,.345,x)+.0035*sin(70.*x+uDrape.x)*smoothstep(.25,.3,x);
    p.yz+=a*(-slim)+a/max(.03,length(a))*sleeve;
  }
  return uWear>0 ? garb(p,rest) : p;

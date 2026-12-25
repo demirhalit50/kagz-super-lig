@@ -701,7 +701,7 @@ export function dressPlayer(
           .replace(
             "#include <roughnessmap_fragment>",
             // Ten hafif yağlı parlar.
-            "#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.5,skinPart);",
+            "#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.43,skinPart);",
           )
           .replace(
             "#include <lights_physical_fragment>",
@@ -712,7 +712,7 @@ export function dressPlayer(
             "#include <opaque_fragment>",
             // Tenin altından geçen ışık: gölgede kalan yer sıcak kırmızıya kayar, ten canlı durur.
             `float lum=dot(outgoingLight,vec3(.299,.587,.114));
-      outgoingLight=mix(outgoingLight,outgoingLight*vec3(1.06,.98,.95)+diffuseColor.rgb*vec3(.10,.048,.034)*(1.-smoothstep(.05,.6,lum)),skinPart);
+      outgoingLight=mix(outgoingLight,outgoingLight*vec3(1.06,.98,.95)+diffuseColor.rgb*vec3(.155,.082,.060)*(1.-smoothstep(.05,.6,lum)),skinPart);
       #include <opaque_fragment>`,
           );
       if (mat.name === "skin") s.fragmentShader = blendNeck(s.fragmentShader, "neckSkin");

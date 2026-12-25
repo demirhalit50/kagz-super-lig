@@ -9,6 +9,8 @@ import { contactClock, type DrivenShot } from "./strike";
 import { upcomingStep } from "./gait";
 import { upperTier, supporterFlags } from "./upper-tier";
 import { renderPortrait } from "./portrait";
+import { frameGoal, goalMoment } from "./goal-moment";
+import { stride } from "./stride";
 import { ballInNet, frameKnock, goalMesh, netImpact, overRoof } from "./goal";
 import { contactShadows, perimeter } from "./pitch-details";
 import { BALL_R, createBall } from "./ball";
@@ -465,6 +467,8 @@ export function createGoalScene(
   });
   const camPos = new THREE.Vector3(0, 30, 60);
   const camLook = new THREE.Vector3();
+  /** Kameranın gerçekten baktığı yer: şut anında kaleye çekilir (goal-moment.ts). */
+  const aim = new THREE.Vector3();
   const previousBall = new THREE.Vector2();
   /** Yayında şu an kesilen plan (director.ts). */
   let onAir: Shot | undefined;
@@ -648,6 +652,8 @@ export function createGoalScene(
     }
   }
 
+  /** Oyuncuların son çizildiği yer (stride.ts). */
+  const strides: Record<Side, { x: number; z: number }[]> = { home: [], away: [] };
   let lastT: number | null = null;
   const sampleContact = contactClock();
   return {
@@ -842,7 +848,7 @@ export function createGoalScene(
       // Yakında bütün kameralarda çap 22 cm. Uzakta görünürlük için
       // yapılan büyütme kramponla temas ölçüsünü değiştirmesin.
       if (opts.continuous) {
-        const extra = mode === "wide" ? 0.5 : mode === "close" ? 0 : 0.23;
+        const extra = mode === "wide" ? 0.5 : mode === "close" ? 0 : 0.4;
         ball.mesh.scale.setScalar(1 + extra * footInfluence);
       }
       // Köşe yayındaki, elde tutulan ve kavisli uçan top (corner-scene.ts, throw-in.ts).
@@ -897,6 +903,12 @@ export function createGoalScene(
           const guard = guards[side][i];
           x += guard?.dx ?? 0;
           z += guard?.dz ?? 0;
+          // Kaleci uçarken sınırlanmaz.
+          if (live && i > 0) {
+            const at = strides[side][i];
+            if (at && !jump && !entered) [x, z] = stride(at, x, z, dt, { x: bx, z: bz });
+            strides[side][i] = { x, z };
+          }
           const motion = step?.(side, i);
           // Maç sonunda oyuncular topa değil birbirlerine ve tribüne bakar.
           const mood = finale ? moodAt(finale, t, side, i) : undefined;
@@ -1296,6 +1308,18 @@ export function createGoalScene(
                 // geçebiliyordu. Sadece bu yakın açıda gecikmeyi süreyle sınırla.
                 1 - Math.exp(-Math.max(0, dt) * 18)
               : 0.08;
+      const moment =
+        live && mode === "broadcast" && !shot && ball.mesh.visible
+          ? goalMoment(movement?.events ?? [], t) *
+            THREE.MathUtils.smoothstep(Math.abs(ball.mesh.position.x), 20, 32)
+          : 0;
+      // Kale anında kamera çizginin hizasına kaymaz: filenin içi ve kaleci önden görünür.
+      if (moment > 0)
+        target.pos.x = THREE.MathUtils.lerp(
+          target.pos.x,
+          THREE.MathUtils.clamp(target.pos.x, -31, 31),
+          moment,
+        );
       camPos.lerp(target.pos, k);
       const pan = live && !jump && !cameraCut && mode === "broadcast" ? 1 - Math.exp(-dt * 6.7) : k;
       camLook.lerp(target.look, pan);
@@ -1323,12 +1347,23 @@ export function createGoalScene(
             : mode === "behindGoal"
               ? THREE.MathUtils.lerp(BASE_FOV, 24, party)
               : BASE_FOV;
-      if (Math.abs(camera.fov - fov) > 0.01) {
-        camera.fov += (fov - camera.fov) * k;
+      if (moment > 0) {
+        const keeper = (["home", "away"] as const)
+          .map((side) => teams[side][0]!.group.position)
+          .find((p) => p.x * ball.mesh.position.x > 0 && Math.abs(p.x) > 40);
+        const view = frameGoal(camPos, ball.mesh.position, camera.aspect, fov, keeper);
+        camera.fov = THREE.MathUtils.lerp(fov, view.fov, moment);
         camera.updateProjectionMatrix();
+        aim.copy(camLook).lerp(view.look, moment);
+      } else {
+        aim.copy(camLook);
+        if (Math.abs(camera.fov - fov) > 0.01) {
+          camera.fov += (fov - camera.fov) * k;
+          camera.updateProjectionMatrix();
+        }
       }
       camera.position.copy(camPos);
-      camera.lookAt(camLook);
+      camera.lookAt(aim);
       sky?.position.copy(camera.position);
       {
         // Animasyon saati ilerler. Kamera dışında kalan iskeletleri GPU'ya göndermeyiz.
