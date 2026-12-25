@@ -2,6 +2,7 @@ import {
   FRAME_INTERVAL_SECONDS,
   MatchInputSchema,
   contract,
+  shotPowers,
   type Fixture,
   type MatchEvent,
 } from "@kagz/shared";
@@ -136,14 +137,29 @@ export function matchRoutes(app: FastifyInstance, { db }: AppDeps) {
             .from(matchInputs)
             .where(eq(matchInputs.fixtureId, fixture.id));
     const kits = locked?.input.kits;
+    const lineups = match && (played || fixture.status === "live") ? match.lineups : null;
+    // Şut hızı gösterimi: maç kadrosundakilerin herkese açık özelliklerinden vuruş gücü.
+    const squad = new Set(
+      lineups &&
+        [
+          ...lineups.home,
+          ...lineups.away,
+          ...(lineups.bench?.home ?? []),
+          ...(lineups.bench?.away ?? []),
+        ].map((p) => p.playerId),
+    );
+    const players = [...(locked?.input.home.players ?? []), ...(locked?.input.away.players ?? [])];
     return {
       fixture: toFixture(fixture, fixture.status === "played" && match ? match : null),
       ...(kits ? { kits } : {}),
+      ...(lineups && players.length
+        ? { shotPowers: shotPowers(players.filter((p) => squad.has(p.id))) }
+        : {}),
       // Reveal: seed yalnızca maç oynandıktan sonra açıklanır.
       seed: played ? fixture.seed : null,
       stats: played ? match.stats : null,
       // Canlı maçta kadrolar görünür (sahadaki numaralar ve anlatım için); sonuç sızdırmaz.
-      lineups: match && (played || fixture.status === "live") ? match.lineups : null,
+      lineups,
       events,
       // Puanlar motor 0.6.0+ ile oynanan maçlarda var; yoksa web "puanlar henüz yok" der.
       ...(played && match.ratings

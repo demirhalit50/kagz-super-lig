@@ -3,7 +3,7 @@ import { Fragment, useMemo } from "react";
 import { Link, useSearchParams } from "react-router";
 import { Button } from "@/components/ui/button";
 import { FeedTab } from "@/features/feed/FeedTab";
-import { FriendComment } from "@/features/home/FriendComment";
+import { FeedHighlightCard } from "@/features/feed/FeedHighlightCard";
 import { NewsStory, type StorySize } from "@/features/news/NewsStory";
 import { useClubs, useMe, useNews } from "@/hooks/queries";
 import { cn } from "@/lib/utils";
@@ -24,6 +24,7 @@ export function NewsPage() {
   const select = (next: Tab) => {
     const p = new URLSearchParams(params);
     p.delete("tur");
+    p.delete("paylasim");
     if (next === "social") p.set("sekme", "sosyal");
     else p.delete("sekme");
     setParams(p, { replace: true });
@@ -157,7 +158,7 @@ function NewsTab() {
               <NewsStory item={n} size={sizeOf(n, i)} clubs={byId} />
               {i === 2 && (
                 <li className="col-span-2 empty:hidden">
-                  <FriendComment
+                  <FeedHighlightCard
                     clubs={byId}
                     className="border-transparent bg-[var(--ink)] text-[var(--paper)] hover:bg-[var(--ink)]"
                   />

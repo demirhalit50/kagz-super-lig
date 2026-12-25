@@ -14,6 +14,7 @@ import { openingData } from "@/features/match/MatchOpening";
 import { MatchPreview } from "@/features/match/MatchPreview";
 import { MatchReport } from "@/features/match/MatchReport";
 import { AnalystMatchReportSection } from "@/features/analyst/AnalystReports";
+import { PlanReviewSection } from "@/features/analyst/PlanReview";
 import { MatchVerificationPanel } from "@/features/match/MatchVerification";
 import { MatchFixingClaimCard } from "@/features/match/MatchFixingClaim";
 import { MatchViewer } from "@/features/match/MatchViewer";
@@ -237,6 +238,7 @@ export function MatchPage() {
                           opening={opening}
                           fixtureId={match.data.fixture.id}
                           lineups={match.data.lineups}
+                          shotPowers={match.data.shotPowers}
                           homeName={home?.name ?? "Ev sahibi"}
                           awayName={away?.name ?? "Deplasman"}
                           homeClubId={match.data.fixture.homeClubId}
@@ -355,6 +357,14 @@ export function MatchPage() {
                             story={story.data}
                             fullMatchHref="?view=watch"
                             analysis={analysisSections}
+                            plan={
+                              myClubId && myFixture ? (
+                                <PlanReviewSection
+                                  clubId={myClubId}
+                                  fixtureId={match.data.fixture.id}
+                                />
+                              ) : null
+                            }
                           />
                         </MatchMascotsContext.Provider>
                       </MatchAtmosphereContext.Provider>

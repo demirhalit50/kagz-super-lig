@@ -32,6 +32,7 @@ export const PUSH_TOPICS = [
   "troll",
   "announcement",
   "tournament",
+  "feedComment",
 ] as const;
 export const PushTopicSchema = z.enum(PUSH_TOPICS);
 export type PushTopic = z.infer<typeof PushTopicSchema>;
@@ -54,6 +55,7 @@ export const PUSH_TOPIC_OF_INBOX: Record<InboxTopic, PushTopic> = {
   trolled: "troll",
   // Kırmızı bülten duyurularla aynı ayarla gider (yalnızca adminlere ve iddia edene yazılır).
   matchFixing: "announcement",
+  feedComment: "feedComment",
 };
 
 /** Hesabım'daki başlık ve açıklama. */
@@ -99,6 +101,10 @@ export const PUSH_TOPIC_LABELS: Record<PushTopic, { title: string; description: 
     title: "Salı Turnuvası",
     description: "Turnuva kaydı kapanmadan önce, henüz katılmadıysan",
   },
+  feedComment: {
+    title: "Sosyal yorumları",
+    description: "Kulübünle ilgili ya da yorum yazdığın paylaşıma biri yazınca",
+  },
 };
 
 export const PushPreferencesSchema = z
@@ -116,6 +122,7 @@ export const PushPreferencesSchema = z
     troll: z.boolean(),
     announcement: z.boolean(),
     tournament: z.boolean(),
+    feedComment: z.boolean(),
   })
   .strict();
 export type PushPreferences = z.infer<typeof PushPreferencesSchema>;
@@ -135,6 +142,7 @@ export const DEFAULT_PUSH_PREFERENCES: PushPreferences = {
   troll: true,
   announcement: true,
   tournament: true,
+  feedComment: true,
 };
 
 /** Kişinin bildirim ayarları (`getPushSettings`). */

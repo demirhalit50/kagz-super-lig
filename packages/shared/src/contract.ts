@@ -88,6 +88,7 @@ import {
   ClubAnalystSchema,
   SignAnalystBodySchema,
 } from "./analyst";
+import { PlanReviewSchema } from "./plan-review";
 import { SeasonLeadersSchema } from "./leaders";
 import { PlayerValuesPageSchema, PlayerValuesQuerySchema, SquadValuesSchema } from "./squad-values";
 import {
@@ -161,6 +162,7 @@ import {
   AdminRemoveFeedBodySchema,
   CreateFeedCommentBodySchema,
   FeedCommentSchema,
+  FeedHighlightSchema,
   FeedLikeSchema,
   FeedPageSchema,
   FeedPostSchema,
@@ -1175,6 +1177,17 @@ export const contractPart1 = {
     response: AnalystMatchReportSchema.nullable(),
     access: "user",
   }),
+  /**
+   * "Planın tuttu mu?" kartı (bitmiş maç; `plan-review.ts`). Yalnızca sahibi, aksi 403. Analisti
+   * olmayan kulübe kısa hâli; maç kulübün değilse, bitmediyse ya da eski kayıtta veri yoksa null.
+   */
+  getPlanReview: endpoint({
+    method: "GET",
+    path: "/clubs/:clubId/plan-review/:fixtureId",
+    params: z.object({ clubId: IdSchema, fixtureId: IdSchema }).strict(),
+    response: PlanReviewSchema.nullable(),
+    access: "user",
+  }),
   /** Sıradaki rakip için analist raporu; yalnızca sahibi. Analist ya da sıradaki maç yoksa null. */
   getAnalystOpponentReport: endpoint({
     method: "GET",
@@ -1862,6 +1875,13 @@ export const contractPart2 = {
     path: "/feed",
     query: FeedQuerySchema,
     response: FeedPageSchema,
+    access: "user",
+  }),
+  /** Ana sayfa "Ligde konuşulan": son konuşulan paylaşım ve son arkadaş yorumu. */
+  getFeedHighlight: endpoint({
+    method: "GET",
+    path: "/feed/highlight",
+    response: FeedHighlightSchema,
     access: "user",
   }),
   /** Tek paylaşım ve bütün yorumları (en çok `FEED_COMMENTS_MAX`). Yoksa 404. */

@@ -323,6 +323,7 @@ export const pushPreferences = pgTable("push_preferences", {
   troll: boolean("troll").notNull().default(true),
   announcement: boolean("announcement").notNull().default(true),
   tournament: boolean("tournament").notNull().default(true),
+  feedComment: boolean("feed_comment").notNull().default(true),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

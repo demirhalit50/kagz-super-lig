@@ -36,7 +36,15 @@ const KIND_TONE: Record<FeedPostKind, string> = {
 type ClubMap = Map<string, Club>;
 
 /** Hesabın ya da üyenin avatarı: kulübü varsa arması, yoksa emoji ya da baş harf. */
-function Avatar({ author, clubs, small }: { author: FeedAuthor; clubs: ClubMap; small?: boolean }) {
+export function Avatar({
+  author,
+  clubs,
+  small,
+}: {
+  author: FeedAuthor;
+  clubs: ClubMap;
+  small?: boolean;
+}) {
   const club = author.clubId ? clubs.get(author.clubId) : undefined;
   const box = small ? "size-8 text-base" : "size-10 text-xl";
   if (club) {
@@ -274,14 +282,17 @@ export function FeedPostCard({
   post,
   clubs,
   isAdmin,
+  defaultOpen = false,
 }: {
   post: FeedPost;
   clubs: ClubMap;
   isAdmin: boolean;
+  /** Bağlantıyla açılan paylaşımda yorumlar açık gelir. */
+  defaultOpen?: boolean;
 }) {
   const like = useFeedLike();
   const moderation = useFeedModeration();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const [removing, setRemoving] = useState(false);
   return (
     <article

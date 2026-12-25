@@ -324,6 +324,12 @@ export const MatchDetailSchema = z
      * `matchKits` ile hesaplar.
      */
     kits: SidePair(KitDesignSchema).optional(),
+    /**
+     * Maç kadrosundaki oyuncuların vuruş gücü (1–20; oyuncu id → `shotPower`): herkese açık Şut ve
+     * Güç özelliğinin maça girdiği değer. Yalnızca gösterilen şut hızı için (`shot-speed.ts`).
+     * İsteğe bağlı: yoksa ortalama güç sayılır.
+     */
+    shotPowers: z.record(IdSchema, z.number().min(1).max(20)).optional(),
   })
   .strict();
 export type MatchDetail = z.infer<typeof MatchDetailSchema>;

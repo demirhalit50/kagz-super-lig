@@ -4,10 +4,13 @@ import {
   AnalystPublicSchema,
   analystProfile,
   analystReportLevel,
+  PlanReviewSchema,
 } from "@kagz/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
+import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/lib/api";
@@ -15,6 +18,7 @@ import { MOCK_PASSWORD, fixtures, mockUser } from "@/mocks/data";
 import { handlers, resetMockSession } from "@/mocks/handlers";
 import { AnalystPage } from "@/pages/AnalystPage";
 import { flankSummary } from "./AnalystReports";
+import { PlanReviewCard, PlanReviewSection } from "./PlanReview";
 
 const realFetch = globalThis.fetch;
 const server = setupServer(...handlers);
@@ -73,6 +77,50 @@ describe("analist (mock)", () => {
     expect(AnalystMatchReportSchema.safeParse(r).success).toBe(true);
     if (r!.level < 3) expect(r!.suggestion).toBeNull();
     if (r!.level < 2) expect(r!.goalsAgainst).toBeNull();
+  });
+
+  const renderPlan = (ui: ReactNode) =>
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <MemoryRouter>{ui}</MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+  it("plan kartı: maçın sayıları, dönemler ve analistsiz bağlantı", async () => {
+    const f = fixtures.find(
+      (x) => x.status === "played" && (x.homeClubId === ownId || x.awayClubId === ownId),
+    )!;
+    const r = await api.getPlanReview({ params: { clubId: ownId, fixtureId: f.id } });
+    const plan = PlanReviewSchema.parse(r);
+    expect(plan.rows.length).toBeGreaterThan(0);
+    const phases = [
+      { minutes: "1'–60'", setting: "Orta", good: 5, bad: 1 },
+      { minutes: "61'–90'", setting: "Yoğun", good: 9, bad: 2 },
+    ];
+    renderPlan(
+      <PlanReviewCard review={{ ...plan, rows: [{ ...plan.rows[0]!, phases }], hiddenRows: 3 }} />,
+    );
+    expect(screen.getByText(plan.rows[0]!.text)).toBeInTheDocument();
+    expect(screen.getByText("61'–90'")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /3 ayarı daha gör/ })).toHaveAttribute(
+      "href",
+      "/analyst",
+    );
+  });
+
+  it("plan kartı: kayıt yoksa (eski maç) hiçbir şey görünmez", async () => {
+    let asked = false;
+    server.use(
+      http.get("*/api/clubs/:clubId/plan-review/:fixtureId", () => {
+        asked = true;
+        return HttpResponse.json(null);
+      }),
+    );
+    const { container } = renderPlan(<PlanReviewSection clubId={ownId} fixtureId="eski" />);
+    await waitFor(() => expect(asked).toBe(true));
+    expect(container).toBeEmptyDOMElement();
   });
 
   it("rakip raporu: görünen + gizli bilgi toplamı sabit", async () => {

@@ -10,9 +10,9 @@ import { nextFixtureOf, QuickLinks, useHomeStandings } from "@/features/home/Hom
 import { MatchdayHero, RoundStrip, StandingsAround } from "@/features/home/MatchdayCenter";
 import { PushPrompt } from "@/features/account/PushPrompt";
 import { HomeTodos, pendingRoutes, useHomePending } from "@/features/home/HomeTodos";
-import { FriendComment } from "@/features/home/FriendComment";
 import { FavoriteClubCard } from "@/features/guest/FavoriteClubCard";
 import { InterimBanner } from "@/features/league/InterimBanner";
+import { FeedHighlightCard } from "@/features/feed/FeedHighlightCard";
 import { NewsCard } from "@/features/news/NewsCard";
 import {
   PressConferenceRow,
@@ -95,7 +95,7 @@ export function HomePage() {
         </div>
         <div className="flex flex-col gap-4 lg:col-start-2 lg:row-span-2 lg:row-start-1">
           {me.data?.user && <HomeTodos pending={pending} onOpenPress={pressSheet.show} />}
-          {me.data?.user && <FriendComment clubs={byId} />}
+          {me.data?.user && <FeedHighlightCard clubs={byId} />}
           {myClub && <InterimBanner />}
           {me.data?.user && <PushPrompt />}
           {myClub && press.data && pending.pressLeft === 0 && (

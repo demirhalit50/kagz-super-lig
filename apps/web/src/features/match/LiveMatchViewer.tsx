@@ -3,6 +3,7 @@ import {
   type LiveSpeedAction,
   type LiveState,
   type MatchLineups,
+  type ShotPowers,
 } from "@kagz/shared";
 import { useMutation } from "@tanstack/react-query";
 import { Maximize } from "lucide-react";
@@ -24,6 +25,8 @@ interface Props {
   opening?: OpeningData | null;
   fixtureId: string;
   lineups: MatchLineups | null;
+  /** Şut hızı şeridi için vuruş güçleri (`MatchDetail.shotPowers`). */
+  shotPowers?: ShotPowers;
   homeName: string;
   awayName: string;
   /** Kadrolar panelinde oyuncu gücü ve marş / gol müziği için iki kulüp. */
@@ -41,6 +44,7 @@ export function LiveMatchViewer({
   fixtureId,
   opening,
   lineups,
+  shotPowers,
   homeName,
   awayName,
   homeClubId,
@@ -92,6 +96,7 @@ export function LiveMatchViewer({
         frames={store.frames}
         condition={store.condition}
         abilities={abilities}
+        shotPowers={shotPowers}
         homeClubId={homeClubId}
         awayClubId={awayClubId}
         shapeSide={state?.role === "home" ? "away" : state?.role === "away" ? "home" : undefined}

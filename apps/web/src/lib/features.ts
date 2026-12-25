@@ -95,6 +95,7 @@ export const FEATURES = {
       "signAnalyst",
       "getAnalystMatchReport",
       "getAnalystOpponentReport",
+      "getPlanReview",
     ],
   },
   scoutNetwork: {

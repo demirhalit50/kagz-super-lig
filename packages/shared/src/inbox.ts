@@ -24,8 +24,17 @@ import { INBOX_EMAIL_TOPICS } from "./email";
 /**
  * Kırmızı bülten (`topic: "matchFixing"`; GAME_DESIGN › Şike tespiti): şüphe puanı eşiği geçen maç
  * ve şike iddiası yalnızca adminlere yazılır; iddia eden menajere kararı da bu türle gider.
+ *
+ * Sosyal akış yorumu (`topic: "feedComment"`; Burak isteği, 2026-12-24): kulübünle ilgili ya da yorum
+ * yazdığın paylaşıma biri yorum yazınca. Aynı paylaşımın mesajları birleşir; e-postayla gitmez.
  */
-export const INBOX_TOPICS = [...INBOX_EMAIL_TOPICS, "troll", "trolled", "matchFixing"] as const;
+export const INBOX_TOPICS = [
+  ...INBOX_EMAIL_TOPICS,
+  "troll",
+  "trolled",
+  "matchFixing",
+  "feedComment",
+] as const;
 export const InboxTopicSchema = z.enum(INBOX_TOPICS);
 export type InboxTopic = z.infer<typeof InboxTopicSchema>;
 
@@ -109,4 +118,5 @@ export const INBOX_TOPIC_LABELS: Record<InboxTopic, string> = {
   troll: "Troll",
   trolled: "Trol",
   matchFixing: "Kırmızı bülten",
+  feedComment: "Sosyal",
 };

@@ -5,6 +5,7 @@ import {
   DecorRightsTableSchema,
   DEFAULT_LIVE_TACTIC_LEAD_SECONDS,
   DEFAULT_LIVE_TACTIC_WINDOWS,
+  DEFAULT_PLAN_RULES,
   FACILITY_MAX_LEVEL,
   FORMATIONS,
   FormationSchema,
@@ -12,6 +13,7 @@ import {
   LIVE_SPEEDS,
   LiveAdviceRulesSchema,
   LiveSpeedSchema,
+  PlanRulesSchema,
   TRADE_MAX_VALUE_GAP,
   type CommentatorSettings,
   type Formation,
@@ -1817,6 +1819,13 @@ export const SETTINGS = {
     description:
       "Rakibin gizli bilgileri: Gözlem her perInstruction puanda bir takım talimatı açar (sabit sırayla); roles eşiklerinde o kadar oyuncunun (kaleci hariç) rolü açılır",
   },
+  // TODO(design): "Planın tuttu mu?" kartının sayım sınırları (Burak isteği, 2026-12-24).
+  "analyst.planReview": {
+    schema: PlanRulesSchema,
+    default: DEFAULT_PLAN_RULES,
+    description:
+      "Planın tuttu mu? kartı: analistsiz kulübün satır sayısı, ortalaması alınan maç, artı / eksi eşiği, ağır yenilgi farkı ve sayım süreleri (sn)",
+  },
   // GAME_DESIGN › Analist › Maça küçük etki (Hamıbıra onayı, 2026-12-09).
   "analyst.counterBonusMax": {
     schema: z.number().min(0).max(1),
@@ -2292,6 +2301,29 @@ export const SETTINGS = {
     schema: z.number().int().min(0).max(3600),
     default: 10,
     description: "Sosyal akış: bir üyenin art arda iki yorumu arasındaki en kısa süre (saniye)",
+  },
+  // Yorum bildirimi ve ana sayfa kartı (Burak isteği, 2026-12-24). TODO(design): sayılar öneri.
+  "feed.commentNotifyMinutes": {
+    schema: z.number().int().min(0).max(1440),
+    default: 30,
+    description:
+      "Sosyal akış: aynı paylaşıma bu kadar dakika içinde gelen yorumlar tek bildirimde toplanır",
+  },
+  "feed.commentNotifyMaxClubs": {
+    schema: z.number().int().min(0).max(25),
+    default: 2,
+    description:
+      "Sosyal akış: en çok bu kadar kulübü ilgilendiren paylaşımda yorum o kulüplerin menajerlerine bildirilir (0: yalnızca kulübün taraftar hesabının paylaşımı)",
+  },
+  "feed.commentPreviewChars": {
+    schema: z.number().int().min(20).max(180),
+    default: 80,
+    description: "Sosyal akış: yorum bildiriminde yorumun en çok bu kadar karakteri görünür",
+  },
+  "feed.highlightDays": {
+    schema: z.number().int().min(1).max(60),
+    default: 7,
+    description: "Ana sayfa › Ligde konuşulan: bu kadar günden eski yorum ve paylaşım gösterilmez",
   },
   // --- Şike tespiti (GAME_DESIGN › Admin paneli ve güven › Şike tespiti; kullanıcı kararı,
   // 2026-12-08). Hamıbıra onayı (2026-12-09): bütün sayılar Halit'in Claude'unun önerisi ("eşikleri

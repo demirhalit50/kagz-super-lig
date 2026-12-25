@@ -1,4 +1,13 @@
-import type { MatchDetail, MatchEvent, Score, Side, Woodwork } from "@kagz/shared";
+import {
+  formatShot,
+  shotReadings,
+  toShotSpeedEvent,
+  type MatchDetail,
+  type MatchEvent,
+  type Score,
+  type Side,
+  type Woodwork,
+} from "@kagz/shared";
 import { highlightMoments } from "@/features/goal3d/highlights";
 
 export interface ReportGoal {
@@ -223,6 +232,8 @@ export interface KeyMoment {
   detail?: string;
   /** Golden sonra ve devre arasında skor. */
   score?: Score;
+  /** Golde şutun hızı ve mesafesi: "104 km/sa · 22 m"; kayıt eksikse yok. */
+  shot?: string;
   /** Spikerin bu ana bağlı satırı aranırken bakılacak olaylar, önce ana olay. */
   seqs: number[];
 }
@@ -261,6 +272,9 @@ export function keyMoments(match: MatchDetail): KeyMoment[] {
   const names = lineupNames(match.lineups);
   const name = (id: string | null) => (id && names.get(id)) || "?";
   const events = match.events;
+  const shots = new Map(
+    shotReadings(events.map(toShotSpeedEvent), match.shotPowers).map((r) => [r.outcomeSeq, r]),
+  );
   const out: KeyMoment[] = [];
   const score = { home: 0, away: 0 };
   const yellows = new Set<string>();
@@ -298,6 +312,7 @@ export function keyMoments(match: MatchDetail): KeyMoment[] {
           title: name(e.playerId),
           ...(detail ? { detail } : {}),
           score: { ...score },
+          ...(shots.has(e.seq) ? { shot: formatShot(shots.get(e.seq)!) } : {}),
           seqs: [e.seq, ...(shot ? [shot.seq] : []), ...(prev && prev !== shot ? [prev.seq] : [])],
         });
         return;

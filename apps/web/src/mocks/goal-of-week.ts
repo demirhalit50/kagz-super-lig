@@ -1,14 +1,16 @@
 import { Rng } from "@kagz/engine";
+import { pickHardest, shotReadings, toShotSpeedEvent, type HardestShot } from "@kagz/shared";
 import type {
   Fixture,
   GoalCandidate,
   GoalOfWeek,
   GoalOfWeekOverview,
+  MatchEvent,
   User,
   VoteGoalOfWeekBody,
 } from "@kagz/shared";
 import { findPlayer } from "./admin-corrections";
-import { quickResult } from "./data";
+import { matchDetail, quickResult, shotPowersOf } from "./data";
 
 /** İstanbul UTC+3 (yaz saati yok). */
 const IST = 3 * 3600_000;
@@ -94,7 +96,10 @@ export function weekCandidates(fixtures: Fixture[], limit: number): GoalCandidat
 
 /** userId → aday id, hafta anahtarına göre. */
 const votes = new Map<string, Map<string, string>>();
-export const resetGoalOfWeek = () => votes.clear();
+export const resetGoalOfWeek = () => {
+  votes.clear();
+  hardest.clear();
+};
 const keyOf = (season: number, week: number) => `${season}:${week}`;
 
 /** SAHTE: mock'ta diğer lig üyelerinin oyları (kapanınca açıklanır). */
@@ -149,7 +154,58 @@ export function goalOfWeek(all: Fixture[], user: User | null, limit: number): Go
       return c ? [{ season: g.season, week: g.week, candidate: c }] : [];
     })
     .reverse();
-  return { current: current ? build(current, user, limit) : null, winners };
+  return {
+    current: current ? build(current, user, limit) : null,
+    winners,
+    hardestShot: current ? hardestShot(current) : null,
+  };
+}
+
+/**
+ * Haftanın lig maçlarındaki en sert isabetli şut (sunucuyla aynı seçim). Mock'ta maç, konumsuz hızlı
+ * kayıttan bulunur (altı maçı konumlu oynatmak ana sayfayı yavaşlatır); konumsuz kayıtta top yeri
+ * kabadır, bu yüzden şut o maçın ekrandakiyle aynı konumlu kaydından okunur.
+ */
+function hardestShot(w: Week): HardestShot | null {
+  const key = w.fixtures.map((f) => f.id).join("|");
+  if (!hardest.has(key)) hardest.set(key, findHardest(w));
+  return hardest.get(key)!;
+}
+const hardest = new Map<string, HardestShot | null>();
+
+function findHardest(w: Week): HardestShot | null {
+  const read = (f: Fixture, events: MatchEvent[]) =>
+    pickHardest(
+      shotReadings(events.map(toShotSpeedEvent), shotPowersOf(f)).map((r) => ({
+        ...r,
+        f,
+        event: events.find((e) => e.seq === r.outcomeSeq)!,
+      })),
+    );
+  const rough = pickHardest(
+    w.fixtures
+      .filter((f) => !f.forfeit && (f.competition ?? "league") === "league")
+      .sort((a, b) => Date.parse(a.scheduledAt) - Date.parse(b.scheduledAt))
+      .flatMap((f) => read(f, quickResult(f).events) ?? []),
+  );
+  const best = rough && read(rough.f, matchDetail(rough.f).events);
+  if (!best) return null;
+  const home = best.side === "home";
+  return {
+    season: w.season,
+    week: w.week,
+    fixtureId: best.f.id,
+    t: best.t,
+    minute: best.event.minute,
+    ...(best.event.added ? { added: best.event.added } : {}),
+    clubId: home ? best.f.homeClubId : best.f.awayClubId,
+    opponentClubId: home ? best.f.awayClubId : best.f.homeClubId,
+    playerId: best.playerId,
+    playerName: nameOf(best.playerId) ?? "?",
+    outcome: best.outcome,
+    kmh: best.kmh,
+    meters: best.meters,
+  };
 }
 
 export type VoteOutcome =

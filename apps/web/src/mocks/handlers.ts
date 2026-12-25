@@ -133,6 +133,7 @@ import {
   analystShortlist,
   analystsPublic,
   clubAnalyst,
+  clubPlanReview,
   fireAnalyst,
   signAnalyst,
 } from "./analyst";
@@ -162,6 +163,7 @@ import {
   addFeedComment,
   deleteFeedComment,
   deleteFeedPost,
+  feedHighlight,
   feedPost,
   findFeedComment,
   listFeed,
@@ -351,6 +353,11 @@ function defaultSettings(): Setting[] {
       "feed.commentCooldownSeconds",
       10,
       "Sosyal akış: bir üyenin art arda iki yorumu arasındaki en kısa süre (saniye)",
+    ),
+    d(
+      "feed.commentNotifyMinutes",
+      30,
+      "Sosyal akış: aynı paylaşıma bu kadar dakika içinde gelen yorumlar tek bildirimde toplanır",
     ),
     d("awards.votingDays", 3, "Sezon sonu ödül oylaması kaç gün açık (son lig maçından sonra)"),
     d("awards.candidates", 5, "Sezon sonu ödüllerinde aday sayısı (Puskás hariç)"),
@@ -1898,6 +1905,13 @@ export const handlers = [
     }
     return analystMatchReport(params.clubId!, f);
   }),
+  handle(contract.getPlanReview, ({ params }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Raporu yalnızca kulübün sahibi görür");
+    }
+    const f = fixturesWithScores().find((x) => x.id === params.fixtureId);
+    return f ? clubPlanReview(params.clubId!, f) : null;
+  }),
   handle(contract.getAnalystOpponentReport, ({ params }) => {
     if (session.user()?.clubId !== params.clubId) {
       return error(403, "forbidden", "Raporu yalnızca kulübün sahibi görür");
@@ -2572,6 +2586,11 @@ export const handlers = [
     const q = contract.listFeed.query.safeParse(Object.fromEntries(url.searchParams));
     if (!q.success) return error(400, "bad_request", "Geçersiz süzgeç");
     return listFeed(q.data, me);
+  }),
+  handle(contract.getFeedHighlight, () => {
+    const me = session.user();
+    if (!me) return error(401, "unauthorized", "Giriş yapmalısın");
+    return feedHighlight(me);
   }),
   handle(contract.getFeedPost, ({ params }) => {
     const me = session.user();

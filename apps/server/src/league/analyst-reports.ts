@@ -29,6 +29,7 @@ import {
 } from "../domain/analyst-report";
 import { getSetting } from "../settings/service";
 import { official } from "./competition";
+import { clubPlanReview } from "./plan-review";
 
 /**
  * Analist raporları (Halit kararı, 2026-12-06; GAME_DESIGN › Analist; sözleşme shared
@@ -54,7 +55,7 @@ const core = (i: TeamInstructions) => ({
 /**
  * Maç sonu raporu; analist yoksa, maç kulübün değilse, bitmediyse ya da hükmen sonuçlandıysa null.
  * Derinlik Maç okumaya göre: 1 özet + en iyi / en kötü; 2 + gol kanatları, yorulanlar, sakatlık ve
- * kartlar; 3 + işe yarayan / yaramayan ve öneri.
+ * kartlar; 3 + lehimize ve aleyhimize olanlar (maçta sayılan) ve öneri.
  */
 export async function analystMatchReport(
   db: Db,
@@ -105,7 +106,9 @@ export async function analystMatchReport(
   const summary =
     `${own}-${opp} ${result}. ` +
     (xgFor > xgAgainst + 0.3
-      ? "Pozisyon üretiminde üstündük."
+      ? own < opp
+        ? "Pozisyonlarımız skora dönmedi."
+        : "Pozisyon üretiminde üstündük."
       : xgAgainst > xgFor + 0.3
         ? "Rakip daha çok pozisyon buldu."
         : "Pozisyonlar dengeliydi.");
@@ -137,15 +140,20 @@ export async function analystMatchReport(
       .from(matchInputs)
       .where(eq(matchInputs.fixtureId, fixtureId));
     if (input) {
+      const plan = await clubPlanReview(db, clubId, fixtureId, { withRecent: false });
+      const press = plan?.rows.find((r) => r.key === "pressing");
       review = tacticReview({
-        own: core(input.input[side].tactic.instructions),
-        opponent: core(input.input[other].tactic.instructions),
+        rows: plan?.rows ?? [],
+        pressedHard: press
+          ? [press.setting, ...press.phases.map((p) => p.setting)].includes("Yoğun")
+          : input.input[side].tactic.instructions.pressing >= 4,
         xgFor,
         xgAgainst,
         goalsFor: own,
         goalsAgainst: opp,
         tired: tired.length,
         concededFlank: mostCommonFlank(goalsAgainst),
+        heavyLossGoals: (await getSetting(db, "analyst.planReview")).heavyLossGoals,
       });
     }
   }

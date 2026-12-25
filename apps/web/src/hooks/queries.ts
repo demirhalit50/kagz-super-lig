@@ -685,6 +685,14 @@ export const useFeed = (filter: { clubId?: string; kind?: FeedPostKind } = {}) =
     getNextPageParam: (last) => last.nextCursor,
   });
 
+/** Ana sayfa "Ligde konuşulan": son konuşulan paylaşım ve son arkadaş yorumu. */
+export const useFeedHighlight = (enabled: boolean) =>
+  useQuery({
+    queryKey: [...FEED_KEY, "highlight"],
+    queryFn: () => api.getFeedHighlight(),
+    enabled,
+  });
+
 /** Paylaşım ve bütün yorumları (yorumlar açılınca). */
 export const useFeedPost = (postId: string, enabled: boolean) =>
   useQuery({
@@ -1552,6 +1560,14 @@ export const useAnalystMatchReport = (clubId: string | undefined, fixtureId: str
     queryKey: ["analyst-report", "match", clubId, fixtureId],
     queryFn: () =>
       api.getAnalystMatchReport({ params: { clubId: clubId!, fixtureId: fixtureId! } }),
+    enabled: !!clubId && !!fixtureId && isFeatureReady("analyst"),
+  });
+
+/** "Planın tuttu mu?" kartı (yalnızca kendi kulübünün bitmiş maçı; analistsiz de kısa hâli). */
+export const usePlanReview = (clubId: string | undefined, fixtureId: string | undefined) =>
+  useQuery({
+    queryKey: ["analyst-report", "plan", clubId, fixtureId],
+    queryFn: () => api.getPlanReview({ params: { clubId: clubId!, fixtureId: fixtureId! } }),
     enabled: !!clubId && !!fixtureId && isFeatureReady("analyst"),
   });
 
