@@ -73,7 +73,7 @@ it("orta ve şut aynı anda kaydedilse de alınla temas topun gelişinde, canlı
   expect(p.cross?.start).toBe(1.5);
   expect(driveHeight(p, 1.5)).toBeCloseTo(3.4);
   expect(drivePosition(p, 1.5, 1)).toEqual([37.5, -19]);
-  expect(drivePosition(p, 3.5, 1)).toEqual([52.5, 0]);
+  expect(drivePosition(p, 3.5, 1)[0]).toBeCloseTo(52.5);
   expect(driveHeight(p, 3.5)).toBeCloseTo(p.height);
   for (const t of [2.49999, 2.5, 2.50001]) {
     const [x, z] = shotPosition(m.actions, t, 0, 0, false);

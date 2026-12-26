@@ -35,6 +35,8 @@ export interface DrivenShot {
   kind?: StrikeKind;
   /** Auta giden top uçuş bitince panoya doğru yoluna devam eder. */
   missed?: boolean;
+  /** Üst direğin üstünden auta giden topun çizgideki dikey hızı (m/sn). */
+  over?: number;
   cross?: {
     start: number;
     x: number;
@@ -78,7 +80,9 @@ export function drivePath(
   const drag = Math.min(
     0.68,
     distance *
-      (kind === "placed" || kind === "finesse" || kind === "curl" ? 0.014 : 0.014 + 0.011 * power),
+      (kind === "placed" || kind === "finesse" || kind === "curl" || kind === "whip"
+        ? 0.014
+        : 0.014 + 0.011 * power),
     Math.max(0, Math.log(38 / mean) * 1.8),
   );
   // Motorun seyrek örneklerinde bekleme de uçuş süresine girebilir.
@@ -160,6 +164,17 @@ export function drivePosition(path: DrivenShot, t: number, sign: number): [numbe
     sign * (path.x + path.dx * u - path.dz * curve),
     sign * (path.z + path.dz * u + path.dx * curve),
   ];
+}
+
+/** Aut şutunu uçuştan sonra da sürdürür. `over`: üst direğin üstünden gider. */
+export function sendOut(path: DrivenShot, over: boolean) {
+  path.missed = true;
+  if (!over) return;
+  // Bu top inmeyi beceremedi: kavisi basıktır, çizgiyi geçerken dik düşmez.
+  path.lift *= 0.4;
+  path.angle = Math.atan2(path.height + path.lift, Math.hypot(path.dx, path.dz));
+  const fall = (driveHeight(path, path.end) - driveHeight(path, path.end - 0.04)) / 0.04;
+  path.over = Math.max(-1.5, Math.min(7, fall));
 }
 
 // 1× yayında bir gerçek saniye üç maç saniyesidir. İki çizim arasında
