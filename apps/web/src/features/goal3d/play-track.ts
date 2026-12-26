@@ -1,3 +1,4 @@
+import { applyLane, planLanes, type Lane } from "./shooting-lane";
 import { keeperCut, showCut, type CutInside } from "./finishing";
 import { GATHER, planCorner, stageCorner, type CornerScene } from "./corner-scene";
 import { planThrows, stageThrow, type ThrowScene } from "./throw-in";
@@ -77,6 +78,7 @@ interface SetPiece {
 }
 export interface Track {
   cuts?: CutInside[];
+  lanes?: Lane[];
   /** Her kayıtta topu ayağında tutan oyuncu (0–21), yoksa −1. */
   holder: Int8Array;
   /** `i`–`i+1` aralığındaki uçuş (`legs` sırası); topu taşıyan varsa −1. */
@@ -433,6 +435,7 @@ export function trackOf(frames: PositionFrame[], interval: number): Track {
       const cut = slot ? keeperCut(frames, interval, e.side, slot, e.t) : undefined;
       return cut ? [cut] : [];
     });
+  if (lineups) track.lanes = planLanes(events, lineups, frames, interval);
   tracks.set(frames, track);
   // İkililer, öteki sahneler yerleştikten sonra o karelerin üstüne kurulur.
   track.encounters = planEncounters(track, frames, interval, events, lineups, (t) =>
@@ -971,6 +974,10 @@ export function playFrame(frames: PositionFrame[], t: number, interval = 0.5): P
   const corner = track.corners.find((c) => t > c.from - GATHER && t < c.land + 1.6);
   if (corner) stageCorner(corner, out, t, holds);
   for (const s of track.throws) if (t > s.start && t < s.end) stageThrow(s, out, t, holds);
+  if (!finished && track.lanes)
+    for (const l of track.lanes)
+      if (t > l.start && t < l.hit + 1.65)
+        applyLane(l, out, t, interpolateFrame(frames, t, interval)!);
   if (finished) applyHolds(holds, out, clock, f);
   return out;
 }

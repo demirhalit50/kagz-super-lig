@@ -411,6 +411,7 @@ export interface ClipAction {
    * rastgele değil. Yoksa ilki.
    */
   variant?: number;
+  signature?: number;
   /** Sevinçte hangi duruş (cheer.ts); yoksa golcünün sırası `variant`'tan. */
   cheer?: Cheer;
   /** Hareketin bu sefer sürdüğü süre (sn); yoksa kendi süresi. Kısaysa animasyon hızlanır. */
@@ -601,10 +602,16 @@ export function clipActions(
           preserveFlight: !next || !!next.woodwork || !SHOT_OUTCOMES.has(next.type),
           height: !next || next.type === "block" ? 0.48 : shotEnd(e, next),
           cross: prev?.type === "cross" && prev.side === side,
+          longThrow: prev?.type === "longThrow" && prev.side === side,
           markers: (now?.[other] ?? [])
             .filter((p) => p.slot > 0 && p.position !== "GK" && !off.has(p.playerId))
             .map(({ slot, position }) => ({ slot, position })),
         };
+      }
+      if (action.target && kind === "strike" && e.playerId) {
+        let id = 0;
+        for (const c of e.playerId) id = (Math.imul(id, 31) + c.charCodeAt(0)) >>> 0;
+        action.signature = (Math.imul(id, 2654435761) >>> 0) / 4294967296;
       }
       if (action.target || action.delivery)
         action.position = now?.[side].find((p) => p.slot === slot)?.position;
@@ -1002,6 +1009,37 @@ export function alignActions(
         t: Math.min(original.t, hit - 0.2 - lead),
       };
     }
+    // Seyrek karede top çoktan ayaktan ayrılmışsa son kontrollü örneği
+    // kullan. Kaleciye varış anı sabit; seken top ve direk ayrı işlenir.
+    if (
+      kick.kind === "strike" &&
+      kick.target &&
+      !kick.target.block &&
+      !kick.target.woodwork &&
+      !rebounds.has(save.shotSeq)
+    ) {
+      const release = kick.t + lead;
+      const current = at(release);
+      const depth = (f: PositionFrame) =>
+        Math.hypot(
+          (kick.side === "home" ? PITCH_LENGTH : 0) - f.ball[0],
+          f.ball[1] - PITCH_WIDTH / 2,
+        );
+      if (depth(current) < 60) {
+        const t = Math.floor(release / interval) * interval;
+        const last = at(t);
+        if (
+          t < release &&
+          t >= release - 0.45 &&
+          depth(last) >= 60 &&
+          depth(last) < 130 &&
+          gap(last, spot(last, kick)) <= 1.1 &&
+          (last.ballHeight ?? 0) <= 1 &&
+          hit - t < 1.3
+        )
+          kick = aligned[index] = { ...kick, t: t - lead };
+      }
+    }
     if (
       kick.kind === "strike" &&
       kick.target &&
@@ -1337,7 +1375,18 @@ export function alignActions(
     // Blokta vuruş, çarpma ve sekme tek bir olay aralığındadır.
     // İlk yükselişin iki kayıtlı ucundan yalnızca ilkini şut olarak işle.
     if (a.target?.block) {
-      const ground = frames[Math.floor((release + 1e-6) / interval)];
+      let ground = frames[Math.floor((release + 1e-6) / interval)];
+      // Kısa blokta ilk örnek zaten savunmacıya değmiş olabilir.
+      if (ground?.ballHeight && a.kind === "strike" && !rebounds.has(a.variant ?? -1)) {
+        const earlier = frames[Math.round(ground.t / interval) - 1];
+        if (
+          earlier &&
+          !earlier.ballHeight &&
+          gap(earlier, spot(earlier, a)) <= 1.05 &&
+          release - earlier.t <= 0.65
+        )
+          ground = earlier;
+      }
       const hit = ground && at(ground.t + interval);
       if (
         ground &&
@@ -1473,7 +1522,10 @@ export function alignActions(
               }
             : undefined,
         duration,
-        seed: shotSeed(x, z, release),
+        // Oyuncu kimliği ve mevkisi aynı pozisyondaki teknik tercihi çeşitlendirir.
+        seed: stationary
+          ? shotSeed(x, z, release)
+          : (shotSeed(x, z, release) + (a.signature ?? 0)) % 1,
         freeKick: a.kind === "kickLong",
         penalty: a.kind === "penaltyKick",
         nearest,

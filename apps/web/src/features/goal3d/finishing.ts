@@ -27,6 +27,11 @@ export function finishStyle(s: StrikeContext): Finish | undefined {
     range < 18
   )
     return "lift";
+  // Kapalı açıdaki kaleciye karşı kısa salınım. Açılan kaleciyi
+  // geçen yeterince yüksek toplarda baskın ayakla kaldırma korunur.
+  if (s.nearest >= 0.95 && s.nearest < 1.35 && range < 17 && s.height < 1.25) return "quick";
+  if (keeper && keeper.side > 2.3 && s.angle > 0.24 && s.nearest > 1.55 && s.speed < 4.2)
+    return "guide";
   if (
     (s.position === "ST" || s.position === "CF") &&
     range < 11 &&
@@ -69,7 +74,7 @@ export function releaseLead(
   const rivals = f[side === "home" ? "away" : "home"];
   for (let j = 2; j < rivals.length; j += 2)
     nearest = Math.min(nearest, Math.hypot(rivals[j]! - f.ball[0], rivals[j + 1]! - f.ball[1]));
-  const lead = Math.min(spare, nearest < 23 ? 0.32 : role === "ST" || role === "CF" ? 0.26 : 0.16);
+  const lead = Math.min(spare, nearest < 29 ? 0.38 : role === "ST" || role === "CF" ? 0.26 : 0.16);
   for (const back of [0, lead, lead + 0.26, lead + 0.58]) {
     const frame = at(release - back),
       team = frame[side];
