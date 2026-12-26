@@ -1,8 +1,9 @@
 import type { Attributes, TeamInstructions } from "@kagz/shared";
 import type { PersonalStyle } from "./play-style";
 import { attackSpot, defendSpot, personalAt, pickSlot, type TeamState } from "./team";
-import { zoneCenter, zoneKey, type Zone } from "./zones";
+import { zoneCenter, zoneKey, zoneNearest, type Zone } from "./zones";
 import type { Rng } from "./rng";
+import { BALL_SPEED } from "./positions";
 import { MODEL } from "./model";
 
 const unit = (v: number) => Math.max(0, Math.min(1, v));
@@ -29,7 +30,17 @@ export function staysBack(
  * arkadaş daha az aranır. Ceza sahasına giren pasta uygulanmaz: orada şutu
  * çekecek adam savunmacıya göre seçilmez, yoksa vuran hep boşta kalıyordu. Yalnızca alıcının kim olacağını etkiler; pasın başarı oranı değişmez.
  */
-function passSense(A: TeamState, D: TeamState, i: number, holder: number, x: number, y: number) {
+function passSense(
+  A: TeamState,
+  D: TeamState,
+  i: number,
+  holder: number,
+  x: number,
+  y: number,
+  to: Zone,
+  seconds: number | undefined,
+  transition: boolean,
+) {
   const P = MODEL.receiver;
   const [u, v] = attackSpot(A, i, x);
   // Topu taşıyanın yeri bölgenin merkeziyle kendi yuvasının arasındadır.
@@ -40,17 +51,54 @@ function passSense(A: TeamState, D: TeamState, i: number, holder: number, x: num
   const dy = (v - sy) * 68;
   const far = Math.sqrt(dx * dx + dy * dy);
   let sense = far > P.comfort ? Math.max(P.floor, 1 - (far - P.comfort) / P.fade) : 1;
+  // Oyun bölgesi zaten seçildi. Arkadaşın şimdi durduğu yerle pası
+  // alabileceği ilk noktayı ayır. Görsel koordinatlara veya ek kuraya
+  // başvurma. Top kazanıldığında koşu savunma şeklinden başlar.
+  const [tx, ty] = zoneNearest(to, u, v);
+  const [rx, ry] = transition ? defendSpot(A, i, x, y) : [u, v];
+  const run = Math.sqrt(((tx - rx) * 105) ** 2 + ((ty - ry) * 68) ** 2);
+  const vx = (tx - sx) * 105,
+    vy = (ty - sy) * 68;
+  const route = vx * vx + vy * vy;
+  const length = Math.sqrt(route);
+  const speed = MODEL.duration.run.speed * (0.8 + 0.4 * runSkill(A.attrs[i]!));
+  const wait = Math.max(run / speed, length / BALL_SPEED.pass) + 0.35 - (seconds ?? Infinity);
+  // Geciken koşuların payını azalt ama tek çıkış yolunu kapatma.
+  const delay = Math.max(0, wait);
+  const reach = 0.06 + 0.94 / (1 + delay * delay * 3);
+  // Kısa oyun tercihinde iki hat ötedeki oyuncuyu değil yakındaki desteği
+  // ara. Direkt çıkışı ve uzun oynama talimatını kısıtlama.
+  const direct = transition && A.ins.transition === "direct";
+  const stretch = unit((Math.max(length, far) - 18) / 16);
+  const support = direct ? 1 : 1 - 0.8 * stretch * unit((5 - A.ins.passingStyle) / 3);
+  let room = Infinity,
+    pressure = Infinity,
+    lane = Infinity;
   let clear = Infinity;
   for (let j = 1; j < 11; j++) {
     if (D.sentOffAt[j] !== Infinity) continue;
     const [a, b] = defendSpot(D, j, 1 - x, 1 - y);
     const ex = (1 - a - sx) * 105;
     const ey = (1 - b - sy) * 68;
+    pressure = Math.min(pressure, ex * ex + ey * ey);
+    room = Math.min(room, (ex - vx) ** 2 + (ey - vy) ** 2);
+    // Alıcının şu anki yerine giden hat açıkken koşu yolu kapalı olabilir.
+    const along = (ex * vx + ey * vy) / Math.max(1, route);
+    if (along > 0.1 && along < 0.93)
+      lane = Math.min(lane, (ex - along * vx) ** 2 + (ey - along * vy) ** 2);
     const t = (ex * dx + ey * dy) / Math.max(1, dx * dx + dy * dy);
     if (t > 0.15 && t < 0.85)
       clear = Math.min(clear, Math.sqrt((ex - dx * t) ** 2 + (ey - dy * t) ** 2));
   }
   if (clear < P.lane) sense *= P.blocked + ((1 - P.blocked) * clear) / P.lane;
+  // Duran toplarda eski sıralamayı koru.
+  if (seconds === undefined) return sense;
+  sense *= reach * support;
+  // Aynı engeli iki kez sayma. Baskıda güvenli geriye çıkış serbest.
+  if (lane < 9 && clear >= P.lane) sense *= 0.22 + (0.78 * lane) / 9;
+  if (room < 16) sense *= 0.28 + (0.72 * room) / 16;
+  if (pressure > 25 && to.band >= 1 && vx < -8 && !(transition && A.ins.transition === "hold"))
+    sense *= 1 - 0.55 * unit((-vx - 8) / 14);
   return sense;
 }
 
@@ -65,6 +113,7 @@ export function openPlayReceiver(
   previous: number,
   transition: boolean,
   rng: Rng,
+  seconds?: number,
 ) {
   const ins = A.ins;
   const weights = A.attackWeights[zoneKey(to)]!;
@@ -88,7 +137,7 @@ export function openPlayReceiver(
   const sensible = weights.slice();
   for (let i = 1; i < 11; i++)
     if (to.band < 4 && i !== holder && weights[i])
-      sensible[i] = weights[i]! * passSense(A, D, i, holder, x, y);
+      sensible[i] = weights[i]! * passSense(A, D, i, holder, x, y, to, seconds, transition);
   if (!A.strength || (!wall && !split)) return pickSlot(sensible, rng, holder);
   const passer = A.attrs[holder]!;
   const vision = deliverySkill(passer);

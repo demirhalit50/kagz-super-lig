@@ -1096,7 +1096,17 @@ function pass(c: MatchContext, deadBall = false): void {
       !last.place
         ? last.holder
         : -1;
-    const receiver = openPlayReceiver(A, D, from, to, c.holder, previous, c.inTransition, c.rng);
+    const receiver = openPlayReceiver(
+      A,
+      D,
+      from,
+      to,
+      c.holder,
+      previous,
+      c.inTransition,
+      c.rng,
+      deadBall ? undefined : duration,
+    );
     const passerSlot = c.holder;
     emit(c, "pass", c.pos, c.holder, { target: receiver });
     // Ceza sahasına giden pas sert ve dikinedir: alıcı topu bekletmeden vurabilsin.
