@@ -1957,7 +1957,7 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     // Topu saklayan kalçayı rakibin önüne alır, baskıya gelen dış
     // dizini büker. Ayrılırken serbest kol ve karşı adım dengeyi toplar.
     const contact = load * (1 - 0.75 * release);
-    const resist = shield ? 0.126 : 0.081;
+    const resist = shield ? 0.162 : 0.104;
     body.position.x += across * (resist * contact - 0.095 * force * impact - 0.12 * release * load);
     body.position.z += forward * (0.056 * contact - 0.095 * force * impact);
     bend("pelvis", contact * 0.54, 0.03, across * (shield ? -0.43 : 0.22), -across * 0.09);
@@ -1967,6 +1967,8 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     bend("calf" + outside, contact * 0.54, 1.1 + 0.43 * impact);
     bend("foot" + outside, contact * 0.54, -0.53 - 0.13 * impact);
     const regain = load * release;
+    bend("spine_02", contact, impact * 0.16, across * (shield ? -0.24 : 0.14), across * 0.16);
+    bend("upperarm" + outside, regain, -0.58, 0, across * 1.18);
     bend("thigh" + insideLeg, regain * 0.71, -0.88, 0, -across * 0.28);
     bend("calf" + insideLeg, regain * 0.71, 1.37);
     // Omuz içeri girer, dirsek kapanır. Serbest kol dengeyi korur.
