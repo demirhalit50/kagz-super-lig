@@ -8,6 +8,7 @@ import {
   stepOffset,
   type SideStep,
 } from "./placement";
+import { fullDive, riseTime } from "./keeper-rise";
 import { inOffFrame, type FramePart } from "./off-frame";
 import type { PassPlan } from "./pass-kinds";
 import { passSpot, type GroundPass, type Crossing } from "./ground-pass";
@@ -33,7 +34,7 @@ import {
   type Side,
 } from "@kagz/shared";
 import { interpolateFrame, lineupsAt, sentOffIds } from "@/features/match/replay";
-import { departure, playFrame, saveTime, trackOf } from "./play-track";
+import { departure, playFrame, saveTime, releaseAfter, trackOf } from "./play-track";
 import { FOUL_LEAD } from "./staging";
 import { crossPlan, loftYaw, type Loft } from "./cross-kinds";
 
@@ -430,6 +431,8 @@ export interface ClipAction {
   reboundShot?: number;
   /** Dalışın başladığı kaleci konumu. Duran topa geçerken kayıt erken yer değiştirebilir. */
   saveOrigin?: { x: number; z: number };
+  /** Uçan kaleci temastan bu kadar sonra ayaktadır (keeper-rise.ts); boşsa hemen kalkar. */
+  riseBy?: number;
   followUp?: boolean;
   regrip?: boolean;
   /** Vuruşta temas noktası ve ilk 400 ms için kayıtlı yer değiştirme. */
@@ -1571,6 +1574,29 @@ export function alignActions(
       Object.assign(save, readStrike(path, save.reach.side ?? 0, hi, save.t, !!save.followUp));
     else if (release !== undefined)
       save.reactAt = Math.max(save.t, release + Math.min(0.16, (hi - release) * 0.55));
+  }
+  const last = frames[frames.length - 1]!.t;
+  for (const a of aligned) {
+    if (a.slot !== 0 || !a.saveOrigin || a.reboundShot !== undefined || !a.reach) continue;
+    if (!KEEPER_SAVES.has(a.kind) || a.passedKeeper) continue;
+    if (!fullDive(a.kind, a.reach.lateral, a.keeperPlan, a.followUp)) continue;
+    const hit = a.t + ACTION_LEAD[a.kind];
+    let free = Infinity;
+    for (const b of aligned)
+      // Elden ya da ayaktan oyuna sokuş kalkışı bekler; onların anını topun çıkışı belirler.
+      if (b !== a && b.side === a.side && b.slot === 0 && b.t > a.t && b.saveOrigin)
+        free = Math.min(free, (b.reactAt ?? b.t) - hit);
+    // Tuttuğu top elinden çıkmadan ya da kayıtta yerinden uzaklaşmadan önce ayakta olmalıdır.
+    if (!a.parry && a.kind !== "concede")
+      free = Math.min(free, (releaseAfter(frames, interval, a, hit) ?? Infinity) - hit - 0.35);
+    for (let s = 0.5; s < Math.min(free, 5) && hit + s < last; s += 0.25) {
+      const [kx, kz] = toWorld(...spot(at(hit + s), a));
+      if (Math.hypot(kx - a.saveOrigin.x, kz - a.saveOrigin.z) > 6) free = Math.min(free, s);
+    }
+    a.riseBy = riseTime(a, free);
+    // Uçuş seçilsin: şut uzaktansa kaleci köşeye daha erken yatar.
+    if (a.riseBy !== undefined && a.flight && !a.followUp)
+      a.reactAt = Math.min(a.reactAt ?? a.t, Math.max(hit - 0.6, a.flight.release + 0.12));
   }
   return aligned;
 }
