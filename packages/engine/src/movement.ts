@@ -2209,7 +2209,15 @@ export function simulateMovement(
           continue;
         }
         if (ph === "kickoff" || ph === "goal") {
-          const [rx, ry] = kickoffRel(side, slot, false, ps);
+          // Santra sonrası hemen baskıya gidecek oyuncu çemberin kendi tarafında bekler.
+          const restart = next?.phase === "kickoff" ? next.t : prevKeyT;
+          const press =
+            !inPos &&
+            slot > 0 &&
+            duels[duelPtr]?.idx === idx &&
+            duels[duelPtr]!.t >= restart &&
+            duels[duelPtr]!.t <= restart + 3;
+          const [rx, ry] = press ? ([0.405, 0.5] as const) : kickoffRel(side, slot, false, ps);
           setTarget(idx, home, rx, ry);
           continue;
         }

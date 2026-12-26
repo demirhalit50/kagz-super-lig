@@ -133,8 +133,19 @@ export function planThrows(
     let start = Math.max(0, Math.min(dead - 0.2, latest - 0.5));
     while (start > 0 && latest - start < 14 && away(start) > JOG * (latest - start)) start -= 0.5;
     start = Math.max(0, start);
-    const from = place(start);
-    const at = clamp(start + away(start) / JOG, start + 0.35, latest);
+    // Aynı oyuncu yeniden taç kullanıyorsa ilk atışı bitirmeden ötekine koşamaz.
+    const prior = out
+      .slice()
+      .reverse()
+      .find((v) => v.side === e.side && v.slot === slot);
+    const linked = prior && prior.end > start;
+    if (linked) start = Math.max(start, prior.release + 0.65);
+    const from = linked ? ([prior.x, prior.y] as const) : place(start);
+    const at = clamp(
+      start + Math.hypot(from[0] - runX, from[1] - runY) / JOG,
+      start + 0.35,
+      latest,
+    );
     let end = release + 2.1;
     while (end < release + 9 && end < last * interval && away(end) > JOG * (end - release - 0.6))
       end += 0.5;

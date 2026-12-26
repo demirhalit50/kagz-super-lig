@@ -100,6 +100,48 @@ export function stepOffset(step: SideStep, t: number) {
   return step.offset * u * u * (3 - 2 * u);
 }
 
+/** Kale çizgisi, direk ve üst direk (m). */
+const LINE = 52.5;
+const BAR = 2.44;
+
+/**
+ * Kaçan şutun auta çıktığı yer. Kayıt bütün autları kale ortasından 6,8 m yana koyar; gerçekte
+ * isabetsiz şutların yarıya yakını üst direğin üstünden gider, yandan gidenler de her uzaklıktan
+ * geçer. Yalnız görüntüdür: aut, autun olduğu taraf ve sonraki olaylar aynı kalır. `tz` kayıttaki
+ * yandır; dönen değer uçuşun ucundaki en ve yüksekliktir.
+ */
+export function missTarget(
+  a: Pick<Aim, "seq" | "release" | "x" | "z" | "tx" | "tz">,
+  height: number,
+  head = false,
+): { z: number; height: number; over: boolean } {
+  const dx = a.tx - a.x;
+  const part = (LINE * Math.sign(a.tx) - a.x) / dx;
+  // Dibinden ya da çizgiye paralel vurulan top kayıttaki yolunda kalır.
+  if (!(part > 0.3 && part <= 1) || Math.abs(dx) < 3) return { z: a.tz, height, over: false };
+  const seed = variation(a as Aim);
+  const roll = (n: number) => (seed * n) % 1;
+  const far = Math.hypot(LINE - Math.abs(a.x), a.z);
+  // Uzaktan ve kafayla vuruş daha sık yükselir.
+  const over = roll(17.3) < clamp(0.24 + 0.009 * far + (head ? 0.05 : 0), 0.24, 0.46);
+  const side = Math.sign(a.tz) || 1;
+  let line: number;
+  let y: number;
+  if (over) {
+    line = side * (-1.4 + 4.6 * roll(53.9));
+    y = BAR + 0.45 + roll(91.7) ** 1.7 * Math.min(4, 0.7 + 0.16 * far);
+  } else {
+    line = side * (4.15 + 3.4 * roll(53.9) ** 1.4);
+    // Yandan gidenlerin bir bölümü de yüksektir.
+    y = roll(91.7) > 0.78 ? 2.3 + 6 * (roll(91.7) - 0.78) : 0.15 + 2.2 * roll(91.7);
+  }
+  return {
+    z: clamp(a.z + (line - a.z) / part, -13, 13),
+    height: over ? y / Math.max(0.6, part) : y,
+    over,
+  };
+}
+
 // Alçak, bel hizası ve üst köşe. Yanal tercihten bağımsız örnekle.
 // Çok kısa uçuşta ve zaten yükselmiş hava topunda mevcut yayı koru.
 // Sert şutta üst köşenin payı büyür: jenerik gol topun çatala gitmesidir.
@@ -107,7 +149,7 @@ export function finishHeight(a: Aim, original: number, power = 0.75) {
   if (a.duration < 0.32 || Math.abs(a.tz) >= 2.75) return original;
   const r = (variation(a) * 31.7) % 1;
   const far = Math.hypot(a.tx - a.x, a.tz - a.z) >= 9;
-  const top = power >= 0.85 && far ? 0.42 : 0.7;
+  const top = power >= 0.85 && far ? 0.38 : 0.58;
   const low = top - 0.26;
   const height =
     r < low

@@ -363,7 +363,7 @@ function plan(
     return {
       kind: k,
       foot,
-      bend: (scale * peak * (k === "trivela" ? foot : -foot)) / length,
+      bend: (Math.min(f.most, scale * peak) * (k === "trivela" ? foot : -foot)) / length,
       land: touch,
       reach,
       from,

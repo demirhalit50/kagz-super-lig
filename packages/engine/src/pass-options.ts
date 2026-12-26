@@ -86,6 +86,10 @@ function passSense(
     if (along > 0.1 && along < 0.93)
       lane = Math.min(lane, (ex - along * vx) ** 2 + (ey - along * vy) ** 2);
   }
+  // Yerleşim noktası bire bir takip görevini içermez. Atanmış savunmacı
+  // varsa alıcıyı boş koridor bonusuna sokma.
+  if (i === A.markedSlot) room = Math.min(room, 4);
+  if (i === A.doubleMarkedSlot) room = Math.min(room, 1);
   let sense = reach * support;
   // Pas hattını buluşma noktasına kadar ölç.
   if (lane < 9) sense *= 0.22 + (0.78 * lane) / 9;
@@ -129,6 +133,7 @@ export function openPlayReceiver(
 ) {
   const ins = A.ins;
   const weights = A.attackWeights[zoneKey(to)]!;
+  if (!A.strength) return pickSlot(weights, rng, holder);
   const short = unit((3 - ins.passingStyle) / 2);
   const forward = to.band > from.band;
   const release = transition && ins.transition === "direct";
@@ -167,7 +172,7 @@ export function openPlayReceiver(
           advantage,
           from.band === to.band && from.lane === to.lane ? previous : -1,
         );
-  if (!A.strength || (!wall && !split)) return pickSlot(sensible, rng, holder);
+  if (!wall && !split) return pickSlot(sensible, rng, holder);
   const passer = A.attrs[holder]!;
   const vision = deliverySkill(passer);
   const candidates = sensible.slice();

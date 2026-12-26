@@ -27,6 +27,7 @@ import {
   regretScenes,
 } from "./staging";
 import { applyEncounters, planEncounters, type Encounter } from "./encounter";
+import { applySpills, type Spill } from "./spill";
 import { applyShades, planOnside, type Shade } from "./onside";
 
 /**
@@ -103,9 +104,11 @@ export interface Track {
   encounters: Encounter[];
   /** Pas anında ofsayt çizgisine göre düzeltilen yerler (onside.ts). */
   shades: Shade[];
+  /** Kaleciden seken toplar ve kademe (spill.ts). */
+  spills: Spill[];
 }
 /** Kayıtta topun uzağında kalan vuranın topa ulaşması için yolundan sapması. */
-interface Lunge {
+export interface Lunge {
   t: number;
   who: Who;
   dx: number;
@@ -282,6 +285,7 @@ export function trackOf(frames: PositionFrame[], interval: number): Track {
     throws: [],
     encounters: [],
     shades: [],
+    spills: [],
   };
   let i = 0;
   while (i < n) {
@@ -311,10 +315,23 @@ export function trackOf(frames: PositionFrame[], interval: number): Track {
   planLofts(track.legs, frames, interval, events);
   const { holds, fouls } = foulScenes(frames, interval, events, lineups);
   track.fouls = fouls;
-  const shots = shotScenes(frames, interval, events, track.legs);
+  const shots = shotScenes(frames, interval, events, track.legs, track.lunges);
   track.grips = shots.grips;
+  track.spills = shots.spills;
+  // Kalecinin yerine savunmacının vurduğu uzun topun kavisi yeni çıkış yerinden başlar.
+  const cleared = track.legs.filter((l) => shots.spills.some((s) => s.clear && l.a.t === s.clear));
+  for (const leg of cleared) {
+    leg.loft = undefined;
+    // Kayıtta top bu sırada kalecidedir: o kareler de yeni uçuşa aittir.
+    const index = track.legs.indexOf(leg);
+    const first = track.legOf.indexOf(index);
+    const from = Math.floor(leg.a.t / interval);
+    if (first > from) track.legOf.fill(index, from, first);
+  }
+  planLofts(cleared, frames, interval, events);
   const kicks = freeKickWalls(frames, interval, events, lineups, track.legs, track.setPieces);
   track.walls = kicks.walls;
+
   const goals = live
     ? goalParties(frames, interval, events, lineups)
     : { parties: [], holds: [] as Hold[] };
@@ -389,6 +406,7 @@ function append(track: Track, frames: PositionFrame[], interval: number, from: n
       throws: [],
       encounters: [],
       shades: [],
+      spills: [],
     };
     flights(own, frames, interval, from, to);
     part = {
@@ -423,6 +441,8 @@ function setPieces(
     while (index < track.legs.length && track.legs[index]!.a.t < e.t - 0.6) index++;
     for (let i = index; i < track.legs.length && track.legs[i]!.a.t <= limit; i++) {
       const { a, b, fetch } = track.legs[i]!;
+      // Devre düdüğünde kesilen serbest vuruşu ikinci yarı santrasına bağlama.
+      if (events.slice(k + 1, k + 6).some((v) => v.type === "halfTime" && v.t <= b.t)) break;
       const dx = b.x - a.x;
       const dy = b.y - a.y;
       const length = Math.hypot(dx, dy);
@@ -722,6 +742,11 @@ function lunge(
   track.lunges.push({ t, who: whoOf(k), dx: (x - px) * pull, dy: (y - py) * pull });
 }
 
+/** Kaleciden seken toplar; olayları tanıtılmamış kayıtta boş. */
+export function spillsOf(frames: PositionFrame[], interval: number): readonly Spill[] {
+  return plays.has(frames) ? trackOf(frames, interval).spills : [];
+}
+
 /** Şutun eldivene vardığı an; sahne kurulmadıysa `undefined`. */
 export function saveTime(frames: PositionFrame[], interval: number, seq: number | undefined) {
   if (seq === undefined || !plays.has(frames)) return;
@@ -854,8 +879,11 @@ export function playFrame(frames: PositionFrame[], t: number, interval = 0.5): P
     const w = 1 - smooth(grip.t + 0.35 * (grip.until - grip.t), grip.until, t);
     out.ball = [out.ball[0] + w * grip.dx, out.ball[1] + w * grip.dy];
   }
+  applySpills(track.spills, out, t, f);
   const holds = active(track.holds, clock);
-  applyHolds(holds, out, clock, f);
+  // Düdükte saha hareketlerini dondur, maç sonu sahnesini onların üstünde oynat.
+  const finished = track.finale && clock > track.finale.t;
+  if (!finished) applyHolds(holds, out, clock, f);
   applyEncounters(ongoing(track.encounters, t), out, t);
   applyShades(track.shades, out, t);
   out.t = clock;
@@ -863,6 +891,7 @@ export function playFrame(frames: PositionFrame[], t: number, interval = 0.5): P
   const corner = track.corners.find((c) => t > c.from - GATHER && t < c.land + 1.6);
   if (corner) stageCorner(corner, out, t, holds);
   for (const s of track.throws) if (t > s.start && t < s.end) stageThrow(s, out, t, holds);
+  if (finished) applyHolds(holds, out, clock, f);
   return out;
 }
 

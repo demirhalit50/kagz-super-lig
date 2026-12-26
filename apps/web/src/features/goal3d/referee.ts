@@ -112,7 +112,12 @@ function pathOf(
       while (next < fouls.length && fouls[next]!.resume <= t) next++;
       const foul = fouls[next];
       let [tx, ty] = trail(frames, interval, t);
-      if (foul && t > foul.t + WHISTLE && t < foul.resume - 4) {
+      // Uzakta kalan hakem oyunun yönüne erken koşar. Düdük ve kart zamanı değişmez.
+      if (
+        foul &&
+        t > foul.t - Math.min(7, Math.max(0, Math.hypot(x - foul.x, y - foul.y) / SPEED - 2)) &&
+        t < foul.resume - 4
+      ) {
         const away = Math.max(1, Math.hypot(x - foul.x, y - foul.y));
         // Sakatlıkta sağlık ekibine yer açar.
         const near = foul.resume - foul.t > 80 && t > foul.t + 9 ? NEAR_FOUL * 2.6 : NEAR_FOUL;
