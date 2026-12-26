@@ -65,7 +65,7 @@ it("ölü yaprakta barajı aşan uçuş iki uçta sabit, az dönüşlü ve tekra
   expect(Math.min(...trace)).toBeLessThan(-0.05);
   for (let i = 0; i < trace.length; i++) {
     expect(drivePosition(p, 1 + i / 100, -1)[1]).toBe(-trace[i]!);
-    expect(Math.abs(trace[i]!)).toBeLessThan(0.3);
+    expect(Math.abs(trace[i]!)).toBeLessThan(0.5);
   }
   const ball = createBall();
   ball.move(0, 0, 0, true);

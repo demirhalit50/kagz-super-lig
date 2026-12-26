@@ -39,6 +39,8 @@ import { crowdShow } from "./crowd-show";
 import { applyAtmosphere, CLEAR, type Atmosphere } from "./atmosphere";
 import { createBroadcastLook, type BroadcastLook, type GradeSettings } from "./broadcast-look";
 import { trackOf, type PlayFrame } from "./play-track";
+import { runOff } from "./shot-kinds";
+import { spillHeight } from "./spill";
 import { refereeAt, refereeRig } from "./referee";
 import { BENCH_OPENING, benchSeats, dugouts } from "./bench";
 import { moodAt } from "./finale";
@@ -764,6 +766,8 @@ export function createGoalScene(
       let cleared: ReturnType<typeof tipToCorner>;
       let tipped: Knock | undefined;
       for (const a of opts.actions) {
+        if (a.spill !== undefined && a.flight && a.reach && t > a.flight.end && t < a.spill)
+          ballHeight = spillHeight(a.reach.height, t - a.flight.end, a.spill - a.flight.end);
         if (!a.parry || !a.flight?.deflection || !a.reach) continue;
         const age = t - a.flight.end;
         if (
@@ -924,7 +928,11 @@ export function createGoalScene(
       }
       const radius = BALL_R * ball.mesh.scale.x;
       // Oyun durmuşken top kendiliğinden yerine kaymaz: yeni top duran topun yerine konur.
-      ball.mesh.visible = !(record as PlayFrame).hidden || (held?.weight ?? 0) > 0.99;
+      // Tribüne giden top gözden kaybolur, aut için yenisi konur.
+      const lost = opts.actions.some(
+        ({ drive: d }) => d?.over !== undefined && t > d.end && runOff(d, t - d.end)?.gone,
+      );
+      ball.mesh.visible = !lost && (!(record as PlayFrame).hidden || (held?.weight ?? 0) > 0.99);
       ball.mesh.position.set(bx, radius + ballHeight, bz);
       const gestures = signals(movement, t, carrying);
       const step = upcomingStep(movement, record.t);

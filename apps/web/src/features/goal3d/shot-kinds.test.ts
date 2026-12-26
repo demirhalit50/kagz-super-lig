@@ -41,7 +41,9 @@ it("türü mesafe, tempo, kaleci ve duran top durumundan seçer", () => {
   // Blokta biten kısa yol, kaleye uzak şutu dokunuşa çevirmez.
   expect(pick({ distance: 3, range: 22 })).toBe("instep");
   expect(pick({ distance: 26 })).toBe("knuckle");
-  expect(pick({ distance: 22, freeKick: true })).toBe("curl");
+  expect(pick({ distance: 22, freeKick: true, seed: 0.7 })).toBe("curl");
+  expect(pick({ distance: 22, freeKick: true, seed: 0.4 })).toBe("leaf");
+  expect(pick({ distance: 22, freeKick: true, seed: 0.95 })).toBe("trivela");
   expect(pick({ distance: 22, freeKick: true, seed: 0.1 })).toBe("knuckle");
   expect(pick({ keeper: { gap: 7, off: 5, side: 0.4 } })).toBe("chip");
   // Kaleci çizgisindeyken ya da hattın dışındayken aşırtma yok.

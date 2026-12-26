@@ -759,7 +759,7 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
       run = plan?.run ?? 0;
     const inside = plan?.inside ?? 0;
     const low = plan?.kind === "low" ? 1 : 0;
-    const outside = plan?.kind === "outside" ? 1 : 0;
+    const outside = plan?.kind === "outside" || plan?.kind === "trivela" ? 1 : 0;
     const reach = plan ? plan.back * (style?.cadence ?? 1) * (1 - 0.07 * fatigue) : 1;
     const carry = plan?.follow ?? 1;
     const foot = a.kick?.foot ?? -1;

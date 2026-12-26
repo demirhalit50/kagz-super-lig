@@ -20,7 +20,12 @@ export function strikePlan(s: StrikeContext) {
     run,
     hurry,
     bank: cut * Math.sign(s.lateral),
-    bend: s.foot * style.arc * unit((s.distance - 2) / 11),
+    // Her vuruşun falsosu biraz başkadır: kimi az, kimi çok döner.
+    bend:
+      s.foot *
+      style.arc *
+      unit((s.distance - 2) / 11) *
+      (0.85 + 0.4 * (Math.round((((s.seed ?? 0.375) * 3.7) % 1) * 20) / 20)),
     back: style.back * (1 - 0.32 * hurry),
     follow: style.follow * (1 - 0.2 * hurry),
     plantWidth: style.plantWidth + 0.018 * run,
@@ -40,7 +45,7 @@ export function readStrike(
 ) {
   const angle = Math.atan2(Math.abs(p.dz), Math.abs(p.dx));
   const bias = Math.abs(p.dx) * p.bend * 2.32;
-  const uncertainty = p.kind === "knuckle" ? 1 : unit(Math.abs(bias) / 2);
+  const uncertainty = p.kind === "knuckle" || p.kind === "leaf" ? 1 : unit(Math.abs(bias) / 2);
   const delay = second ? 0.095 : 0.135 + 0.058 * uncertainty + 0.025 * unit(angle);
   const reactAt = Math.max(start, p.release + Math.min(delay, (hit - p.release) * 0.55));
   // İlk teğetin kalecinin yerel soluna düşen bileşeni. Kaleci şuta karşı bakar.

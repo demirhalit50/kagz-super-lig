@@ -7,7 +7,8 @@ import {
   type Side,
 } from "@kagz/shared";
 import { interpolateFrame, lineupsAt } from "../match/replay";
-import type { Leg } from "./play-track";
+import type { Leg, Lunge } from "./play-track";
+import { canSpill, planSpill, spillChance, type Spill } from "./spill";
 
 /**
  * Faul ve şut sahneleri (Burak, 2026-12-22): kayıtta faulü yapan, düdük anında rakibinden
@@ -205,6 +206,9 @@ export function foulScenes(
   return { holds, fouls };
 }
 
+/** Seken topun sahnesini bozacak olaylar. */
+const BREAKS = new Set(["corner", "shot", "goal", "foul", "halfTime", "fullTime", "substitution"]);
+
 /**
  * Şutlar: gol olan top kalecinin yanından geçer; uçulan kurtarışta top gerçekten yana gider,
  * kaleci şut çıkınca yerini korur ve oradan uzanır. Uçuşların (`legs`) uçları yerinde düzeltilir.
@@ -214,7 +218,9 @@ export function shotScenes(
   interval: number,
   events: readonly MatchEvent[],
   legs: Leg[],
-): { holds: Hold[]; grips: Grip[] } {
+  lunges: readonly Lunge[] = [],
+): { holds: Hold[]; grips: Grip[]; spills: Spill[] } {
+  const spills: Spill[] = [];
   const holds: Hold[] = [];
   const grips: Grip[] = [];
   let index = 0;
@@ -251,6 +257,8 @@ export function shotScenes(
     const { x: rx, y: ry } = b;
     let x = rx;
     let y = ry;
+    let loose = false;
+    let spill: Spill | undefined;
     if (result.type === "goal") {
       if (Math.abs(b.x - line) > 60) return;
       const need = seconds > 0.3 ? 11 + 5 * roll : 8.5;
@@ -264,46 +272,93 @@ export function shotScenes(
       }
     } else {
       const xg = shot.xg ?? 0.2;
-      const parried = events[i + 2]?.type === "corner" || events[i + 2]?.type === "shot";
-      // Kolay şut kucağa, yakın şut gövdeye, ötekiler uzanılacak yana gider.
-      const reach = parried
-        ? 13 + 8 * roll
-        : xg < 0.1
-          ? 1 + 4 * roll
-          : xg >= 0.35
-            ? 2 + 4 * roll
-            : 9 + 6 * roll;
-      // Top kalecinin durduğu hizada, kollarının önünde karşılanır.
-      if (Math.abs(kx - rx) < 45) x = kx + (right ? -4 : 4);
-      const most = 6 + 42 * Math.max(0, seconds - 0.16);
-      const want = Math.min(reach, most);
-      // Uzanamayacağı kadar uzağa giden topu da kaleci yetişmiş sayılır: erişimine çekilir.
-      const far = Math.max(want, Math.min(21, most));
-      if (Math.abs(lateral) < want || Math.abs(lateral) > far) {
-        // Çelinen top kornere hangi yandan çıkıyorsa kaleci oraya uzanır.
-        const after = legs[k + 1];
-        const exit = parried && after ? after.b.y - ry : 0;
-        const turn =
-          Math.abs(exit) > 8
-            ? Math.sign(exit)
-            : Math.abs(lateral) > 3
-              ? Math.sign(lateral)
-              : ky > mid
-                ? -1
-                : 1;
-        y = clamp(ky + turn * (Math.abs(lateral) < want ? want : far), mid - POST, mid + POST);
+      // Tutulamayacak kadar sert şut: top savunmacının önüne seker.
+      const speed = Math.hypot(b.x - a.x, b.y - a.y) / seconds;
+      loose =
+        ((shot.seq * 6271) % 97) / 97 < spillChance(speed) &&
+        !events.some((e, n) => n > i + 1 && e.t < result.t + 6 && BREAKS.has(e.type)) &&
+        canSpill(leg, legs[k + 1], { side, slot: 0 }, a.t + leg.travel);
+      const place = (parried: boolean) => {
+        x = rx;
+        y = ry;
+        // Kolay şut kucağa, yakın şut gövdeye, ötekiler uzanılacak yana gider.
+        const reach = parried
+          ? 13 + 8 * roll
+          : xg < 0.1
+            ? 1 + 4 * roll
+            : xg >= 0.35
+              ? 2 + 4 * roll
+              : 9 + 6 * roll;
+        // Top kalecinin durduğu hizada, kollarının önünde karşılanır.
+        if (Math.abs(kx - rx) < 45) x = kx + (right ? -4 : 4);
+        const most = 6 + 42 * Math.max(0, seconds - 0.16);
+        const want = Math.min(reach, most);
+        // Uzanamayacağı kadar uzağa giden topu da kaleci yetişmiş sayılır: erişimine çekilir.
+        const far = Math.max(want, Math.min(21, most));
+        if (Math.abs(lateral) < want || Math.abs(lateral) > far) {
+          // Çelinen top kornere hangi yandan çıkıyorsa kaleci oraya uzanır.
+          const after = legs[k + 1];
+          const exit = parried && !loose && after ? after.b.y - ry : 0;
+          const turn =
+            Math.abs(exit) > 8
+              ? Math.sign(exit)
+              : Math.abs(lateral) > 3
+                ? Math.sign(lateral)
+                : ky > mid
+                  ? -1
+                  : 1;
+          y = clamp(ky + turn * (Math.abs(lateral) < want ? want : far), mid - POST, mid + POST);
+        }
+      };
+      const known = events[i + 2]?.type === "corner" || events[i + 2]?.type === "shot";
+      place(loose || known);
+      const after = legs[k + 1];
+      if (loose && after) {
+        const keeper = { side, slot: 0 };
+        const at: [number, number] = [x, y];
+        const hit = a.t + leg.travel;
+        spill = planSpill(
+          frames,
+          interval,
+          shot.seq,
+          keeper,
+          hit,
+          at,
+          after.b,
+          lunges,
+          roll,
+          Math.sign(y - ky),
+        );
+      }
+      if (loose && !spill) {
+        // Yetişecek savunmacı yoksa kaleci topu tutar.
+        loose = false;
+        place(known);
       }
     }
     if (Math.hypot(x - rx, y - ry) > 0.5) {
-      const loose = result.type === "goal" || (legs[k + 1]?.a.t ?? Infinity) - b.t < 0.3;
-      if (loose) shift(legs, k, x - rx, y - ry, result.type === "goal");
+      const bound = result.type === "goal" || (legs[k + 1]?.a.t ?? Infinity) - b.t < 0.3;
+      if (bound && !loose) shift(legs, k, x - rx, y - ry, result.type === "goal");
       else leg.b = { ...b, x, y };
     }
     const reached = a.t + leg.travel;
     const rest = result.type === "goal" ? 1.7 : 1.15;
     if (result.type === "save") {
       const next = legs[k + 1];
-      if (next && next.a.t - b.t >= 0.3) {
+      if (spill && next) {
+        // Uçuş eldivende başlar, savunmacının topu karşıladığı yerde biter.
+        const [mx, my] = spill.meet;
+        if (spill.clear) {
+          next.a = { t: spill.clear, x: mx, y: my, who: spill.receiver };
+          next.travel = next.b.t - spill.clear;
+        } else {
+          next.a = { t: reached, x, y, who: null };
+          next.b = { t: spill.met, x: mx, y: my, who: next.b.who };
+          next.travel = spill.met - reached;
+          next.loft = undefined;
+        }
+        spills.push(spill);
+      } else if (next && next.a.t - b.t >= 0.3) {
         // Topu tutan kaleci önce kalkıp bakar: çıkış biraz gecikir, pas aynı anda varır.
         const wait = clamp(reached + STEADY - next.a.t, 0, next.travel * 0.4);
         next.a = { ...next.a, t: next.a.t + wait };
@@ -316,7 +371,7 @@ export function shotScenes(
         until: Math.min(reached + GRIP_SECONDS, next ? next.a.t : Infinity),
         dx: x - rx,
         dy: y - ry,
-        held: !next || next.a.t - b.t >= 0.3,
+        held: !spill && (!next || next.a.t - b.t >= 0.3),
       });
     }
     holds.push({
@@ -334,7 +389,7 @@ export function shotScenes(
       slideY: 0,
     });
   });
-  return { holds, grips };
+  return { holds, grips, spills };
 }
 
 /** Büyük fırsatı kaçıran oyuncu birkaç saniye olduğu yerde kalır (elleri başında, intent.ts). */

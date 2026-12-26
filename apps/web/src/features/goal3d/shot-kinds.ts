@@ -19,7 +19,13 @@ export type StrikeKind =
   /** Yükselip kalecinin önünde birden inen üst falsolu vuruş. */
   | "dip"
   /** Kaleci yatınca ortaya bırakılan penaltı. */
-  | "panenka";
+  | "panenka"
+  /** Dış ayakla uzaktan, yolun dışından dönüp kaleye giren sert falso. */
+  | "trivela"
+  /** Ayak içiyle uzaktan sert falso: direğin dışından açılıp içeri döner. */
+  | "whip"
+  /** Ölü yaprak: dönmeden yükselir, yaprak gibi salınıp kalecinin önünde birden düşer. */
+  | "leaf";
 
 export interface StrikeContext {
   position?: string;
@@ -107,7 +113,7 @@ const INSIDE: Style = {
   tilt: 0.14,
   away: 0.06,
   angle: 0.66,
-  arc: -0.076,
+  arc: -0.068,
   touch: -0.108,
 };
 
@@ -139,8 +145,26 @@ export const STYLES: Readonly<Record<StrikeKind, Style>> = {
     tilt: 0.02,
     away: 0.0,
     angle: 0.12,
-    arc: 0.056,
+    arc: 0.066,
     touch: 0.054,
+  },
+  // Dış ayağın sert hâli: gövde topun üstünde, bacak destek bacağının önünden çapraz geçer.
+  trivela: {
+    ...LACES,
+    back: 1.04,
+    follow: 1.08,
+    loft: 0.95,
+    wrap: -3.2,
+    opening: -0.56,
+    pitch: 0.42,
+    plantWidth: 0.228,
+    plantBack: -0.04,
+    lean: 0.06,
+    tilt: 0.03,
+    away: 0.01,
+    angle: 0.16,
+    arc: 0.09,
+    touch: 0.056,
   },
   // Dik gelir, topun ortasına sert vurup ayağı hemen durdurur.
   knuckle: {
@@ -160,6 +184,24 @@ export const STYLES: Readonly<Record<StrikeKind, Style>> = {
     arc: 0,
     touch: -0.04,
   },
+  // Ayak topun altını keser ve temasta durur; gövde hafif geride kalır, takip yoktur.
+  leaf: {
+    ...LACES,
+    back: 0.9,
+    follow: 0.28,
+    loft: 0.7,
+    wrap: 0.1,
+    opening: 0.3,
+    pitch: 0.34,
+    plantWidth: 0.23,
+    plantBack: -0.02,
+    lean: 0.03,
+    tilt: 0.08,
+    away: 0.035,
+    angle: 0.24,
+    arc: 0,
+    touch: -0.05,
+  },
   // Topun dış altından sıyırıp bacağı gövdenin önünden dolar.
   curl: {
     ...INSIDE,
@@ -172,7 +214,7 @@ export const STYLES: Readonly<Record<StrikeKind, Style>> = {
     tilt: 0.27,
     away: 0.13,
     angle: 0.8,
-    arc: -0.092,
+    arc: -0.1,
     touch: -0.092,
   },
   // Ayak topun altına girer ve orada kalır, göğüs geride.
@@ -204,8 +246,23 @@ export const STYLES: Readonly<Record<StrikeKind, Style>> = {
     tilt: 0.24,
     away: 0.11,
     angle: 0.78,
-    arc: -0.15,
+    arc: -0.115,
     touch: -0.098,
+  },
+  // Ayak içinin sert hâli: bacak tam açılır, gövde yana yatar, takip karşı omza çıkar.
+  whip: {
+    ...INSIDE,
+    back: 1.04,
+    follow: 1.04,
+    loft: 1.15,
+    wrap: 4.8,
+    opening: 0.88,
+    pitch: 0.24,
+    tilt: 0.25,
+    away: 0.12,
+    angle: 0.7,
+    arc: -0.098,
+    touch: -0.096,
   },
   // Bütün gövde topa yüklenir, bacak göğüs hizasına kadar takip eder.
   rocket: {
@@ -232,7 +289,7 @@ export const STYLES: Readonly<Record<StrikeKind, Style>> = {
     lean: 0.17,
     tilt: 0.1,
     angle: 0.28,
-    arc: -0.03,
+    arc: -0.035,
   },
   panenka: {
     ...LACES,
@@ -288,6 +345,8 @@ export function shotSeed(x: number, z: number, release: number) {
 export function chooseKind(s: StrikeContext, hurry: number): StrikeKind {
   const range = s.range ?? s.distance;
   const seed = s.seed ?? 0;
+  // İkinci zar: falso türleri öteki seçimlerle aynı anlara yığılmasın.
+  const flair = (seed * 7.31) % 1;
   // Kayıtta güç çoğu şutta tavandadır; kontrollü vuruşu topun ortalama hızı ele verir.
   const calm =
     s.duration !== undefined &&
@@ -300,10 +359,13 @@ export function chooseKind(s: StrikeContext, hurry: number): StrikeKind {
   if (s.freeKick) {
     // Yakındaki baraj çarpışması uçuş mesafesini kısaltabilir.
     if (s.distance < 12) return "instep";
-    // Cepheden ve uzaktan ölü yaprak, yandan ya da yakından baraj üstü falso.
-    return s.distance >= 20.5 && s.power >= 0.9 && s.angle < 0.3 && (s.distance > 27 || seed < 0.55)
-      ? "knuckle"
-      : "curl";
+    // Cepheden ve uzaktan dönmeyen toplar, yandan ya da yakından baraj üstü falso.
+    if (s.distance >= 20.5 && s.power >= 0.9 && s.angle < 0.3) {
+      if (s.distance > 27) return seed < 0.45 ? "knuckle" : seed < 0.7 ? "leaf" : "trivela";
+      if (seed < 0.55) return seed < 0.25 ? "knuckle" : "leaf";
+    }
+    // Barajın dışından dolanan dış ayak.
+    return s.distance >= 19 && s.power >= 0.85 && seed > 0.88 ? "trivela" : "curl";
   }
   // Kaleci bir yana yatmışken yavaş ve yerden kalkan penaltı ortaya bırakılır.
   if (s.penalty && s.keeper && s.power < 0.9 && s.height > 0.5 && s.angle < 0.13 && seed < 0.6)
@@ -312,19 +374,55 @@ export function chooseKind(s: StrikeContext, hurry: number): StrikeKind {
   if (
     k &&
     !s.penalty &&
-    k.off > 2.9 &&
+    k.off > 2.5 &&
     k.gap > 3 &&
     k.gap < 15 &&
     k.side < 2.8 &&
     s.distance > 7 &&
     s.distance < 26 &&
     s.height > 0.45 &&
-    (s.duration ?? 0) > 0.66
+    (s.duration ?? 0) > 0.6
   )
     return "chip";
   if (!s.penalty && range < 7.2) return "tap";
   if (!s.penalty && range < 15 && hurry > 0.6 && s.nearest < 1.5 && s.height < 1.2 && seed > 0.8)
     return "toe";
+  // Top vuruş bacağının önünde ya da dışındayken uzaktan dış ayak falsosu.
+  if (
+    !s.penalty &&
+    s.distance >= 13 &&
+    range < 30 &&
+    s.power >= 0.7 &&
+    s.height > 0.2 &&
+    hurry < 0.85 &&
+    s.lateral > -0.4 &&
+    flair > (s.lateral > 0.4 ? 0.74 : 0.92)
+  )
+    return "trivela";
+  // Top vuruş bacağının iç yanındaysa ayak içiyle sert falso.
+  if (
+    !s.penalty &&
+    s.distance >= 15 &&
+    range < 30 &&
+    s.power >= 0.75 &&
+    s.height > 0.25 &&
+    hurry < 0.75 &&
+    s.lateral < 0.9 &&
+    flair > 0.26 &&
+    flair < 0.56
+  )
+    return "whip";
+  if (
+    !s.penalty &&
+    s.distance >= 18 &&
+    s.power >= 0.8 &&
+    s.height > 0.35 &&
+    s.angle < 0.45 &&
+    hurry < 0.65 &&
+    flair < 0.17 &&
+    flair > 0
+  )
+    return "leaf";
   // Çapraza geçen ya da çizgiden içeri kesen: uzak direğe dönen plase.
   if (
     !s.penalty &&
@@ -333,7 +431,7 @@ export function chooseKind(s: StrikeContext, hurry: number): StrikeKind {
     hurry < 0.8 &&
     s.height < 2.2 &&
     s.angle > (wide ? 0.12 : 0.2) &&
-    seed < (wide ? 0.75 : 0.5)
+    seed < (wide ? 0.5 : 0.3)
   )
     return "finesse";
   if (!s.penalty && s.power >= 0.9 && s.height > 1.35 && s.distance >= 9 && seed > 0.45)
@@ -352,19 +450,19 @@ export function chooseKind(s: StrikeContext, hurry: number): StrikeKind {
   if (
     !s.penalty &&
     s.distance >= 4 &&
-    s.distance < 21 &&
-    s.nearest < 1.9 &&
-    s.offset > 0.2 &&
-    s.lateral > (wide ? 0.45 : 0.75)
+    s.distance < 23 &&
+    s.nearest < 2.4 &&
+    s.offset > 0.12 &&
+    s.lateral > (wide ? 0.4 : 0.6)
   )
     return "outside";
   if (
     !s.penalty &&
-    s.distance >= 23 &&
-    s.power >= 0.95 &&
-    s.angle < 0.36 &&
-    hurry < 0.42 &&
-    seed > 0.55
+    s.distance >= 21 &&
+    s.power >= 0.92 &&
+    s.angle < 0.4 &&
+    hurry < 0.5 &&
+    seed > 0.5
   )
     return "knuckle";
   const near = wide || s.position === "AM" ? 19 : s.position === "ST" ? 16 : 14;
@@ -381,8 +479,11 @@ export function chooseKind(s: StrikeContext, hurry: number): StrikeKind {
 export function flightLift(kind: StrikeKind | undefined, rise: number, u: number) {
   // Dönmeyen top uzun süre düz gider, son bölümde birden düşer.
   if (kind === "knuckle") return rise * u * (1 - u ** 3.4);
+  // Ölü yaprak daha da geç çöker.
+  if (kind === "leaf") return rise * u * (1 - u ** 4);
   // Falsolu top barajı aşınca üst dönüşle iner.
-  if (kind === "curl" || kind === "finesse") return rise * u * (1 - u ** 1.7);
+  if (kind === "curl" || kind === "finesse" || kind === "trivela" || kind === "whip")
+    return rise * u * (1 - u ** 1.7);
   // Üst falso: tepeye geç çıkar, kalecinin önünde birden iner.
   if (kind === "dip") return rise * u * (1 - u ** 2.6);
   return rise * u * (1 - u);
@@ -400,6 +501,9 @@ const FORCE: Record<string, number> = {
   penaltyKick: 0.7,
   curl: 0.62,
   outside: 0.6,
+  trivela: 0.8,
+  whip: 0.74,
+  leaf: 0.76,
   finesse: 0.5,
   header: 0.45,
   placed: 0.42,
@@ -421,7 +525,12 @@ export function flightRise(
 ) {
   switch (kind) {
     case "knuckle":
-      return Math.min(4.6, distance * 0.17);
+      return Math.min(4.3, distance * 0.155);
+    case "leaf":
+      return Math.min(4.8, distance * 0.18);
+    case "trivela":
+    case "whip":
+      return Math.min(2.6, distance * 0.1);
     case "curl":
       return Math.min(4.2, distance * 0.17);
     case "finesse":
@@ -447,11 +556,13 @@ export function flightRise(
 
 /** Dönmeyen topun hava direncindeki küçük yalpası: [yana, yukarı] (m). İki uçta sıfır. */
 export function flutter(kind: StrikeKind | undefined, u: number): [number, number] {
-  if (kind !== "knuckle") return [0, 0];
+  if (kind !== "knuckle" && kind !== "leaf") return [0, 0];
   const w = 16 * u ** 2 * (1 - u) ** 2;
+  // Yaprak bir yana süzülüp öteki yana döner; sert vuruş kısa kısa titrer.
+  if (kind === "leaf") return [w * 0.52 * Math.sin(7.4 * u - 0.5), w * 0.05 * Math.sin(9 * u)];
   return [
-    w * (0.22 * Math.sin(12 * u) - 0.1 * Math.sin(19 * u)),
-    w * 0.055 * Math.sin(15.5 * u + 0.8),
+    w * (0.34 * Math.sin(12 * u) - 0.15 * Math.sin(19 * u)),
+    w * 0.075 * Math.sin(15.5 * u + 0.8),
   ];
 }
 
@@ -463,6 +574,12 @@ export function ballSpin(shot: DrivenShot | undefined, air: number) {
     case "knuckle":
       // 25 metrede yaklaşık yarım tur.
       return { rate: 0.014, roll: 1, side: 0.27 * air };
+    case "leaf":
+      // Yaprak gibi: ağır ağır, eğik eksende.
+      return { rate: 0.05, roll: 1, side: 0.5 * air };
+    case "trivela":
+    case "whip":
+      return { rate: 0.44, roll: 0.6, side: turn * 2.2 };
     case "placed":
     case "outside":
       return { rate: 0.32, roll: 1, side: turn * 1.35 };
@@ -549,6 +666,8 @@ export function clearLane(bend: number, straightish: boolean, touched: (bend: nu
 
 /** Arka reklam panosunun topa yakın yüzü (m, saha ortasından). */
 const BOARD = 58.55;
+/** Kale arkası tribünün ilk sırası (m). */
+const STAND = 60.6;
 /** Aut topunun panoya gidip kayıttaki yerine dönmesi (sn). */
 export const RUN_OFF = 1.7;
 
@@ -556,11 +675,19 @@ export const RUN_OFF = 1.7;
  * karışır. Kayıt topu çizginin hemen arkasında durdurduğu için yalnız görüntüde vardır.
  * `after` uçuşun bitişinden geçen süre; dönen değer uç noktaya göre ileri yol, ağırlık, yükseklik. */
 export function runOff(
-  path: Pick<DrivenShot, "release" | "end" | "x" | "dx" | "dz" | "height">,
+  path: Pick<DrivenShot, "release" | "end" | "x" | "dx" | "dz" | "height" | "over">,
   after: number,
-) {
+): { travel: number; weight: number; height: number; gone?: boolean } | null {
   if (after < 0 || after >= RUN_OFF) return null;
   const length = Math.hypot(path.dx, path.dz);
+  if (path.over !== undefined) {
+    // Üstten aut: top filenin üstünden tribüne gider, oyuna yenisi girer.
+    const pace = Math.max(13, Math.min(26, (0.85 * length) / (path.end - path.release)));
+    const reach = ((STAND - Math.abs(path.x + path.dx)) * length) / Math.abs(path.dx);
+    const s = Math.min(after, Math.max(0.05, reach / pace));
+    const height = path.height + path.over * s - 4.905 * s * s;
+    return { travel: pace * s, weight: 1, height: Math.max(0, height), gone: after > s };
+  }
   const speed = Math.min(17, (0.8 * length) / (path.end - path.release));
   // Panoya kadar eldeki yol, topun gidiş doğrultusunda.
   const room = Math.max(0, ((BOARD - Math.abs(path.x + path.dx)) * length) / Math.abs(path.dx));

@@ -1,7 +1,8 @@
 import { PITCH_LENGTH, PITCH_WIDTH, type PositionFrame, type Side } from "@kagz/shared";
 import type { ClipAction } from "./clip";
 import type { PlayFrame } from "./play-track";
-import { drivePath } from "./strike";
+import { missTarget } from "./placement";
+import { drivePath, sendOut } from "./strike";
 
 export interface Delivery {
   shot: number;
@@ -204,6 +205,8 @@ export function planAir(
   save: ClipAction["flight"],
   at: Sample,
   interval: number,
+  /** Kaçan şutun kayıtta kale çizgisini geçtiği an ve yer (m). */
+  exit?: { t: number; x: number; z: number },
 ) {
   const f = at(release);
   const player = point(f[a.side], a.slot),
@@ -218,6 +221,7 @@ export function planAir(
     if (x <= 0 || x >= PITCH_LENGTH) end = release + interval;
   }
   if (!save && end < release + 0.16) end = release + interval;
+  if (exit && delivery.miss && !save) end = exit.t;
   if (end - release < 0.08 || end - release > 2.6 || at(end).t < end - 0.01) return;
   // Kayıt bazen isabetsiz vuruştan önce topu kısa süre sabit tutar.
   // Şut alıcının arkasında bitmesin, ilk çıkış karesini ara.
@@ -237,6 +241,18 @@ export function planAir(
   target.x += save?.extra ?? 0;
   if (save?.placed) target.z = save.z + save.dz;
   target.z += save?.deflection ?? 0;
+  const out =
+    exit && delivery.miss && !save
+      ? missTarget(
+          { seq: a.variant ?? 0, release, x: player.x, z: player.z, tx: exit.x, tz: exit.z },
+          delivery.height,
+          a.kind === "header",
+        )
+      : undefined;
+  if (exit && out) {
+    target.x = exit.x;
+    target.z = out.z;
+  }
   // Seyrek karede top bazen alıcının önüne düşer. Çıkışın ve gelişin
   // ortak ucunu alıcıya yakın tut. Varış noktası kayıttan gelir.
   const d = dist(player, ball);
@@ -326,7 +342,7 @@ export function planAir(
     z,
     target.x - x,
     target.z - z,
-    delivery.height,
+    out?.height ?? delivery.height,
     head ? 0.68 : 0.91,
     0,
   );
@@ -356,6 +372,7 @@ export function planAir(
     path.cross.from = now.height;
     path.cross.pace = { x: vx, y, z: vz };
   }
+  if (out && (out.over || Math.abs(out.z) > 4.4)) sendOut(path, out.over);
   a.drive = path;
   a.air = { x, z, height, kind, release, foot, striker: actor };
 }

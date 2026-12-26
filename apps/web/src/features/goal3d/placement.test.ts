@@ -1,5 +1,7 @@
 import { expect, it } from "vitest";
-import { finishTarget, finishHeight, saveStep, stepOffset } from "./placement";
+import { finishTarget, finishHeight, saveStep, stepOffset, missTarget } from "./placement";
+import { runOff } from "./shot-kinds";
+import { drivePath, sendOut } from "./strike";
 
 const pen = {
   seq: 11,
@@ -58,4 +60,48 @@ it("kaleci ve top aynı adımla yana gider ve kayıtlı konuma döner", () => {
   expect(stepOffset(step, 0.95)).toBeCloseTo(offset);
   expect(stepOffset(step, 1.02)).toBeCloseTo(offset);
   expect(stepOffset(step, 1.73)).toBe(0);
+});
+
+it("kaçan şutların bir bölümü üstten, kalanı yandan auta çıkar; kaleden geçen olmaz", () => {
+  let over = 0;
+  let near = 0;
+  let wide = 0;
+  for (let seq = 0; seq < 600; seq++) {
+    const x = 28 + (seq % 20);
+    const z = ((seq * 7) % 30) - 15;
+    const shot = { seq, release: 40 + seq * 3.5, x, z, tx: 53.7, tz: seq % 2 ? 6.8 : -6.8 };
+    const out = missTarget(shot, 1.4);
+    expect(missTarget(shot, 1.4)).toEqual(out);
+    const part = (52.5 - x) / (53.7 - x);
+    const line = z + (out.z - z) * part;
+    if (out.over) {
+      over++;
+      expect(Math.abs(line)).toBeLessThan(3.66);
+      expect(out.height * part).toBeGreaterThan(2.6);
+      expect(out.height).toBeLessThan(8.5);
+    } else {
+      expect(line * Math.sign(shot.tz)).toBeGreaterThan(3.9);
+      if (Math.abs(line) < 5) near++;
+      else wide++;
+    }
+  }
+  expect(over / 600).toBeGreaterThan(0.3);
+  expect(over / 600).toBeLessThan(0.5);
+  expect(near).toBeGreaterThan(60);
+  expect(wide).toBeGreaterThan(60);
+});
+
+it("üstten giden top filenin üstünden tribüne kadar sürer, sonra gözden kaybolur", () => {
+  const path = drivePath(0, 1, 34, 0, 19.7, 2, 3.4, 1, 0, "rocket");
+  sendOut(path, true);
+  let last = runOff(path, 0)!;
+  expect(last.height).toBeCloseTo(3.4);
+  for (let k = 1; k < 169; k++) {
+    const now = runOff(path, k / 100)!;
+    expect(Math.abs(now.height - last.height)).toBeLessThan(0.12);
+    // Filenin üstünden geçer.
+    if (53.7 + now.travel < 55) expect(now.height).toBeGreaterThan(2.44);
+    last = now;
+  }
+  expect(last.gone).toBe(true);
 });
