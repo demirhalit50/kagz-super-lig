@@ -312,3 +312,49 @@ it("pası alanın sonraki vuruşu geçse de gelişi yakalar, kayıp ve faulde uz
   expect(find({ ...out, type: "foul" })).toBeUndefined();
   expect(find({ ...out, side: "away" })).toBeUndefined();
 });
+
+describe("Pas arasına girme", () => {
+  const pass = { ...action("pass", 0), targetPlayerId: null };
+  const cut = {
+    ...action("interception", 2),
+    side: "away" as const,
+    playerId: "a",
+    targetPlayerId: null,
+    seq: 1,
+  };
+  const flight: PositionFrame[] = frames.map((f) => ({
+    ...f,
+    ball: [505 - Math.max(0, 2 - f.t) * 75, 340],
+  }));
+  it("kesilen pası kayıtlı rakip karşılar, olay ve konumlar korunur", () => {
+    const events = [pass, cut];
+    const saved = structuredClone({ events, flight });
+    const list = plan(events, flight);
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({
+      kind: "control",
+      at: 2,
+      player: { side: "away", slot: 1 },
+      trap: false,
+    });
+    expect(groundPlay(frame, list, 2, 0).cues.away[1]?.kind).toBe("control");
+    expect({ events, flight }).toEqual(saved);
+  });
+  it("yakındaki rastgele oyuncuya top vermez, düdüğü ve vuruşu aşmaz", () => {
+    expect(plan([pass, { ...cut, playerId: "other" }], flight)).toEqual([]);
+    expect(plan([pass, action("foul", 1), cut], flight)).toEqual([]);
+    expect(plan([pass, { ...cut, t: 1 }, action("shot", 1)], flight)).toEqual([]);
+    expect(
+      plan(
+        [pass, cut],
+        flight.map((f) => ({ ...f, ballHeight: 12 })),
+      ),
+    ).toEqual([]);
+    expect(
+      plan(
+        [pass, cut],
+        flight.map((f) => ({ ...f, away: [0, 0, 600, 340] })),
+      ),
+    ).toEqual([]);
+  });
+});

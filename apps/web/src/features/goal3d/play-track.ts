@@ -1,3 +1,4 @@
+import { reception, rollIntoSpace } from "./pass-reception";
 import { GATHER, planCorner, stageCorner, type CornerScene } from "./corner-scene";
 import { planThrows, stageThrow, type ThrowScene } from "./throw-in";
 import {
@@ -308,6 +309,35 @@ export function trackOf(frames: PositionFrame[], interval: number): Track {
   setPieces(track, frames, interval, events);
   track.throws = planThrows(frames, interval, events, lineups, track.legs);
   planLofts(track.legs, frames, interval, events);
+  if (lineups && live) {
+    let cursor = 0;
+    for (let i = 0; i + 1 < track.legs.length; i++) {
+      const leg = track.legs[i]!,
+        after = track.legs[i + 1]!;
+      if (!leg.a.who || leg.b.who || after.a.t - leg.b.t < 0.6) continue;
+      while (cursor < events.length && events[cursor]!.t < leg.a.t - interval) cursor++;
+      for (let j = cursor; j < events.length && events[j]!.t <= leg.a.t + interval; j++) {
+        const pass = events[j]!;
+        if (pass.type !== "pass" || pass.side !== leg.a.who.side) continue;
+        const players = lineupsAt(lineups, events as MatchEvent[], j)!;
+        const r = reception(pass, events[j + 1], players);
+        const follow = events[j + (r?.cut ? 2 : 1)];
+        if (
+          !r ||
+          follow?.side !== r.side ||
+          follow.playerId !== r.id ||
+          (follow.type !== "dribble" && follow.type !== "pass") ||
+          (events[j + (r.cut ? 3 : 2)]?.t ?? Infinity) < after.a.t ||
+          !players[pass.side].some(
+            (p) => p.slot === leg.a.who?.slot && p.playerId === pass.playerId,
+          )
+        )
+          continue;
+        rollIntoSpace(leg, after, frames, interval, r);
+        break;
+      }
+    }
+  }
   const { holds, fouls } = foulScenes(frames, interval, events, lineups);
   track.fouls = fouls;
   const shots = shotScenes(frames, interval, events, track.legs);

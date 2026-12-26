@@ -1,3 +1,4 @@
+import { reception } from "./pass-reception";
 import {
   PITCH_LENGTH as L,
   PITCH_WIDTH as W,
@@ -317,6 +318,7 @@ export function planCover(
     end = Math.min(frames.length - 1, second * 2 + 6);
   const path = new Map<number, ReturnType<typeof targets>>();
   const lanes = new Map<number, { side: Side; offset: Float64Array }>();
+  const receiving = new Map<number, { side: Side; slot: number }>();
   let cursor = 0;
   let players = initial;
   let removed: ReadonlySet<string> = new Set();
@@ -407,13 +409,12 @@ export function planCover(
     }
     // Diziliş düzeltmesi pası bekleyen oyuncuyu kayıtlı koşu koridorundan
     // uzaklaştırmasın. Ağırlık 2 Hz örneklerde aşağıdaki süzgeçten geçer.
-    if (event.type === "pass" && event.targetPlayerId) {
-      const receiver = players[team].find((p) => p.playerId === event.targetPlayerId);
-      if (receiver?.slot && !removed.has(receiver.playerId)) {
-        const j = receiver.slot * 2;
-        shape[team][j] = 0;
-        shape[team][j + 1] = 0;
-      }
+    const receiver = reception(event, events[count], players);
+    if (receiver && !removed.has(receiver.id)) {
+      receiving.set(i, receiver);
+      const j = receiver.slot * 2;
+      shape[receiver.side][j] = 0;
+      shape[receiver.side][j + 1] = 0;
     }
     path.set(i, shape);
   }
@@ -476,7 +477,13 @@ export function planCover(
       // Topa yaklaşan oyuncunun yeri düzeltilmez. Hızlı pas yanından geçerken düzeltme bir anda
       // sönüp geri gelirdi (28 m/sn'lik sıçrama): topun yolu iki saniyelik aralıkta ölçülür.
       for (let j = 2; j < 22; j += 2) {
+        // Önceki hücumun bindirmesi ve süzgeçte kalan kaymalar da sönsün.
+        // Temas koridorunu her iki takım için aynı süreyle koru.
         let free = 1;
+        for (let n = -2; n <= 2; n++) {
+          const r = receiving.get(i + n);
+          if (r?.side === side && r.slot * 2 === j) free = Math.min(free, Math.abs(n) / 3);
+        }
         for (let n = -3; n < 3; n++) {
           const a = frames[i + n];
           const b = frames[i + n + 1];

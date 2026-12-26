@@ -1,3 +1,4 @@
+import { reception } from "./pass-reception";
 import { flairFor, flairPath, type Flair } from "./player-motion";
 import {
   PITCH_LENGTH,
@@ -181,11 +182,14 @@ export function planDuels(
             : null;
     if (!kind) continue;
     const list = lineupsAt(initial, events, i)!;
-    const side = e.side,
+    const nextEvent = events[i + 1];
+    const receiver = reception(e, nextEvent, list);
+    const side = receiver?.side ?? e.side,
       other = side === "home" ? "away" : "home";
-    const slot = list[side].find(
-      (p) => p.playerId === (kind === "control" ? e.targetPlayerId : e.playerId),
-    )?.slot;
+    const slot =
+      receiver?.slot ??
+      list[side].find((p) => p.playerId === (kind === "control" ? e.targetPlayerId : e.playerId))
+        ?.slot;
     if (!slot) continue;
     const scene =
       kind === "control" ? undefined : encounters.find((v) => v.seq === e.seq && v.kind === e.type);
@@ -201,7 +205,6 @@ export function planDuels(
     if (kind === "poke" && !rival) continue;
     // Takımın gerçek pas zinciri. Araya çalım, top kaybı, oyuncu değişikliği
     // veya düdük girerse sonraki vuruştan yön ya da tempo çıkarma.
-    const nextEvent = events[i + 1];
     const next = nextEvent?.t ?? Infinity;
     const sent = passes?.get(e.seq);
     const outlet =
@@ -242,10 +245,29 @@ export function planDuels(
       (actual !== undefined && actual > next
         ? Math.min(next + 1.5, actual, events[i + 2]?.t ?? Infinity)
         : next);
+    // Top kesildiğinde olay saati 2 Hz örneğinden erken olabilir. Aynı
+    // oyuncunun devam hareketine kadar bekle, sonraki vuruşu geçme.
+    const continuation = receiver?.cut ? events[i + 2] : nextEvent;
+    const follows =
+      receiver && continuation?.side === side && continuation.playerId === receiver.id;
+    const kick =
+      follows && continuation.type === "pass" ? passes?.get(continuation.seq) : undefined;
+    const deadline = receiver?.cut
+      ? Math.min(
+          next + interval,
+          kick?.drive?.release ??
+            (follows && continuation.type === "dribble"
+              ? next + interval
+              : (continuation?.t ?? next + interval)),
+          events[i + 3]?.t ?? Infinity,
+        )
+      : follows && continuation.type === "dribble"
+        ? Math.min(next + interval, events[i + 2]?.t ?? Infinity)
+        : release;
     const sentAt = sent?.launch ? sent.t + ACTION_LEAD.kick : e.t;
-    const from =
-      kind === "control" ? (sent ? Math.max(e.t, sentAt) : e.t) + 0.15 : Math.max(0, e.t - 0.25);
-    const until = Math.min(last, release, kind === "control" ? e.t + 6 : e.t + 1.5);
+    const from = kind === "control" ? Math.max(sentAt, e.t) + 0.15 : Math.max(0, e.t - 0.25);
+    const earliest = receiver?.cut ? Math.max(from, next - 0.65) : from;
+    const until = Math.min(last, deadline, kind === "control" ? e.t + 6 : e.t + 1.5);
     let best = Infinity,
       at = 0;
     const sample = (time: number) => {
@@ -271,7 +293,7 @@ export function planDuels(
     if (scene) {
       at = scene.t;
       best = 0;
-    } else for (let k = Math.ceil(from * 20); k <= Math.floor(until * 20); k++) sample(k / 20);
+    } else for (let k = Math.ceil(earliest * 20); k <= Math.floor(until * 20); k++) sample(k / 20);
     // Son adımda ayakla top arasındaki mesafe 50 ms'de bir krampon
     // boyu değişebilir. Yalnız en iyi aralığı daha sık örnekle.
     if (kind === "poke" && !scene && Number.isFinite(best)) {
@@ -284,7 +306,17 @@ export function planDuels(
     if (!Number.isFinite(best) || at < start - 1 || at > end + 2) continue;
     // Pasın yolu alıcının ayağında biter ve oradan yeniden çıkar: dokunuş aynı anlara bağlanır.
     const kept = kind === "control" ? heldBetween(frames, interval, player, at) : undefined;
-    if (kept && kept.from <= last) at = kept.from;
+    if (
+      kept &&
+      kept.from <= last &&
+      (!receiver?.cut || (kept.from >= earliest && kept.from <= deadline))
+    )
+      at = kept.from;
+    if (
+      receiver?.cut &&
+      (at >= deadline || (playFrame(frames, at, interval)?.ballHeight ?? 0) > 2.5)
+    )
+      continue;
     const f = playFrame(frames, at, interval)!;
     const before = playFrame(frames, at - 0.18, interval)!;
     const after = playFrame(frames, at + 0.45, interval)!;
@@ -400,6 +432,7 @@ export function planDuels(
     // ilk kontrolün ve yavaşlayan serbest uçuşun ortak ucudur.
     const trap =
       kind === "control" &&
+      !receiver?.cut &&
       sent?.passTarget === slot &&
       (before.ballHeight ?? 0) <= 1 &&
       (f.ballHeight ?? 0) <= 1 &&
@@ -462,7 +495,7 @@ export function planDuels(
     // Sekerek ya da taşınarak gelen topta ayağın dokunacağı yerin kayda göre farkı.
     const reach = 5.6 + 0.55 * (cushion ?? 0);
     const bring: Point | undefined =
-      kept && !trap && Math.abs(kept.from - at) < 0.001
+      kept && !receiver?.cut && !trap && Math.abs(kept.from - at) < 0.001
         ? [
             pos[0] + reach * facing[0] + 1.6 * foot * facing[1] - f.ball[0],
             pos[1] + reach * facing[1] - 1.6 * foot * facing[0] - f.ball[1],
@@ -492,7 +525,15 @@ export function planDuels(
       slide,
       until: Math.min(
         // Olay, topun ayaktan gerçekten çıktığı andan önce yazılmış olabilir.
-        scene ? scene.release : link ? release : kept ? kept.until : release,
+        scene
+          ? scene.release
+          : receiver?.cut
+            ? deadline
+            : link
+              ? release
+              : kept
+                ? kept.until
+                : deadline,
         at + (slide ? 1.05 : kind === "cut" ? 5 : 0.75),
       ),
       player,
