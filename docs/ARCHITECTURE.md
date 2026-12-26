@@ -117,6 +117,8 @@ simulateMatch(home: EngineTeam, away: EngineTeam, seed: string, config?: Partial
 
 Denge ölçümü: `pnpm --filter @kagz/engine sim --matches 10000` (varsayılan 4 dengeli takım setinin ortalaması; gol, beraberlik, şut, xG, pas isabeti, faul, korner, kart, nadir olaylar), `--league mixed` (bot güçlerinde karışık lig, güç farkına göre sonuçlar), `--no-subs`. Taktik tipleri tablosu: `pnpm --filter @kagz/engine sim --archetypes --matches 12000 [--strength 1]`. Şüpheli an avcısı: `pnpm --filter @kagz/engine decisions --matches 2000 [--json]` (her adımın kararı seçenek olasılıklarıyla `decision-log.ts` › `recordDecisions` içinde kaydedilir, konum kaydıyla birleştirilir; maçı değiştirmez).
 
+Sezon analizi: `pnpm --filter @kagz/engine season <sezon.jsonl> --out <rapor.md>`. Oynanmış gerçek maçları **kendi motor sürümleriyle** yeniden oynatır (eski sürüm git geçmişinden yüklenir), kayıtla karşılaştırır ve raporlar: gerçek futbolla kıyas, güç ve özelliklerin sahaya yansıması, mevki ve rol, şüpheli kararlar, taktikler, gelişim. Dökümü `src/cli/season-export.sql` alır (`-v since=<gün>`; yalnızca okur). Döküm gizli değer içerir, **repoya girmez**; ligi sıfırlamadan önce alınır.
+
 ## Gizli değer kuralı
 
 - Veritabanı: `players` tablosu `potential`, `growth_rate`, `aging_profile` sütunlarını içerir.

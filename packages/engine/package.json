@@ -15,7 +15,8 @@
     "verify": "tsx src/cli/verify.ts",
     "tactics": "tsx src/cli/tactics.ts",
     "attributes": "tsx src/cli/attributes.ts",
-    "decisions": "tsx src/cli/audit.ts"
+    "decisions": "tsx src/cli/audit.ts",
+    "season": "tsx src/cli/season.ts"
   },
   "devDependencies": {
     "@kagz/shared": "workspace:*",
