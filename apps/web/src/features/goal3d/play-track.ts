@@ -305,6 +305,7 @@ export function trackOf(frames: PositionFrame[], interval: number): Track {
     events: [],
     lineups: null,
   };
+  keepBall(track, frames, interval, events, lineups);
   setPieces(track, frames, interval, events);
   track.throws = planThrows(frames, interval, events, lineups, track.legs);
   planLofts(track.legs, frames, interval, events);
@@ -666,6 +667,45 @@ function hurry(leg: Leg, frames: PositionFrame[], interval: number, length: numb
   leg.drag = Math.min(leg.drag, Math.max(0.05, 1 - ARRIVE / pace));
 }
 
+/** Tuttuğu toptan sonra kalecinin oyunu en erken başlattığı an ve pasının en yüksek hızı (dm/sn). */
+const KEEP_BALL = 3.1;
+const KEEPER_PASS = 215;
+
+/**
+ * Motor kaleciye topu tuttuktan yarım saniye sonra attırır; uçup düşen kaleci yerden kalkmadan top
+ * elinden çıkıyordu (Burak, 2026-12-26). Top biraz daha elde bekler, sonra canlı gider ve alıcıya
+ * kayıttaki anda varır.
+ */
+function keepBall(
+  track: Track,
+  frames: PositionFrame[],
+  interval: number,
+  events: readonly MatchEvent[],
+  lineups: MatchLineups | null,
+) {
+  events.forEach((e, i) => {
+    if (e.type !== "save" || !e.side) return;
+    const slot =
+      lineupsAt(lineups, events as MatchEvent[], i)?.[e.side].find((p) => p.playerId === e.playerId)
+        ?.slot ?? 0;
+    const leg = track.legs.find(
+      ({ a }) => a.t > e.t - 0.3 && a.t < e.t + 3 && a.who?.side === e.side && a.who.slot === slot,
+    );
+    if (!leg || leg.fetch) return;
+    // Çelinen top tutulmamıştır: ardından korner ya da ikinci şut gelir.
+    const loose = events.some(
+      (n) => n.t > e.t && n.t < e.t + 4 && ["corner", "shot", "goal"].includes(n.type),
+    );
+    if (loose) return;
+    const length = Math.hypot(leg.b.x - leg.a.x, leg.b.y - leg.a.y);
+    const end = leg.a.t + leg.travel;
+    const release = Math.min(e.t + KEEP_BALL, end - Math.max(0.5, length / KEEPER_PASS));
+    if (release <= leg.a.t + 0.1) return;
+    leg.a = { ...leg.a, t: release };
+    leg.travel = end - release;
+  });
+}
+
 function lunge(
   track: Track,
   frames: PositionFrame[],
@@ -737,6 +777,14 @@ export function departure(frames: PositionFrame[], interval: number, who: Who, t
     if (Math.abs(a.t - t) < Math.min(0.25, Math.abs((best ?? Infinity) - t))) best = a.t;
   }
   return best;
+}
+
+/** Topun bu oyuncudan `t` sonrasında ilk çıktığı an. */
+export function releaseAfter(frames: PositionFrame[], interval: number, who: Who, t: number) {
+  if (!plays.has(frames)) return;
+  return trackOf(frames, interval).legs.find(
+    ({ a }) => a.who?.side === who.side && a.who.slot === who.slot && a.t > t && a.t < t + 8,
+  )?.a.t;
 }
 
 /** Uçuştaki top: çıkışta hızlı, varışta yavaş, geri dönmez. Havadan giden top kavis çizer. */
