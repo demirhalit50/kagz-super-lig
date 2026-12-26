@@ -180,3 +180,23 @@ it("topsuz koşuda önündeki rakibin açık omzuna kavis alır, ileri mesafeyi 
   expect(left[17]!).toBeLessThan(right[17]! - 5);
   expect(left[16]).toEqual(right[16]);
 });
+
+it("ceza sahasında pasın alıcısını kale tarafından karşılar, vuruşta kayda döner", () => {
+  const f = structuredClone(frame);
+  f.away.splice(18, 2, 70, 320);
+  f.home.splice(4, 2, 35, 370);
+  f.ball = [72, 320];
+  const pass = { ...live, type: "pass", targetPlayerId: "away9", t: 1 } as MatchEvent;
+  const shot = { ...live, type: "shot", playerId: "away9", shotKind: "foot", t: 5 } as MatchEvent;
+  const events = [pass, shot];
+  const frames = series(f);
+  const cover = planCover(events, initial, frames, 0.5, 3);
+  const v = cover(f, 3, false);
+  expect(v.home[4]).toBeLessThan(70);
+  expect(Math.hypot(v.home[4]! - 70, v.home[5]! - 320)).toBeLessThan(18);
+  expect(v.ball).toEqual(f.ball);
+  expect(v.home.slice(0, 2)).toEqual(f.home.slice(0, 2));
+  expect(cover(mirrorFrame(f), 3, true).home[4]).toBeCloseTo(1050 - v.home[4]!);
+  expect(planCover(events, initial, frames, 0.5, 5)(f, 5, false).home).toEqual(f.home);
+  expect(f.home[4]).toBe(35);
+});

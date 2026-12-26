@@ -302,6 +302,75 @@ function curveRuns(
   }
 }
 const sides = ["home", "away"] as const;
+// Pas çıkınca ceza sahasındaki alıcıya kale tarafından yaklaş. Topun
+// o anki en yakın oyuncusu değişse bile aynı markajcı omuzda kalır.
+function closeDown(
+  events: MatchEvent[],
+  initial: MatchLineups,
+  frames: PositionFrame[],
+  second: number,
+) {
+  const plans = [];
+  for (let i = Math.max(0, eventCountAt(events, second) - 1); i < events.length; i++) {
+    const pass = events[i]!,
+      next = events[i + 1];
+    if (pass.t > second + 1) break;
+    if (
+      !next ||
+      next.t <= second ||
+      !pass.side ||
+      next.side !== pass.side ||
+      next.type !== "shot" ||
+      next.shotKind !== "foot"
+    )
+      continue;
+    const attacker =
+      pass.type === "pass" ? pass.targetPlayerId : pass.type === "dribble" ? pass.playerId : null;
+    if (!attacker || attacker !== next.playerId || next.t - pass.t < 1.6 || next.t - pass.t > 9)
+      continue;
+    const restart = events[i - 1]?.type;
+    if (
+      restart === "throwIn" ||
+      restart === "corner" ||
+      restart === "freeKick" ||
+      restart === "kickoff"
+    )
+      continue;
+    const team = pass.side,
+      side: Side = team === "home" ? "away" : "home",
+      dir = team === "home" ? 1 : -1;
+    const lineup = lineupsAt(initial, events, i)!;
+    const slot = lineup[team].find((p) => p.playerId === attacker)?.slot;
+    const f = frames[Math.floor(pass.t * 2)];
+    if (!slot || !f) continue;
+    const a = slot * 2,
+      x = f[team][a]!,
+      y = f[team][a + 1]!;
+    const depth = dir === 1 ? L - x : x;
+    if (depth < 30 || depth > 245 || Math.abs(y - MID) > 195) continue;
+    const off = sentOffIds(events, i);
+    let best = 135,
+      marker = 0;
+    for (const p of lineup[side]) {
+      if (!p.slot || off.has(p.playerId)) continue;
+      const j = p.slot * 2;
+      const front = dir * (f[side][j]! - x);
+      const score =
+        Math.hypot(front, f[side][j + 1]! - y) +
+        Math.max(0, -front) * 0.6 +
+        (p.position === "CB" ? 0 : 9);
+      if (score < best) {
+        marker = j;
+        best = score;
+      }
+    }
+    if (!marker) continue;
+    const shoulder = Math.sign(f[side][marker + 1]! - y) || dir;
+    plans.push({ team, side, dir, a, marker, shoulder, start: pass.t, end: next.t });
+  }
+  return plans;
+}
+
 // Aynı saniye penceresi geri sarıldığında ve kameralar değiştiğinde aynı yolu verir.
 // 0,5 saniyelik örneklere yayılmış geçiş, rol değişince ani yön değişimini bastırır.
 export function planCover(
@@ -488,6 +557,7 @@ export function planCover(
     return out;
   });
   const { encounters } = trackOf(frames, interval);
+  const marks = closeDown(events, initial, frames, second);
   return (f: PositionFrame, t: number, swapped: boolean) => {
     const scenes = ongoing(encounters, t);
     const u = clamp((t - second) * 2, 0, 2),
@@ -509,6 +579,25 @@ export function planCover(
         view[side][j] = clamp(x + shift(j), 0, L);
         view[side][j + 1] = clamp(y + shift(j + 1), 0, W);
       }
+    for (const { team, side, dir, a, marker: j, shoulder, start, end } of marks) {
+      if (t <= start || t >= end) continue;
+      const sign = swapped ? -1 : 1;
+      const x = view[team][a]!,
+        y = view[team][a + 1]!;
+      const dx = x + sign * dir * 10 - view[side][j]!;
+      const dy = y + sign * shoulder * 12 - view[side][j + 1]!;
+      const gap = Math.hypot(dx, dy);
+      // Tempo sınırlı. Şut ve blok öncesi kayda kesintisiz dön.
+      const u = clamp((t - start) / 1.65, 0, 1),
+        v = clamp((end - t - 0.24) / 1.5, 0, 1);
+      const free = 1 - staged(scenes, side, j / 2, t);
+      const w =
+        Math.min(u * u * (3 - 2 * u), v * v * (3 - 2 * v)) *
+        free *
+        Math.min(1, 60 / Math.max(gap, 1));
+      view[side][j] = clamp(view[side][j]! + dx * w, 1, L - 1);
+      view[side][j + 1] = clamp(view[side][j + 1]! + dy * w, 1, W - 1);
+    }
     return view;
   };
 }

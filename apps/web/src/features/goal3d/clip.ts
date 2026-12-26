@@ -300,6 +300,25 @@ function shotEnd(shot: MatchEvent, outcome: MatchEvent): number {
     // Uzak şutlarda üst köşe, yakın vuruşlarda alçak refleks kurtarışı.
     return 2.18 - (1.78 * (xg - CATCH_MAX_XG)) / (BLOCK_MIN_XG - CATCH_MAX_XG);
   }
+  // Kısa uçuşlarda finishHeight korunan başlangıç yüksekliğini kullanır.
+  // Yalnız açık oyunda ve direğe değmeyen ayak gollerinde görsel hedefi çeşitlendir.
+  if (
+    outcome.type === "goal" &&
+    !outcome.woodwork &&
+    shot.shotKind === "foot" &&
+    shot.snapshot &&
+    shot.side
+  ) {
+    const [x, y] = shot.snapshot.ball;
+    const range =
+      Math.hypot((shot.side === "home" ? PITCH_LENGTH : 0) - x, y - PITCH_WIDTH / 2) / 10;
+    if (range >= 3 && range < 9) {
+      const r = shotSeed(x, y, shot.t);
+      const height =
+        r < 0.26 ? 0.14 + 1.1 * r : r < 0.62 ? 0.55 + (r - 0.26) * 1.95 : 1.43 + (r - 0.62) * 1.76;
+      return Math.min(height, range * 0.39, MAX_GOAL_HEIGHT);
+    }
+  }
   return outcome.type === "goal"
     ? 0.3 + ((outcome.difficulty ?? 40) / 100) * (MAX_GOAL_HEIGHT - 0.3)
     : 1 + (shot.seq % 3) * 0.4;
