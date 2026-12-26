@@ -1,6 +1,6 @@
 /**
- * Sezon analizi: oynanmış gerçek maçları kendi motor sürümüyle yeniden oynatır, kararları ve oyuncu
- * hareketlerini ölçer, planlanan kuralların maçta görünüp görünmediğini raporlar.
+ * Sezon analizi: oynanmış maçların kaydını (olay, konum, puan) ve motorun o maçlardaki kararlarını
+ * ölçer, planlanan kuralların maçta görünüp görünmediğini raporlar.
  *
  *   psql -qAtX -v since=2026-12-25 < packages/engine/src/cli/season-export.sql > sezon.jsonl
  *   pnpm --filter @kagz/engine season <sezon.jsonl> [--out rapor.md] [--examples 3]
@@ -8,7 +8,8 @@
  * Maçları değiştirmez, veritabanına yazmaz. Döküm gizli değer içerir; rapor potansiyeli ve gelişim
  * katsayısını oyuncu bazında YAZMAZ (yalnızca toplu sonuç).
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { createReadStream, writeFileSync } from "node:fs";
+import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
 import type { AttributeKey, Side } from "@kagz/shared";
 import { attr, computeCurrentAbility } from "../ability";
@@ -18,6 +19,7 @@ import { loadEngine } from "./engine-version";
 import {
   growth,
   mean,
+  mismatches,
   other,
   playerMatches,
   relation,
@@ -49,13 +51,35 @@ interface MetaRow {
   exportedAt: string;
   fixtures: { competition: string; status: string; forfeit: boolean; count: number }[] | null;
 }
-const rows = readFileSync(file, "utf8")
-  .split("\n")
-  .filter((l) => l.startsWith("{"))
-  .map((l) => JSON.parse(l) as MetaRow | MatchRow | PlayerRow);
-const meta = rows.find((r) => r.kind === "meta");
-const matches = rows.filter((r) => r.kind === "match");
-const squad = rows.filter((r) => r.kind === "player");
+const COMPETITION: Record<string, string> = {
+  league: "Lig",
+  cup: "Kupa",
+  playoff: "Play-off",
+  friendly: "Dostluk",
+  tournament: "Salı Turnuvası",
+};
+const teamName = (m: MatchRow, s: Side) =>
+  m.input[s].meta?.name ?? (s === "home" ? "Ev" : "Deplasman");
+const label = (m: MatchRow) =>
+  `${COMPETITION[m.competition] ?? m.competition} ${m.round}: ${teamName(m, "home")} ${m.score.home}-${m.score.away} ${teamName(m, "away")}`;
+
+let meta: MetaRow | undefined;
+const matches: MatchRow[] = [];
+const squad: PlayerRow[] = [];
+const played: PlayerMatch[] = [];
+const replayed = new Set<string>();
+const problems: string[] = [];
+// Döküm yüzlerce MB olabilir: satır satır okunur, konumlar maç ölçülünce bırakılır.
+for await (const text of createInterface({ input: createReadStream(file, "utf8") })) {
+  if (!text.startsWith("{")) continue;
+  const row = JSON.parse(text) as MetaRow | MatchRow | PlayerRow;
+  if (row.kind === "meta") meta = row;
+  else if (row.kind === "player") squad.push(row);
+  else {
+    await measure(row);
+    matches.push({ ...row, positions: [] });
+  }
+}
 if (!meta || matches.length === 0) {
   console.error("Dökümde maç yok.");
   process.exit(2);
@@ -81,44 +105,20 @@ const VERDICT = {
   unclear: "❔ belirsiz",
   few: "… veri az",
 } as const;
-const COMPETITION: Record<string, string> = {
-  league: "Lig",
-  cup: "Kupa",
-  playoff: "Play-off",
-  friendly: "Dostluk",
-  tournament: "Salı Turnuvası",
-};
-const teamName = (m: MatchRow, s: Side) =>
-  m.input[s].meta?.name ?? (s === "home" ? "Ev" : "Deplasman");
-const label = (m: MatchRow) =>
-  `${COMPETITION[m.competition] ?? m.competition} ${m.round}: ${teamName(m, "home")} ${m.score.home}-${m.score.away} ${teamName(m, "away")}`;
-
-// --- Yeniden oynatma ---
-
-const played: PlayerMatch[] = [];
-const replayed = new Set<string>();
-const problems: string[] = [];
-const same = (a: unknown, b: unknown) => {
-  const flat = (v: unknown): string =>
-    v && typeof v === "object"
-      ? `{${Object.entries(v)
-          .sort(([x], [y]) => (x < y ? -1 : 1))
-          .map(([k, x]) => `${k}:${flat(x)}`)
-          .join()}}`
-      : String(v);
-  return flat(a) === flat(b);
-};
-
-for (const m of matches) {
+/**
+ * Maçı ölçer. Konumlar, olaylar ve puanlar KAYITTAN gelir. Oyuncunun kararı kayıtta yoktur: motorun
+ * o maçtaki hesabı aynı girdiyle yeniden çıkarılır ve yalnızca kayıtla birebir aynıysa kullanılır.
+ */
+async function measure(m: MatchRow) {
   if (!m.ratings) problems.push(`${label(m)}: oyuncu puanları kayıtta yok`);
   if (!m.events?.length) problems.push(`${label(m)}: olay kaydı yok`);
-  if (!m.frames) problems.push(`${label(m)}: konum kaydı yok`);
+  if (!m.positions?.length) problems.push(`${label(m)}: konum kaydı yok`);
   const engine = m.engineVersion ? await loadEngine(m.engineVersion) : null;
   if (!engine) {
     problems.push(
-      `${label(m)}: motor sürümü ${m.engineVersion ?? "?"} karar kaydını desteklemiyor ya da bulunamadı; yalnızca sonuçları sayıldı`,
+      `${label(m)}: motor sürümü ${m.engineVersion ?? "?"} karar kaydını desteklemiyor`,
     );
-    continue;
+    return;
   }
   const { result, decisions } = engine.recordDecisions(() =>
     engine.simulateMatch(
@@ -129,26 +129,14 @@ for (const m of matches) {
       m.liveOrders,
     ),
   );
-  const events = m.events ?? [];
-  const sameEvents =
-    result.events.length === events.length &&
-    result.events.every(
-      (e, i) =>
-        e.type === events[i]![1] && e.side === events[i]![2] && e.playerId === events[i]![3],
-    );
-  if (!result.tactics) {
-    problems.push(`${label(m)}: motor sürümü ${m.engineVersion} taktik geçmişi vermiyor`);
-    continue;
-  }
-  if (!same(result.score, m.score) || !same(result.stats, m.stats) || !sameEvents) {
-    problems.push(
-      `${label(m)}: yeniden oynatma kayıtla uyuşmuyor (${result.score.home}-${result.score.away}); karar ve hareket analizine alınmadı`,
-    );
-    continue;
+  const wrong = result.tactics ? mismatches(m, result) : ["taktik geçmişi yok"];
+  if (wrong.length > 0) {
+    problems.push(`${label(m)}: motorun hesabı kayıtla uyuşmuyor (${wrong.join(", ")})`);
+    return;
   }
   replayed.add(m.id);
-  audit(label(m), result, decisions);
-  played.push(...playerMatches(m, result, result.frames, decisions));
+  audit(label(m), { ...result, frames: m.positions }, decisions);
+  played.push(...playerMatches(m, result, m.positions, decisions));
 }
 
 // --- 1. Kapsam ---
@@ -163,7 +151,7 @@ out.push(
   `- Maç: **${n}** (${[...new Set(matches.map((m) => m.competition))]
     .map((c) => `${COMPETITION[c] ?? c} ${matches.filter((m) => m.competition === c).length}`)
     .join(", ")})`,
-  `- Kendi sürümüyle birebir yeniden oynatılan: **${replayed.size}/${n}**`,
+  `- Motorun hesabı kayıtla (skor, olaylar, konumlar) birebir aynı olan: **${replayed.size}/${n}**`,
   `- Motor sürümleri: ${[...versions].map(([v, c]) => `${v} (${c} maç)`).join(", ")}`,
   `- Gelişimi izlenen oyuncu: ${squad.length}`,
   "",

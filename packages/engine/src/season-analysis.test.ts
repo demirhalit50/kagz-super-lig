@@ -34,6 +34,7 @@ describe("sezon analizi", () => {
       id: "m",
       input: { home, away, config: DEFAULT_ENGINE_CONFIG },
       ratings: result.ratings,
+      lineups: result.lineups,
     } as unknown as MatchRow;
     const list = playerMatches(row, result, result.frames, decisions);
     const total = (get: (p: (typeof list)[number]) => number) =>

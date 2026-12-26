@@ -16,9 +16,10 @@ select json_build_object('kind', 'match', 'id', f.id, 'competition', f.competiti
   'season', f.season, 'scheduledAt', f.scheduled_at, 'derby', f.derby, 'seed', f.seed,
   'engineVersion', m.engine_version, 'input', coalesce(i.input, m.engine_input::jsonb),
   'liveOrders', m.live_orders, 'score', json_build_object('home', m.home_score, 'away', m.away_score),
-  'stats', m.stats, 'ratings', m.ratings, 'frames', jsonb_array_length(m.positions),
+  'stats', m.stats, 'ratings', m.ratings, 'lineups', m.lineups,
+  'condition', m.condition, 'positions', m.positions,
   'events', (select jsonb_agg(jsonb_build_array(e.t, e.type, e.side, e.player_id, e.target_player_id,
-      e.xg) order by e.seq) from match_events e where e.fixture_id = f.id))
+      e.xg, e.minute, e.shot_kind, e.woodwork, e.difficulty) order by e.seq) from match_events e where e.fixture_id = f.id))
 from fixtures f join matches m on m.fixture_id = f.id left join match_inputs i on i.fixture_id = f.id
 where f.status = 'played' and not f.forfeit
   and f.scheduled_at >= (:'since')::timestamp at time zone 'Europe/Istanbul'

@@ -5,14 +5,20 @@
 import type {
   AttributeKey,
   Attributes,
+  ConditionSample,
   LiveTacticOrder,
+  MatchEvent,
+  MatchEventType,
   MatchInput,
+  MatchLineups,
   MatchRatings,
   MatchStats,
   PositionFrame,
   Position,
   Score,
+  ShotKind,
   Side,
+  Woodwork,
 } from "@kagz/shared";
 import { attr, computeCurrentAbility } from "../ability";
 import type { DecisionRecord } from "../decision-log";
@@ -21,8 +27,19 @@ import { FORMATION_SLOTS } from "../formations";
 import { POSITION_PENALTY_GK, positionPenalty } from "../position-penalty";
 import type { MatchResult, TacticSnapshot } from "../types";
 
-/** Dökümdeki olay: [t, tip, taraf, oyuncu, hedef oyuncu, xG]. */
-export type RawEvent = [number, string, Side | null, string | null, string | null, number | null];
+/** Dökümdeki olay: [t, tip, taraf, oyuncu, hedef oyuncu, xG, dakika, vuruş tipi, direk, zorluk]. */
+export type RawEvent = [
+  number,
+  MatchEventType,
+  Side | null,
+  string | null,
+  string | null,
+  number | null,
+  number,
+  ShotKind | null,
+  Woodwork | null,
+  number | null,
+];
 
 export interface MatchRow {
   kind: "match";
@@ -39,7 +56,10 @@ export interface MatchRow {
   score: Score;
   stats: MatchStats;
   ratings: MatchRatings | null;
-  frames: number;
+  lineups: MatchLineups;
+  condition: ConditionSample[] | null;
+  /** Maçta kaydedilen konumlar (saniyede 2). */
+  positions: PositionFrame[];
   events: RawEvent[] | null;
 }
 
@@ -199,7 +219,24 @@ function tacticTrack(tactics: readonly TacticSnapshot[], side: Side) {
   };
 }
 
-/** Yeniden oynatılan maçtan oyuncu kayıtları. */
+/**
+ * `t` anında konum dizisindeki yuvalarda kim var. Değişiklikte giren, çıkanın yerini alır; canlı
+ * formasyon değişince oyuncunun taktikteki yuvası değişse de konum dizisindeki yeri DEĞİŞMEZ.
+ */
+function seatTrack(row: Pick<MatchRow, "lineups">, events: readonly MatchEvent[], side: Side) {
+  const seats: string[] = [];
+  for (const p of row.lineups[side]) seats[p.slot] = p.playerId;
+  const track = [{ t: -1, seats }];
+  for (const e of events) {
+    if (e.type !== "substitution" || e.side !== side || !e.playerId || !e.targetPlayerId) continue;
+    const enter = e.playerId;
+    const leave = e.targetPlayerId;
+    track.push({ t: e.t, seats: track.at(-1)!.seats.map((id) => (id === leave ? enter : id)) });
+  }
+  return (t: number) => track.filter((x) => x.t <= t).at(-1)!.seats;
+}
+
+/** Maçın oyuncu kayıtları: konumlar kayıttan, kararlar motordan. */
 export function playerMatches(
   row: MatchRow,
   result: Pick<MatchResult, "tactics" | "events">,
@@ -215,14 +252,18 @@ export function playerMatches(
       { n: number; x: number; y: number; m: number; jumps: number; slots: Map<string, number> }
     >();
     const at = tacticTrack(result.tactics, side);
+    const seats = seatTrack(row, result.events, side);
     const last = new Map<string, [number, number, number]>();
     for (const f of frames) {
       const tactic = at(f.t);
       if (!tactic) continue;
       const slots = FORMATION_SLOTS[tactic.formation];
+      const now = seats(f.t);
       for (const s of tactic.lineup) {
-        const px = f[side][2 * s.slot]! / 10;
-        const py = f[side][2 * s.slot + 1]! / 10;
+        const seat = now.indexOf(s.playerId);
+        if (seat < 0) continue;
+        const px = f[side][2 * seat]! / 10;
+        const py = f[side][2 * seat + 1]! / 10;
         // Oyundan çıkan (kırmızı kart, sakatlık) oyuncunun yeri saha dışındadır.
         if (px < -2 || px > L + 2 || py < -2 || py > W + 2) {
           last.delete(s.playerId);
@@ -253,10 +294,9 @@ export function playerMatches(
     }
 
     const actions = new Map<string, { all: Record<string, number>; ok: Record<string, number> }>();
-    const holder = tacticTrack(result.tactics, side);
     for (const d of decisions) {
       if (d.side !== side) continue;
-      const id = holder(d.t)?.lineup.find((s) => s.slot === d.slot)?.playerId;
+      const id = seats(d.t)[d.slot];
       if (!id) continue;
       const a = actions.get(id) ?? { all: {}, ok: {} };
       a.all[d.action] = (a.all[d.action] ?? 0) + 1;
@@ -285,8 +325,7 @@ export function playerMatches(
       // Kaleci hatası şut kurtarışı değildir; kendi kalesine gol de sayılmaz.
       const own = ev[k - 1]?.type === "ownGoal";
       if (e.type === "goal" && e.side === other(side) && !own) {
-        const keeper = tacticTrack(result.tactics, side)(e.t)?.lineup.find((s) => s.slot === 0);
-        add(keeper?.playerId ?? null, "conceded");
+        add(seats(e.t)[0] ?? null, "conceded");
       }
     });
 
@@ -386,4 +425,41 @@ export function growth(p: PlayerRow): Growth {
     drops,
     jumps,
   };
+}
+
+const flat = (v: unknown): string =>
+  v && typeof v === "object"
+    ? `{${Object.entries(v)
+        .sort(([x], [y]) => (x < y ? -1 : 1))
+        .map(([k, x]) => `${k}:${flat(x)}`)
+        .join()}}`
+    : String(v);
+
+/** Yeniden hesaplanan maçın kayıttan ayrıldığı yerler (boşsa birebir aynı). */
+export function mismatches(row: MatchRow, result: MatchResult): string[] {
+  const out: string[] = [];
+  if (flat(result.score) !== flat(row.score)) out.push("skor");
+  if (flat(result.stats) !== flat(row.stats)) out.push("istatistik");
+  const events = row.events ?? [];
+  if (
+    result.events.length !== events.length ||
+    result.events.some(
+      (e, i) =>
+        e.type !== events[i]![1] || e.side !== events[i]![2] || e.playerId !== events[i]![3],
+    )
+  )
+    out.push("olaylar");
+  const frames = row.positions;
+  if (
+    result.frames.length !== frames.length ||
+    result.frames.some(
+      (f, i) =>
+        f.t !== frames[i]!.t ||
+        f.ball.join() !== frames[i]!.ball.join() ||
+        f.home.join() !== frames[i]!.home.join() ||
+        f.away.join() !== frames[i]!.away.join(),
+    )
+  )
+    out.push("konumlar");
+  return out;
 }
