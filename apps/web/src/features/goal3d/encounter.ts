@@ -111,9 +111,15 @@ function knocked(e: Encounter, t: number) {
 function attackerShift(e: Encounter, t: number): Point {
   const u = t - e.t;
   if (e.kind === "tackle") {
-    const w = 10 * smooth(-0.02, 0.5, u) * (1 - smooth(e.release + 0.1, e.settle, t));
+    const momentum = smooth(14, 65, e.speed);
+    const travel = (e.style === "slide" ? 10 : e.style === "shoulder" ? 8 : 7) + 5 * momentum;
+    const w =
+      travel *
+      smooth(-0.02, 0.38 + 0.18 * momentum, u) *
+      (1 - smooth(e.release + 0.1, e.settle, t));
     // Kapanın geldiği yanın tersine savrulur.
-    return [e.dirX * w, e.dirY * w];
+    const lateral = e.style === "shoulder" ? e.side * w * 0.52 : 0;
+    return [e.dirX * w - e.dirY * lateral, e.dirY * w + e.dirX * lateral];
   }
   if (e.style !== "stop") return [0, 0];
   const w = -6 * smooth(-0.5, -0.02, u) * (1 - smooth(0.12, 0.85, u));

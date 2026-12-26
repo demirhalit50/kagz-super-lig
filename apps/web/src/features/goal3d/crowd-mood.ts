@@ -37,7 +37,13 @@ export function crowdMood(
 ): CrowdMood {
   const age = cheerT === null ? -1 : (t - cheerT) / pace;
   const home = scorer !== "away";
-  const joy = cheerAmount(age, home ? "home" : "away");
+  // Son beş dakikada ilk sevinç sönerken tribün yeniden ayağa kalkar.
+  const side = home ? "home" : "away";
+  const second =
+    cheerT !== null && cheerT >= 85 * 60
+      ? smooth(4, 6, age) * cheerAmount(age - 4, side) * 0.86
+      : 0;
+  const joy = Math.max(second, cheerAmount(age, side));
   const hurt = GRIEF[home ? "away" : "home"];
   const grief = age < 0.2 ? 0 : smooth(0.2, 1, age) * (1 - smooth(hurt - 5, hurt, age));
   // Kale önündeki top iki tarafı da ayağa kaldırır; golden sonraki duraklamada sakinleşirler.

@@ -1310,6 +1310,24 @@ export function createGoalScene(
         pos.add(at);
         // Yakın taç çizgisinde kamera tribünün içine girmesin (yerinde döner).
         if (live) pos.z -= bz * 0.22;
+        // Taçtan önce alıcıyı kadraja al. Top uçarken normal takibe dön.
+        const restart =
+          live && !replay && track?.throws.find((s) => t >= s.release - 2.5 && t < s.land + 0.6);
+        if (restart) {
+          const w =
+            THREE.MathUtils.smoothstep(t, restart.release - 2.5, restart.release - 0.55) *
+            (1 - THREE.MathUtils.smoothstep(t, restart.release, restart.land + 0.6));
+          const [x, z] = toWorld(restart.target.x, restart.target.y);
+          const sign = swapped ? -1 : 1;
+          const dx = x * sign - bx,
+            dz = z * sign - bz;
+          const span = Math.hypot(dx, dz);
+          const look = w * Math.min(0.42, 5 / Math.max(1, span));
+          at.x += dx * look;
+          at.z += dz * look;
+          pos.x += dx * look * 0.65;
+          pos.y += w * (restart.long ? 2.8 : -1.25);
+        }
       }
       const shot = live && mode === "broadcast" && !replay ? shotAt(shots, t) : undefined;
       if (shot?.from !== onAir?.from) {
