@@ -1025,8 +1025,8 @@ export function createGoalScene(
             const fade = c.held
               ? THREE.MathUtils.smoothstep(
                   Math.hypot(c.point.x - ball.mesh.position.x, c.point.z - ball.mesh.position.z),
-                  1.15,
-                  2.65,
+                  c.grip ? 3.6 : 1.15,
+                  c.grip ? 5 : 2.65,
                 )
               : c.carrying
                 ? THREE.MathUtils.smoothstep(distance, 1.1, 1.65)

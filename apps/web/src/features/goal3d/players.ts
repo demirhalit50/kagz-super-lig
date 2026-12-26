@@ -20,6 +20,8 @@ import * as THREE from "three";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { leapStep, type SetAct } from "./set-play";
+import { diveClock, landing, lastDive, riseProgress, walkBack } from "./keeper-rise";
+import { driveHeight, drivePosition } from "./strike";
 import { footballPose, strideLength } from "./football-pose";
 import {
   ACTION_LEAD,
@@ -68,6 +70,8 @@ export interface PlayerRig {
     point: THREE.Vector3;
     weight: number;
     held: boolean;
+    /** Kaleci topla yere düştü: top kayıttaki yerinden uzakta da olsa eldedir. */
+    grip?: boolean;
     carrying?: boolean;
     launch?: ClipAction["launch"];
   };
@@ -722,6 +726,8 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
   /** Yumuşatılmış hareket yönü, radyan. */
   let heading = 0;
   let trackingBall = true;
+  /** Kaleci düştüğü yerden kalkıp yerine yürüyor. */
+  let walked = false;
   let jockeyFacing = false;
   let jockeyWeight = 0;
   let jockeyPhase = initialStride;
@@ -731,6 +737,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
     point: new THREE.Vector3(),
     weight: 0,
     held: false,
+    grip: false,
     carrying: false,
     launch: undefined as ClipAction["launch"],
   };
@@ -739,6 +746,20 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
   const hands = [root.getObjectByName("hand_l"), root.getObjectByName("hand_r")];
   const tips = [root.getObjectByName("middle_04_leaf_l"), root.getObjectByName("middle_04_leaf_r")];
   const toes = [root.getObjectByName("ball_l"), root.getObjectByName("ball_r")];
+
+  const aimed = new THREE.Vector3();
+  /** Topun eldivene varacağı yer, kalecinin kendi ekseninde. */
+  const ball3 = (a: ClipAction, t: number) => {
+    const shot = o.actions.find((b) => b.drive && b.variant === a.shotSeq && b.side !== a.side);
+    if (a.riseBy === undefined || !shot?.drive) return;
+    const hit = Math.min(a.t + ACTION_LEAD[a.kind], shot.drive.end - 1e-3);
+    if (t > hit + 0.5) return;
+    const mirror = g.position.x < 0 === (o.side === "home") ? 1 : -1;
+    const [bx, bz] = drivePosition(shot.drive, hit, mirror);
+    const [dx, dz] = [bx - g.position.x, bz - g.position.z];
+    const [c, s] = [Math.cos(g.rotation.y), Math.sin(g.rotation.y)];
+    return aimed.set(dx * c - dz * s, driveHeight(shot.drive, hit) + 0.11, dx * s + dz * c);
+  };
 
   return {
     contact,
@@ -812,6 +833,35 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
           z += mirror * stepOffset(a.sideStep, t) * (1 - (a.keeperPlan?.reachShare ?? 0));
         }
       }
+      // Uçan kaleci düştüğü yerde kalkar, kayıttaki yerine sonra yürür (keeper-rise.ts).
+      const fallen = keeper ? lastDive(o.actions, o.side, t) : undefined;
+      let walking = false;
+      if (fallen?.saveOrigin) {
+        const spot = landing(fallen);
+        const from = keeperYaw(x);
+        const hit = fallen.t + ACTION_LEAD[fallen.kind];
+        const age = t - hit;
+        const mirror = x < 0 === (o.side === "home") ? 1 : -1;
+        const step = fallen.sideStep
+          ? mirror * stepOffset(fallen.sideStep, hit) * (1 - (fallen.keeperPlan?.reachShare ?? 0))
+          : 0;
+        const base = { x: fallen.saveOrigin.x, z: fallen.saveOrigin.z + step };
+        walking = age >= fallen.riseBy!;
+        const dx = spot.x * Math.cos(from) + spot.z * Math.sin(from);
+        const dz = spot.z * Math.cos(from) - spot.x * Math.sin(from);
+        if (walking) {
+          const far = Math.hypot(base.x + dx - x, base.z + dz - z);
+          const back = smooth(0, walkBack(far), age - fallen.riseBy!);
+          x = base.x + dx + (x - base.x - dx) * back;
+          z = base.z + dz + (z - base.z - dz) * back;
+          // Gövdenin payı ayaktaki konuma geçer; bu bir adım değildir.
+          if (!walked) last.set(last.x + dx, last.y + dz);
+        } else {
+          x = base.x;
+          z = base.z;
+        }
+      }
+      walked = walking;
       const cadence = style?.cadence ?? 0.96 + (variant % 11) * 0.008;
       const fatigue = 1 - smooth(48, 94, condition);
       const moved = Number.isNaN(last.x) ? 0 : Math.hypot(x - last.x, z - last.y);
@@ -903,14 +953,18 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       const manual = (kind: ActionKind) =>
         defs[kind].manual || (kind === "volley" && !shots.has("volley"));
       const lasts = (a: ClipAction) =>
-        a.duration ??
+        (a.riseBy !== undefined ? ACTION_LEAD[a.kind] + a.riseBy : a.duration) ??
         (fullSwing(a)
           ? ACTION_LEAD[a.kind] + 0.48
           : manual(a.kind)
             ? ACTION_LEAD[a.kind] + 0.36
             : defs[a.kind].duration);
       const begins = (a: ClipAction) =>
-        fullSwing(a) && a.kind === "kickLong" ? a.t + ACTION_LEAD.kickLong - 0.56 : a.t;
+        fullSwing(a) && a.kind === "kickLong"
+          ? a.t + ACTION_LEAD.kickLong - 0.56
+          : a.riseBy !== undefined
+            ? Math.min(a.t, a.reactAt ?? a.t)
+            : a.t;
       let act = o.actions.find(
         (a) =>
           !a.passedKeeper &&
@@ -919,6 +973,8 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
           t >= begins(a) &&
           t < a.t + lasts(a),
       );
+      // Yerdeki kaleci ayağa kalkmadan topu oyuna sokmaz.
+      if (fallen && !walking) act = fallen;
       // Önceki düşüş klibi ikinci vuruşu perdelemesin. Geçişi maç
       // saatinden hesapla, geri sarınca önceki pozun belleğine ihtiyaç yok.
       if (keeper && act?.kind === "keeperDirect") {
@@ -985,7 +1041,12 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       const def = act ? defs[act.kind] : null;
       if (!act || snap) diveStart = undefined;
       // Kısaltılmış harekette (ör. aut öncesi topu koyma) animasyon hızlanır.
-      let el = act && def ? (t - act.t) * (def.duration / lasts(act)) : 0;
+      let el =
+        act && def
+          ? act.riseBy !== undefined
+            ? diveClock(t - act.t, ACTION_LEAD[act.kind])
+            : (t - act.t) * (def.duration / lasts(act))
+          : 0;
       if (act?.reactAt !== undefined) {
         const lead = ACTION_LEAD[act.kind];
         const hit = act.t + lead;
@@ -1081,6 +1142,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
                 a.saveOrigin &&
                 (a.reach?.lateral ?? 0) >= 0.65 &&
                 a.reboundShot === undefined &&
+                a.riseBy === undefined &&
                 (!act || act === a) &&
                 (a.keeperPlan || pick(a)(defs.dive.clip ?? "dive") === "dive") &&
                 age >= 0 &&
@@ -1386,7 +1448,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         football.save(
           act.kind,
           el,
-          dur,
+          act.riseBy === undefined ? dur : Infinity,
           act.reach?.side ?? (diveSide === "Left" ? 1 : -1),
           act.reach?.lateral ?? (act.kind === "concede" ? 0 : 1.5),
           act.reach?.interceptHeight ?? act.reach?.height ?? 1,
@@ -1396,7 +1458,17 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
           act.read,
           act.followUp,
           act.keeperPlan,
+          ball3(act, t),
         );
+        const rising =
+          act.riseBy === undefined
+            ? 0
+            : riseProgress(t - act.t - ACTION_LEAD[act.kind], act.riseBy);
+        if (rising) {
+          const spot = landing(act);
+          football.captureSave();
+          football.standUp(rising, spot.side, spot.x, spot.z, !act.parry && act.kind !== "concede");
+        }
         if (act.closeDown?.hold) {
           const age = el - ACTION_LEAD[act.kind];
           body.position.z +=
@@ -1457,6 +1529,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       }
       contact.launch = undefined;
       contact.weight = 0;
+      contact.grip = false;
       contact.held = false;
       const rolling = contact.carrying && !reset;
       contact.carrying = false;
@@ -1555,6 +1628,9 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       }
       if (act && (manual(act.kind) || proceduralSave)) {
         const phase = t - act.t - ACTION_LEAD[act.kind];
+        // Tuttuğu top, kaleci ayağa kalkana dek kollarındadır.
+        const holds = act.riseBy !== undefined && !act.parry ? act.riseBy : 0;
+        contact.grip = holds > 0;
         if (
           proceduralSave &&
           act.kind !== "concede" &&
@@ -1563,7 +1639,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
           hands[1] &&
           t >= (act.reactAt ?? act.t) &&
           phase > -0.18 &&
-          phase < 0.81
+          phase < Math.max(0.81, holds)
         ) {
           const left = diveSide === "Left";
           const wrist = left ? hands[0] : hands[1];
@@ -1607,7 +1683,9 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
           }
           const gather = act.parry
             ? smooth(0, tip ? 0.055 : 0.1, phase)
-            : smooth(0.37, 0.81, phase);
+            : holds
+              ? smooth(holds - 0.3, holds, phase)
+              : smooth(0.37, 0.81, phase);
           contact.weight = smooth(foot ? -0.075 : -0.12, 0, phase) * (1 - gather);
         } else if (
           !act.air?.striker &&
