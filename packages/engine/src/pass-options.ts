@@ -38,6 +38,7 @@ function passSense(
   transition: boolean,
   repeated: boolean,
   advantage: boolean,
+  previousSlot: number,
 ) {
   if (seconds === undefined) return 1;
   const [u, v] = attackSpot(A, i, x);
@@ -92,6 +93,7 @@ function passSense(
   if (pressure > 25 && to.band >= 1 && vx < -8 && !(transition && A.ins.transition === "hold"))
     sense *= 1 - 0.55 * unit((-vx - 8) / 14);
   // Baskı altında duvar pası çıkış olabilir. Boşta ise üçüncü oyuncuyu ara.
+  if (!repeated && pressure > 16 && i === previousSlot) sense *= 0.7;
   if (repeated && pressure > 16) sense *= 0.08;
   if (pressure < 16 && lane > 6.25 && room > 12 && length < 17 && run < 8) sense *= 1.55;
   // Sayısal üstünlükte açık, yetişilebilir çapraz destek. Kapalı
@@ -163,6 +165,7 @@ export function openPlayReceiver(
           transition,
           repeated && i === previous,
           advantage,
+          from.band === to.band && from.lane === to.lane ? previous : -1,
         );
   if (!A.strength || (!wall && !split)) return pickSlot(sensible, rng, holder);
   const passer = A.attrs[holder]!;

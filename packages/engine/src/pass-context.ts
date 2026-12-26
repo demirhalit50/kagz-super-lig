@@ -2,7 +2,7 @@ import type { PendingEvent } from "./context";
 import { attackSpot, defendSpot, type TeamState } from "./team";
 import { outputZone, type Zone } from "./zones";
 
-// İlk verkaç serbest. Aynı bölgede A→B→A'dan sonra yine B'yi aramak
+// İlk verkaç zincir tekrarı sayılmaz. Aynı bölgede A→B→A'dan sonra yine B'yi aramak
 // tekrar sayılır. Düdük, oyuncu değişikliği ve devre sınırı zinciri keser.
 export function repeatLink(events: readonly PendingEvent[], from: Zone, to: Zone) {
   const a = events.at(-2),
