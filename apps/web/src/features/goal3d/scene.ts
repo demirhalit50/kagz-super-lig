@@ -39,6 +39,7 @@ import { crowdShow } from "./crowd-show";
 import { applyAtmosphere, CLEAR, type Atmosphere } from "./atmosphere";
 import { createBroadcastLook, type BroadcastLook, type GradeSettings } from "./broadcast-look";
 import { trackOf, type PlayFrame } from "./play-track";
+import { spillHeight } from "./spill";
 import { refereeAt, refereeRig } from "./referee";
 import { BENCH_OPENING, benchSeats, dugouts } from "./bench";
 import { moodAt } from "./finale";
@@ -764,6 +765,8 @@ export function createGoalScene(
       let cleared: ReturnType<typeof tipToCorner>;
       let tipped: Knock | undefined;
       for (const a of opts.actions) {
+        if (a.spill !== undefined && a.flight && a.reach && t > a.flight.end && t < a.spill)
+          ballHeight = spillHeight(a.reach.height, t - a.flight.end, a.spill - a.flight.end);
         if (!a.parry || !a.flight?.deflection || !a.reach) continue;
         const age = t - a.flight.end;
         if (

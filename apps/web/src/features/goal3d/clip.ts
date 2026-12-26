@@ -34,7 +34,7 @@ import {
   type Side,
 } from "@kagz/shared";
 import { interpolateFrame, lineupsAt, sentOffIds } from "@/features/match/replay";
-import { departure, playFrame, saveTime, releaseAfter, trackOf } from "./play-track";
+import { departure, playFrame, saveTime, releaseAfter, spillsOf, trackOf } from "./play-track";
 import { FOUL_LEAD } from "./staging";
 import { crossPlan, loftYaw, type Loft } from "./cross-kinds";
 
@@ -427,6 +427,8 @@ export interface ClipAction {
   loft?: Loft;
   approachPlan?: ApproachPlan;
   parry?: boolean;
+  /** Tutulamayan top savunmacının önüne seker: topun alındığı an (spill.ts). */
+  spill?: number;
   /** Aynı hücumda çelinen topa vurulan ikinci şutun olay sırası. */
   reboundShot?: number;
   /** Dalışın başladığı kaleci konumu. Duran topa geçerken kayıt erken yer değiştirebilir. */
@@ -727,6 +729,7 @@ export function alignActions(
   interval = 0.5,
 ): ClipAction[] {
   if (frames.length < 2) return actions;
+  actions = withSpills(actions, frames, interval);
   // Aynı pas için 10 oyuncu da taranabilir. Konumları her aday için yeniden üretme.
   const samples = new Map<number, PositionFrame>();
   const at = (t: number) => {
@@ -1077,6 +1080,7 @@ export function alignActions(
     let deflection = 0;
     if (
       save.parry &&
+      save.spill === undefined &&
       save.reboundShot === undefined &&
       (save.kind === "dive" || save.kind === "catch") &&
       save.reach.lateral < 0.4 &&
@@ -1119,7 +1123,8 @@ export function alignActions(
       (length + depth) / seconds < 40
         ? (depth - 0.65) * direction
         : 0;
-    save.fingertip = save.kind === "dive" && save.parry && save.reach.lateral >= 1.2;
+    save.fingertip =
+      save.kind === "dive" && save.parry && save.spill === undefined && save.reach.lateral >= 1.2;
     if (
       (kick.target || kick.delivery) &&
       !kick.target?.woodwork &&
@@ -1439,7 +1444,9 @@ export function alignActions(
           }
           return n;
         };
-        const straight = !["placed", "finesse", "curl", "outside"].includes(a.technique.kind);
+        const straight = !["placed", "finesse", "curl", "outside", "trivela"].includes(
+          a.technique.kind,
+        );
         path.bend = fair(clearLane(path.bend, straight, touched));
         a.technique.bend = path.bend;
       }
@@ -1599,6 +1606,36 @@ export function alignActions(
       a.reactAt = Math.min(a.reactAt ?? a.t, Math.max(hit - 0.6, a.flight.release + 0.12));
   }
   return aligned;
+}
+
+/** Seken topta kaleci topu iter; kayıttaki elle dağıtımı oynanmaz. */
+function withSpills(actions: ClipAction[], frames: PositionFrame[], interval: number) {
+  const spills = spillsOf(frames, interval);
+  if (!spills.length) return actions;
+  return actions.flatMap((a): ClipAction[] => {
+    if (a.slot === 0 && (KICKS.has(a.kind) || a.kind === "keeperThrow")) {
+      const at = a.t + ACTION_LEAD[a.kind];
+      const s = spills.find(
+        (p) => p.keeper.side === a.side && at > p.hit - 0.4 && at < Math.max(p.until, p.hit + 2.2),
+      );
+      if (!s) return [a];
+      if (s.clear === undefined) return [];
+      // Topu kalecinin yerine savunmacı uzaklaştırır.
+      const kind = a.kind === "kickLong" ? "kickLong" : "kick";
+      const { slot } = s.receiver;
+      return [
+        {
+          ...a,
+          kind,
+          slot,
+          t: s.clear - ACTION_LEAD[kind],
+          ...(kind === "kick" ? { passTarget: s.mate } : {}),
+        },
+      ];
+    }
+    const s = a.shotSeq === undefined ? undefined : spills.find((p) => p.seq === a.shotSeq);
+    return [s ? { ...a, parry: true, spill: s.met } : a];
+  });
 }
 
 /** Vuruşun başlattığı havadan uçuş. */

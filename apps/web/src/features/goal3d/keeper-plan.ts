@@ -37,7 +37,8 @@ export function planIntervention(
     // içiyle itme, tam uzanma sınırında parmak ucuyla yön verme.
     if (width > 1.12) {
       style =
-        width >= 2.12 || (a.fingertip && (seed > 0.65 || Math.abs(a.saveOrigin.z) < 0.15))
+        a.spill === undefined &&
+        (width >= 2.12 || (a.fingertip && (seed > 0.65 || Math.abs(a.saveOrigin.z) < 0.15)))
           ? "tip"
           : "palm";
       height = style === "tip" ? 1.38 + 0.58 * seed : 0.26 + 1.41 * seed;
