@@ -19,6 +19,8 @@ import {
   type Vec,
 } from "./goal-net";
 import { playFrame } from "./play-track";
+import { glance, type FramePart } from "./off-frame";
+import { strikeForce } from "./shot-kinds";
 import type { Movement } from "./spacing";
 import { driveHeight, drivePosition } from "./strike";
 
@@ -36,6 +38,10 @@ export interface Impact {
   /** Topun çizgiyi geçmesinden beri geçen maç saniyesi. */
   age: number;
   run: Catch;
+  /** Top hangi direkten girdi. */
+  frame?: FramePart;
+  /** Vuruşun şiddeti, 0–1: ağın gerilmesi, iskeletin ve kameranın sarsılması. */
+  force: number;
 }
 const runs = new Map<string, Catch>();
 
@@ -69,20 +75,26 @@ export function netImpact(
       vy = (driveHeight(path, path.end) - driveHeight(path, before)) / 0.04;
     }
     // Seyrek kayıtta çok yavaş görünen top da ağa kadar gider.
-    vd = clamp(vd, 8, 34);
+    const kick = actions.find((k) => k.variant === a.shotSeq && k.target);
+    const force = strikeForce(kick?.technique?.kind ?? kick?.kind, kick?.kick?.power ?? 0.7);
+    // Yayında top üç kat hızlı akar: ağa giriş vuruşun türüne göre gerçek sertliğini gösterir.
+    vd = clamp(Math.max(vd, lerp(8, 33, force)), 8, 34);
     const at: Vec = [
       depth,
       (a.reach?.height ?? 1) + BALL,
       clamp(end * (f.z + f.dz), 0.14 - POST_Z, POST_Z - 0.14),
     ];
-    const speed: Vec = [vd, clamp(vy, -4.5, 5), clamp(vz, -16, 16)];
-    const key = [...at, ...speed].map((n) => n.toFixed(3)).join();
+    const entry = [vd, clamp(vy, -4.5, 5), clamp(vz, -16, 16)] as const;
+    const speed: Vec = a.frame ? glance(a.frame, entry, at[2]) : entry;
+    // Direğe değen top ağa yumuşamış gelir.
+    const net = a.frame ? force * 0.35 : force;
+    const key = [...at, ...speed, net].map((n) => n.toFixed(3)).join();
     let run = runs.get(key);
     if (!run) {
       if (runs.size > 40) runs.clear();
-      runs.set(key, (run = catchBall({ at, speed })));
+      runs.set(key, (run = catchBall({ at, speed, force: net })));
     }
-    return { side: (swapped ? -1 : 1) * end, age, run };
+    return { side: (swapped ? -1 : 1) * end, age, run, frame: a.frame, force: net };
   }
 }
 
@@ -432,6 +444,7 @@ export function goalMesh(x: number, low = false) {
   ) {
     ground.position.y = pile + 0.014;
     const mine = knock?.side === side ? knock : undefined;
+    const goal = hit?.side === side ? hit : undefined;
     sway.matrix.identity();
     if (mine) {
       // Tabanı yerde sabit direğin üstü sönerek sallanır.
@@ -439,6 +452,15 @@ export function goalMesh(x: number, low = false) {
       const s = (0.034 / BAR_Y) * Math.sin(age * 34) * Math.exp(-3.4 * age);
       sway.matrix.elements[4] = s;
       if (!mine.bar) sway.matrix.elements[6] = 0.45 * s;
+    } else if (goal) {
+      // Direkten giren gol direği, ağı sonuna kadar geren gol bütün kaleyi titretir.
+      const size = goal.frame ? 0.04 : 0.022 * smoothstep(goal.force, 0.6, 1);
+      const age = goal.age - (goal.frame ? 0 : 0.09);
+      if (age > 0) {
+        const s = (size / BAR_Y) * Math.sin(age * 34) * Math.exp(-3.4 * age);
+        sway.matrix.elements[4] = s;
+        if (goal.frame === "post") sway.matrix.elements[6] = 0.6 * s;
+      }
     }
     sway.matrixWorldNeedsUpdate = true;
     const bodies: Body[] = people
@@ -446,7 +468,7 @@ export function goalMesh(x: number, low = false) {
       .filter((b) => b.d > 0.25 && b.d < BASE_D + 0.8 && Math.abs(b.z) < POST_Z + 0.8);
     if (mine && ball?.roof)
       bodies.push({ d: side * ball.x - LINE, z: side * ball.z, r: 0.3, top: 0, roof: true });
-    net.pose(hit?.side === side ? hit : undefined, bodies);
+    net.pose(goal, bodies);
   }
   return Object.assign(group, { update });
 }

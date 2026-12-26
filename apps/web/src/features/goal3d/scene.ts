@@ -1,4 +1,5 @@
 import { CHEER_SECONDS, fansCheer, mateCheer } from "./cheer";
+import { backOff, ontoPost } from "./off-frame";
 import { tipToCorner } from "./placement";
 import { setActs, setBall } from "./set-play";
 import { playingCarrier, signals } from "./intent";
@@ -13,7 +14,7 @@ import { frameGoal, goalMoment } from "./goal-moment";
 import { apart, lyingFoul, ROOM } from "./apart";
 import { replayView, type ReplayCamera } from "./replays";
 import { stride } from "./stride";
-import { ballInNet, frameKnock, goalMesh, netImpact, overRoof } from "./goal";
+import { ballInNet, frameKnock, goalMesh, netImpact, overRoof, type Knock } from "./goal";
 import { contactShadows, perimeter } from "./pitch-details";
 import { BALL_R, createBall } from "./ball";
 import { createBallFx } from "./ball-fx";
@@ -761,6 +762,7 @@ export function createGoalScene(
       // Korner olayı eldivenle aynı anda gelebilir. Çelinen topu
       // aniden çime indirmek yerine kısa bir yayla çizgi dışına taşı.
       let cleared: ReturnType<typeof tipToCorner>;
+      let tipped: Knock | undefined;
       for (const a of opts.actions) {
         if (!a.parry || !a.flight?.deflection || !a.reach) continue;
         const age = t - a.flight.end;
@@ -786,16 +788,47 @@ export function createGoalScene(
             const [cx, cz] = toWorld(...frame.ball);
             if (Math.sign(z) * cz < 0 || Math.sign(x) * cx < 41) break;
             if (Math.sign(z) * cz < 32 || Math.sign(x) * cx < 51) continue;
-            cleared = tipToCorner(
-              x,
-              z,
-              a.reach.height,
-              age,
-              span,
-              cx,
-              cz,
-              a.keeperPlan?.style === "palm" ? 1.18 : 3.95,
-            );
+            const post = ontoPost(a.shotSeq ?? 0, x, z, a.reach.height);
+            if (post && age < post.after) {
+              const u = age / post.after;
+              cleared = {
+                x: x + (post.x - x) * u,
+                z: z + (post.z - z) * u,
+                height: a.reach.height + (post.height - a.reach.height) * u,
+                blend: 1,
+              };
+            } else if (post) {
+              const since = age - post.after;
+              cleared = tipToCorner(
+                post.x,
+                post.z,
+                post.height,
+                since,
+                span - post.after,
+                cx,
+                cz,
+                1.3,
+              );
+              // Direkten önce sahaya geri seker, sonra çizgiyi geçer.
+              if (cleared) cleared.x -= Math.sign(x) * backOff(since);
+              tipped = {
+                t: t - since,
+                side: Math.sign(x) * (swapped ? -1 : 1),
+                bar: false,
+                z: Math.abs(post.z),
+                fall: [],
+              };
+            } else
+              cleared = tipToCorner(
+                x,
+                z,
+                a.reach.height,
+                age,
+                span,
+                cx,
+                cz,
+                a.keeperPlan?.style === "palm" ? 1.18 : 3.95,
+              );
             break;
           }
         }
@@ -873,7 +906,7 @@ export function createGoalScene(
       }
       const acts = track ? setActs(track, frame, t, !!swapped) : undefined;
       const hit = netImpact(opts.actions, t, swapped);
-      const knock = frameKnock(movement, t, record.t - t, swapped);
+      const knock = tipped ?? frameKnock(movement, t, record.t - t, swapped);
       const roof = knock && overRoof(knock, t, ballHeight);
       if (roof) ballHeight = roof.height;
       if (hit) [bx, ballHeight, bz] = ballInNet(hit, bx, ballHeight, bz);
@@ -1396,6 +1429,10 @@ export function createGoalScene(
         camera.updateProjectionMatrix();
       }
       camera.position.copy(camPos);
+      // Ağı patlatan golde kamera bir an sarsılır.
+      const thump = hit && hit.age > 0.08 ? Math.max(hit.force - 0.55, hit.frame ? 0.25 : 0) : 0;
+      if (thump > 0 && live)
+        aim.y += 0.55 * thump * Math.sin((hit!.age - 0.08) * 26) * Math.exp(-4 * (hit!.age - 0.08));
       camera.lookAt(aim);
       sky?.position.copy(camera.position);
       {
