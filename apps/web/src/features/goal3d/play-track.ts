@@ -1,3 +1,4 @@
+import { keeperCut, showCut, type CutInside } from "./finishing";
 import { GATHER, planCorner, stageCorner, type CornerScene } from "./corner-scene";
 import { planThrows, stageThrow, type ThrowScene } from "./throw-in";
 import {
@@ -75,6 +76,7 @@ interface SetPiece {
   corner?: CornerScene;
 }
 export interface Track {
+  cuts?: CutInside[];
   /** Her kayıtta topu ayağında tutan oyuncu (0–21), yoksa −1. */
   holder: Int8Array;
   /** `i`–`i+1` aralığındaki uçuş (`legs` sırası); topu taşıyan varsa −1. */
@@ -412,6 +414,25 @@ export function trackOf(frames: PositionFrame[], interval: number): Track {
       (k, side, id) =>
         lineupsAt(lineups, events as MatchEvent[], k)?.[side].find((p) => p.playerId === id)?.slot,
     );
+  if (lineups)
+    track.cuts = events.flatMap((e, i) => {
+      const p = events[i - 1];
+      if (
+        !e.side ||
+        e.type !== "shot" ||
+        e.shotKind !== "foot" ||
+        p?.side !== e.side ||
+        p.type !== "pass" ||
+        p.targetPlayerId !== e.playerId ||
+        e.t - p.t < 3.6
+      )
+        return [];
+      const slot = lineupsAt(lineups, events as MatchEvent[], i)?.[e.side].find(
+        (a) => a.playerId === e.playerId,
+      )?.slot;
+      const cut = slot ? keeperCut(frames, interval, e.side, slot, e.t) : undefined;
+      return cut ? [cut] : [];
+    });
   tracks.set(frames, track);
   // İkililer, öteki sahneler yerleştikten sonra o karelerin üstüne kurulur.
   track.encounters = planEncounters(track, frames, interval, events, lineups, (t) =>
@@ -936,6 +957,7 @@ export function playFrame(frames: PositionFrame[], t: number, interval = 0.5): P
     const w = 1 - smooth(grip.t + 0.35 * (grip.until - grip.t), grip.until, t);
     out.ball = [out.ball[0] + w * grip.dx, out.ball[1] + w * grip.dy];
   }
+  if (track.cuts) for (const c of track.cuts) if (t > c.start && t < c.end) showCut(c, out, t);
   applySpills(track.spills, out, t, f);
   const holds = active(track.holds, clock);
   // Düdükte saha hareketlerini dondur, maç sonu sahnesini onların üstünde oynat.

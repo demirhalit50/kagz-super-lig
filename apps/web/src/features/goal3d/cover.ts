@@ -320,8 +320,11 @@ function closeDown(
       next.t <= second ||
       !pass.side ||
       next.side !== pass.side ||
-      next.type !== "shot" ||
-      next.shotKind !== "foot"
+      !(
+        (next.type === "shot" && next.shotKind === "foot") ||
+        next.type === "dribble" ||
+        next.type === "pass"
+      )
     )
       continue;
     const attacker =
@@ -347,7 +350,7 @@ function closeDown(
       x = f[team][a]!,
       y = f[team][a + 1]!;
     const depth = dir === 1 ? L - x : x;
-    if (depth < 30 || depth > 245 || Math.abs(y - MID) > 195) continue;
+    if (depth < 30 || depth > 300 || Math.abs(y - MID) > 195) continue;
     const off = sentOffIds(events, i);
     let best = 135,
       marker = 0;
@@ -365,6 +368,7 @@ function closeDown(
       }
     }
     if (!marker) continue;
+    // Pası kovalayan ilk oyuncudan bağımsız olarak savunma hattı iç omzu kapatır.
     const shoulder = Math.sign(f[side][marker + 1]! - y) || dir;
     plans.push({ team, side, dir, a, marker, shoulder, start: pass.t, end: next.t });
   }
@@ -584,19 +588,31 @@ export function planCover(
       const sign = swapped ? -1 : 1;
       const x = view[team][a]!,
         y = view[team][a + 1]!;
-      const dx = x + sign * dir * 10 - view[side][j]!;
-      const dy = y + sign * shoulder * 12 - view[side][j + 1]!;
+      const depth = sign * dir === 1 ? L - x : x;
+      const front = clamp((depth - 65) / 140, 0, 1);
+      const dx = x + sign * dir * (8 + 9 * front) - view[side][j]!;
+      const dy = y + sign * shoulder * (9 + 4 * front) - view[side][j + 1]!;
       const gap = Math.hypot(dx, dy);
       // Tempo sınırlı. Şut ve blok öncesi kayda kesintisiz dön.
-      const u = clamp((t - start) / 1.65, 0, 1),
-        v = clamp((end - t - 0.24) / 1.5, 0, 1);
+      const u = clamp((t - start) / 1.32, 0, 1),
+        v = clamp((end - t - 0.08) / 1.1, 0, 1);
       const free = 1 - staged(scenes, side, j / 2, t);
       const w =
         Math.min(u * u * (3 - 2 * u), v * v * (3 - 2 * v)) *
         free *
-        Math.min(1, 60 / Math.max(gap, 1));
-      view[side][j] = clamp(view[side][j]! + dx * w, 1, L - 1);
-      view[side][j + 1] = clamp(view[side][j + 1]! + dy * w, 1, W - 1);
+        Math.min(1, 55 / Math.max(gap, 1));
+      // Temasta omuzdan diğer yana geçme ve takım arkadaşının üstüne basma.
+      let room = 1;
+      for (let m = 0; m < 22; m += 2) {
+        if (m === j) continue;
+        const near = Math.hypot(
+          view[side][m]! - view[side][j]! - dx * w,
+          view[side][m + 1]! - view[side][j + 1]! - dy * w,
+        );
+        room = Math.min(room, clamp((near - 4) / 10, 0, 1));
+      }
+      view[side][j] = clamp(view[side][j]! + dx * w * room, 1, L - 1);
+      view[side][j + 1] = clamp(view[side][j + 1]! + dy * w * room, 1, W - 1);
     }
     return view;
   };

@@ -386,6 +386,15 @@ export function chooseKind(s: StrikeContext, hurry: number): StrikeKind {
     return "chip";
   // Altıpas tek bir teknik değil. Yetişme hamlesiyle ayarlanmış bitirişi ayır.
   if (!s.penalty && range < 7.2) {
+    // Kaleyi karşıdan gören sakin oyuncu yanından gelen topun yönünü değiştirir.
+    if (
+      s.angle < 0.12 &&
+      Math.abs(s.lateral) > 0.6 &&
+      s.speed < 2.6 &&
+      s.nearest > 2 &&
+      s.height < 1.2
+    )
+      return "tap";
     if (range < 2.4 || s.distance < 1.8 || (s.speed < 2.5 && seed > 0.84 && s.height < 1.2))
       return "tap";
     if (s.height > 1.32 && s.power > 0.72) return "instep";

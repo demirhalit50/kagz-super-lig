@@ -1,3 +1,4 @@
+import { releaseLead } from "./finishing";
 import type { Cheer } from "./cheer";
 import { planIntervention, openFinish, type KeeperPlan } from "./keeper-plan";
 import {
@@ -461,7 +462,7 @@ export interface ClipAction {
   /** Vuruşta temas noktası ve ilk 400 ms için kayıtlı yer değiştirme. */
   launch?: { x: number; z: number; dx: number; dz: number };
   /** Rakibin ayağından çıkıştan önce açı kapatma adımı. */
-  closeDown?: { release: number; step: number; hold?: number };
+  closeDown?: { release: number; step: number; hold?: number; lead?: number };
   /** Yana uzanıp tek eldivenin ucuyla çeldiği şut. */
   fingertip?: boolean;
   flight?: ShotPath;
@@ -1001,6 +1002,24 @@ export function alignActions(
         t: Math.min(original.t, hit - 0.2 - lead),
       };
     }
+    if (
+      kick.kind === "strike" &&
+      kick.target &&
+      !kick.target.block &&
+      !kick.target.woodwork &&
+      !rebounds.has(save.shotSeq) &&
+      kick.launch
+    ) {
+      const early = releaseLead(
+        at,
+        kick.side,
+        kick.slot,
+        kick.t + lead,
+        save.lineAt ?? hit,
+        kick.position,
+      );
+      if (early > 0) kick = aligned[index] = { ...kick, t: kick.t - early };
+    }
     const release = kick.t + lead;
     const seconds = hit - release;
     const [x, z] = toWorld(...at(release).ball);
@@ -1075,10 +1094,23 @@ export function alignActions(
     // Yakın şutta kaleci yüzünü rakibe döner ve vuruştan önce küçük adımla
     // açıyı kapatır. Uzanma yönü ancak top ayaktan ayrıldıktan sonra seçilir.
     const distance = gap(at(release), spot(at(release), save));
-    if (!second && distance > 1.3 && distance < 8.5 && kick.kind === "strike") {
+    if (!second && distance > 1.3 && distance < 11 && kick.kind === "strike") {
+      const free = at(release)[save.side];
+      let screen = Infinity;
+      for (let j = 2; j < free.length; j += 2) {
+        const [sx, sz] = toWorld(free[j]!, free[j + 1]!);
+        const u = ((sx - x) * (keeperX - x) + (sz - z) * (keeperZ - z)) / (distance * distance);
+        if (u > 0 && u < 1)
+          screen = Math.min(
+            screen,
+            Math.hypot(sx - x - u * (keeperX - x), sz - z - u * (keeperZ - z)),
+          );
+      }
+      const clear = screen > 1.4;
       save.closeDown = {
         release,
-        step: Math.min(1.45, (distance - 1.3) * 0.48, (8.5 - distance) * 0.56),
+        step: Math.min(clear ? 1.78 : 0.72, (distance - 1.3) * 0.45, (11 - distance) * 0.47),
+        lead: clear ? 0.94 : 0.62,
       };
     }
     if (length < 2 || end <= release || length / (end - release) > 48) continue;

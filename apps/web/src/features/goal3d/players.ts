@@ -1398,12 +1398,15 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
             a.side === o.side &&
             a.slot === o.slot &&
             a.closeDown &&
-            t >= a.closeDown.release - 0.62 &&
+            t >= a.closeDown.release - (a.closeDown.lead ?? 0.62) &&
             t < a.t,
         );
         if (incoming?.closeDown) {
           const { release, step } = incoming.closeDown;
-          football.closeDown(smooth(release - 0.62, Math.min(release, incoming.t), t), step);
+          football.closeDown(
+            smooth(release - (incoming.closeDown.lead ?? 0.62), Math.min(release, incoming.t), t),
+            step,
+          );
         } else {
           football.setKeeper(posture.ready, t, initialStride, facing - yaw, ball.y, ballDist);
           if (!directional) football.shuffle(stride, speed, Math.sin(heading - yaw), ready);
