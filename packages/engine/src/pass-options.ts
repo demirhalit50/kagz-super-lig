@@ -1,3 +1,4 @@
+import { breakAdvantage } from "./pass-context";
 import type { Attributes, TeamInstructions } from "@kagz/shared";
 import type { PersonalStyle } from "./play-style";
 import { attackSpot, defendSpot, personalAt, pickSlot, type TeamState } from "./team";
@@ -40,6 +41,8 @@ function passSense(
   to: Zone,
   seconds: number | undefined,
   transition: boolean,
+  repeated: boolean,
+  advantage: boolean,
 ) {
   const P = MODEL.receiver;
   const [u, v] = attackSpot(A, i, x);
@@ -99,6 +102,22 @@ function passSense(
   if (room < 16) sense *= 0.28 + (0.72 * room) / 16;
   if (pressure > 25 && to.band >= 1 && vx < -8 && !(transition && A.ins.transition === "hold"))
     sense *= 1 - 0.55 * unit((-vx - 8) / 14);
+  // Baskı altında duvar pası çıkış olabilir. Boşta ise üçüncü oyuncuyu ara.
+  if (repeated && pressure > 16) sense *= 0.08;
+  if (pressure < 16 && lane > 6.25 && room > 12 && length < 17 && run < 8) sense *= 1.55;
+  // Sayısal üstünlükte açık, yetişilebilir çapraz destek. Kapalı
+  // hatta ya da geride kal talimatında ileri pası zorlama.
+  if (
+    advantage &&
+    vx > 3 &&
+    Math.abs(vy) > 4 &&
+    Math.abs(vy) < 18 &&
+    room > 9 &&
+    lane > 4 &&
+    wait < 0.3 &&
+    !staysBack(A.ins, personalAt(A, i), A.slots[i]!)
+  )
+    sense *= 1.85;
   return sense;
 }
 
@@ -114,6 +133,8 @@ export function openPlayReceiver(
   transition: boolean,
   rng: Rng,
   seconds?: number,
+  repeated = false,
+  counter = false,
 ) {
   const ins = A.ins;
   const weights = A.attackWeights[zoneKey(to)]!;
@@ -134,10 +155,26 @@ export function openPlayReceiver(
   const split =
     forward && !keep && (release || (ins.finalThird === "throughBall" && from.band >= 2));
   const [x, y] = zoneCenter(from);
+  const advantage =
+    counter && to.band < 4 && !keep && to.band >= from.band && breakAdvantage(A, D, x, y, holder);
   const sensible = weights.slice();
   for (let i = 1; i < 11; i++)
     if (to.band < 4 && i !== holder && weights[i])
-      sensible[i] = weights[i]! * passSense(A, D, i, holder, x, y, to, seconds, transition);
+      sensible[i] =
+        weights[i]! *
+        passSense(
+          A,
+          D,
+          i,
+          holder,
+          x,
+          y,
+          to,
+          seconds,
+          transition,
+          repeated && i === previous,
+          advantage,
+        );
   if (!A.strength || (!wall && !split)) return pickSlot(sensible, rng, holder);
   const passer = A.attrs[holder]!;
   const vision = deliverySkill(passer);

@@ -1,3 +1,4 @@
+import { repeatLink } from "./pass-context";
 import { openPlayReceiver } from "./pass-options";
 import type { Side, Woodwork } from "@kagz/shared";
 import {
@@ -1106,6 +1107,8 @@ function pass(c: MatchContext, deadBall = false): void {
       c.inTransition,
       c.rng,
       deadBall ? undefined : duration,
+      !deadBall && previous > 0 && repeatLink(c.pending, from, to),
+      !deadBall && c.onCounter,
     );
     const passerSlot = c.holder;
     emit(c, "pass", c.pos, c.holder, { target: receiver });
