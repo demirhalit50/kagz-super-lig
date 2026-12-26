@@ -1,3 +1,4 @@
+import { meetingPoint } from "./meeting";
 import { deliverySkill, runSkill, staysBack } from "./pass-options";
 import { openLane, supportDistance, throughDistance } from "./space-run";
 import type { ConditionSample, PositionFrame, Side, TeamInstructions } from "@kagz/shared";
@@ -880,7 +881,15 @@ export function simulateMovement(
             const gx = ex - px[target]!;
             const gy = ey - py[target]!;
             const gap = len(gx, gy);
+            // Açık oyunda alıcı çok uzaktaysa bütün pas süresini bekleme.
+            // Kalan uçuş süresine uygun buluşmayı aşağıda çöz.
+            const waitForRun =
+              k.speed !== BALL_SPEED.pass ||
+              phase !== "open" ||
+              shotFollows(kIdx) ||
+              (now + dt <= start + 1.1 && now + dt + Math.max(0.42, flightT) < k.t - 0.16);
             if (
+              waitForRun &&
               gap > CONTROL &&
               gap > REACH_MARGIN * reachIn(target, flightT, gx / gap, gy / gap) + CONTROL
             ) {
@@ -1031,6 +1040,40 @@ export function simulateMovement(
               ky = oy - (gy / gap) * shift;
             }
           }
+          // Geriye koşan alıcıyı duruyor varsayma. Kesilen pasta da savunmacı
+          // top geçtikten sonra değil, uçuşun sonunda erişebilmeli.
+          if (
+            stepping &&
+            phase === "open" &&
+            kspeed === BALL_SPEED.pass &&
+            !k.stray &&
+            holder >= 0 &&
+            target % 11 !== 0 &&
+            !shotFollows(kIdx) &&
+            gap > CONTROL
+          ) {
+            for (let n = 0; n < 4; n++) {
+              const span = (linkAt ?? arrival(len(kx - bx, ky - by))) - t0;
+              const [mx, my] = meetingPoint(
+                px[target]!,
+                py[target]!,
+                vx[target]!,
+                vy[target]!,
+                speed[target]! * fatigue[target]!,
+                accel[target]!,
+                kx,
+                ky,
+                Math.max(0, span),
+                dt,
+                ARRIVE,
+              );
+              const miss = len(kx - mx, ky - my);
+              if (miss < 0.8) break;
+              const keep = 0.55 / miss;
+              kx = clamp(mx + (kx - mx) * keep, 0.5, L - 0.5);
+              ky = clamp(my + (ky - my) * keep, 0.3, W - 0.3);
+            }
+          }
           // Top alıcıya doğru kaydıysa alıcı onu motorun noktasına taşır (bkz. `carryTarget`).
           if (!k.stray) spot = [ox, oy];
         }
@@ -1119,7 +1162,18 @@ export function simulateMovement(
           ...(loftApex(kspeed, d) > 0 ? { apex: loftApex(kspeed, d) } : {}),
           ...(via && bounceTo ? { z1: via.z, bounce: bounceTo } : {}),
           touch,
-          ...(oneTouch || linkAt !== undefined ? { drop: true } : {}),
+          ...(oneTouch ||
+          linkAt !== undefined ||
+          (kspeed === BALL_SPEED.pass &&
+            !k.stray &&
+            !via &&
+            holder >= 0 &&
+            target >= 0 &&
+            holder < 11 !== target < 11 &&
+            k.phase === "open" &&
+            phase === "open")
+            ? { drop: true }
+            : {}),
         };
         if (k.block && !k.block.back && via && bounceTo) {
           // Korner için auta seken top: sıradaki duran topa (korner) kadar çizgiyi geçsin.
@@ -1285,7 +1339,8 @@ export function simulateMovement(
     const next = keyframes[kIdx];
     if (!next || next.place || next.speed === undefined || next.via || next.block) return -1;
     if (next.phase !== "open" || next.side === possSide || next.speed >= BALL_SPEED.shot) return -1;
-    if (startOf(next, prevKeyT) - now > CUT_LOOKAHEAD) return -1;
+    const look = next.speed === BALL_SPEED.pass ? CUT_LOOKAHEAD + 0.6 : CUT_LOOKAHEAD;
+    if (startOf(next, prevKeyT) - now > look) return -1;
     return holderIdx(next.side, next.holder);
   };
 
@@ -1905,6 +1960,56 @@ export function simulateMovement(
           ? COUNTER_RUN[tIns.transition ?? "balanced"]
           : 0;
 
+      // Kanattaki alıcıya aynı çizgiye yığılmadan iç koridordan
+      // bir üçüncü oyuncu eşlik etsin. Önceden atanmış koşuyu ezme.
+      let third = -1,
+        thirdX = 0,
+        thirdY = 0,
+        wingX = 0,
+        wingY = 0;
+      if (
+        inPos &&
+        ph === "open" &&
+        !brawl &&
+        holder >= 0 &&
+        receiverNext >= 0 &&
+        next?.speed === BALL_SPEED.pass &&
+        !next.stray &&
+        next.phase === "open"
+      ) {
+        const [ex, ey] = landingOf(kIdx);
+        const depth = home ? ex / L : 1 - ex / L,
+          width = home ? ey / W : 1 - ey / W;
+        if (depth > 0.33 && depth < 0.88 && Math.abs(width - 0.5) > 0.21) {
+          wingX = depth;
+          wingY = width;
+          thirdX = depth + (counterRun > 0 ? 0.055 : -0.04);
+          thirdY =
+            width + (width > 0.5 ? -1 : 1) * (tIns.fullBackRuns === "underlap" ? 0.25 : 0.17);
+          let best = 19;
+          for (let z = base + 1; z < base + 11; z++) {
+            if (
+              z === holder ||
+              z === receiverNext ||
+              z === giveGo ||
+              now >= offAt[z]! ||
+              runTo[z]! >= 0 ||
+              duelOf[z] ||
+              !freeToRun(z, side) ||
+              shapes[side].slots[z - base]!.x < 0.34
+            )
+              continue;
+            const gap = len(
+              (home ? thirdX : 1 - thirdX) * L - px[z]!,
+              (home ? thirdY : 1 - thirdY) * W - py[z]!,
+            );
+            if (gap < best) {
+              third = z;
+              best = gap;
+            }
+          }
+        }
+      }
       for (let slot = 0; slot < 11; slot++) {
         const idx = base + slot;
         // Oyunda işi olan tam hızla koşar (bkz. `move`); ötekiler yerine tempoyla gider.
@@ -1999,6 +2104,30 @@ export function simulateMovement(
             const tau = clamp(len(px[idx]! - bx, py[idx]! - by) / speed[idx]!, 0, 1.5) * LEAD;
             lead = [bx + rvx * tau, by + rvy * tau];
           }
+          // Pası hazırlarken yakın rakiple top arasına gir. Yalnız top
+          // ayaktayken ve sonraki kayıt açık oyun yer pasıysa.
+          if (
+            stay &&
+            ph === "open" &&
+            next?.speed === BALL_SPEED.pass &&
+            !next.stray &&
+            !next.place &&
+            next.phase === "open" &&
+            !duelOf[idx]
+          ) {
+            const baseOpp = home ? 11 : 0;
+            let closest = 3.8;
+            for (let z = baseOpp + 1; z < baseOpp + 11; z++) {
+              if (now >= offAt[z]!) continue;
+              const dx = holdX - px[z]!,
+                dy = holdY - py[z]!,
+                d = len(dx, dy);
+              if (d < 0.1 || d >= closest) continue;
+              closest = d;
+              const slip = Math.min(0.95, (3.8 - d) * 0.45);
+              stay = [holdX + (slip * dx) / d, holdY + (slip * dy) / d];
+            }
+          }
           const [ax, ay] =
             ct ?? stay ?? lead ?? (holder < 0 && flight ? [flight.ex, flight.ey] : [bx, by]);
           tx[idx] = clamp(ax, 0.5, L - 0.5);
@@ -2037,8 +2166,12 @@ export function simulateMovement(
         if (idx === receiverNext) {
           // Pas gelmeden önce boşa koşu: topun gideceği yere.
           const next = keyframes[kIdx]!;
-          tx[idx] = clamp(next.x / 10, 0.5, L - 0.5);
-          ty[idx] = clamp(next.y / 10, 0.3, W - 0.3);
+          const [x, y] =
+            next.speed === BALL_SPEED.pass && ph === "open"
+              ? landingOf(kIdx)
+              : [next.x / 10, next.y / 10];
+          tx[idx] = clamp(x, 0.5, L - 0.5);
+          ty[idx] = clamp(y, 0.3, W - 0.3);
           continue;
         }
         const duelNow = duelOf[idx];
@@ -2076,7 +2209,15 @@ export function simulateMovement(
           continue;
         }
         if (ph === "kickoff" || ph === "goal") {
-          const [rx, ry] = kickoffRel(side, slot, false, ps);
+          // Santra sonrası hemen baskıya gidecek oyuncu çemberin kendi tarafında bekler.
+          const restart = next?.phase === "kickoff" ? next.t : prevKeyT;
+          const press =
+            !inPos &&
+            slot > 0 &&
+            duels[duelPtr]?.idx === idx &&
+            duels[duelPtr]!.t >= restart &&
+            duels[duelPtr]!.t <= restart + 3;
+          const [rx, ry] = press ? ([0.405, 0.5] as const) : kickoffRel(side, slot, false, ps);
           setTarget(idx, home, rx, ry);
           continue;
         }
@@ -2111,8 +2252,19 @@ export function simulateMovement(
         }
         rx += 0.012 * noiseX[idx]!;
         ry += 0.02 * noiseY[idx]!;
-        const run = inPos && ph === "open" ? offBallRun(idx, side, s, ry, rbx, rby, now) : null;
-        if (run) {
+        // Bek, top çizgiye varmadan bindirmeye başlar. İçten bindirmede
+        // üçüncü adam bekle aynı şeride girmesin.
+        const flankRun =
+          wingX > 0 && s.x <= FULLBACK_SLOT.maxX && Math.abs(s.y - 0.5) >= FULLBACK_SLOT.minY;
+        const run =
+          inPos && ph === "open"
+            ? offBallRun(idx, side, s, ry, flankRun ? wingX : rbx, flankRun ? wingY : rby, now)
+            : null;
+        if (idx === third) {
+          rx = thirdX;
+          ry = thirdY;
+          rush[idx] = 1;
+        } else if (run) {
           [rx, ry] = run;
           rush[idx] = 1;
         }
@@ -2248,11 +2400,29 @@ export function simulateMovement(
       }
       let vmax = speed[idx]! * fatigue[idx]! * p;
       if (idx === holder) vmax *= carry[idx]!;
+      // Temas noktasına son adımda tam hızla dalıp topu geçme.
+      // Bir sonraki hız değişiminde durabilecek mesafeyi bırak.
+      let approach = vmax;
+      if (
+        open &&
+        flight?.receiver === idx &&
+        !flight.fetch &&
+        !flight.apex &&
+        !flight.bounce &&
+        flight.t1 > now - dt &&
+        d2 > 0
+      ) {
+        const brake = accel[idx]! * dt * 0.5;
+        approach = Math.min(
+          vmax,
+          Math.sqrt(brake * brake + 2 * accel[idx]! * Math.sqrt(d2)) - brake,
+        );
+      }
       let ax = -cvx;
       let ay = -cvy;
       if (d2 >= 1e-4) {
         const dist = Math.sqrt(d2);
-        const desired = (dist * invArrive < vmax ? dist * invArrive : vmax) / dist;
+        const desired = Math.min(dist * invArrive, approach) / dist;
         ax += dx * desired;
         ay += dy * desired;
       }

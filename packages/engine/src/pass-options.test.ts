@@ -4,8 +4,8 @@ import { openPlayReceiver, staysBack, runSkill, deliverySkill } from "./pass-opt
 import { openLane, supportDistance, throughDistance } from "./space-run";
 import { Rng } from "./rng";
 import { makeBalancedTeams } from "./test-helpers";
-import { buildTeam, pickReceiver } from "./team";
-import { zoneKey } from "./zones";
+import { attackSpot, buildTeam, pickReceiver } from "./team";
+import { zoneCenter, zoneNearest, zoneKey } from "./zones";
 
 const short = { ...DEFAULT_INSTRUCTIONS, passingStyle: 1, tempo: 5 };
 const through = { ...DEFAULT_INSTRUCTIONS, finalThird: "throughBall" as const };
@@ -80,4 +80,78 @@ describe("Verkaç ve ara pası", () => {
     expect(throughDistance(through, 12, 0.2, 1, 1, false)).toBe(0);
     expect(throughDistance({ ...through, transition: "hold" }, 12, 0.7, 1, 1, true)).toBe(0);
   });
+});
+
+describe("Açık oyunda pası karşılama", () => {
+  it("kısa sürede hücum bandına yetişebilen koşuyu arar, ek kura tüketmez", () => {
+    const a = team();
+    const to = { band: 3, lane: 1 } as const;
+    const x = zoneCenter(zone)[0];
+    function run(seconds?: number) {
+      const rng = new Rng("koşu");
+      let metres = 0;
+      for (let n = 0; n < 1000; n++) {
+        const i = openPlayReceiver(a, opp, zone, to, 7, -1, false, rng, seconds);
+        const [u, v] = attackSpot(a, i, x);
+        const [tx, ty] = zoneNearest(to, u, v);
+        metres += Math.sqrt(((tx - u) * 105) ** 2 + ((ty - v) * 68) ** 2);
+      }
+      return { distance: metres / 1000, next: rng.next() };
+    }
+    const restart = run(),
+      early = run(2.5),
+      patient = run(5);
+    expect(early.next).toBe(restart.next);
+    expect(patient.next).toBe(restart.next);
+    expect(early.distance).toBeLessThan(patient.distance);
+    expect(early.distance).toBeLessThan(restart.distance);
+  });
+  it("son bantta şut adayını değiştirmez", () => {
+    const a = team(),
+      old = new Rng("ceza"),
+      now = new Rng("ceza");
+    const to = { band: 4, lane: 1 } as const;
+    for (let n = 0; n < 200; n++) {
+      expect(openPlayReceiver(a, opp, zone, to, 7, 6, true, now, 2.5)).toBe(
+        openPlayReceiver(a, opp, zone, to, 7, 6, true, old),
+      );
+    }
+  });
+  it("tek kalan destek uzakta bile olsa topu kendisine veya oyundan çıkana göndermez", () => {
+    const a = team();
+    const weights = a.attackWeights[zoneKey(zone)]!;
+    const saved = weights.slice();
+    const rng = new Rng("tek");
+    try {
+      weights.fill(0);
+      weights[7] = 10;
+      weights[1] = 1;
+      expect(openPlayReceiver(a, opp, zone, zone, 7, 6, false, rng, 1)).toBe(1);
+    } finally {
+      weights.splice(0, weights.length, ...saved);
+    }
+  });
+});
+
+it("karşılama noktasındaki markajı görür, ihraç edilen savunmacıyı saymaz", () => {
+  const a = team(),
+    d = buildTeam(away!, "away");
+  const to = { band: 3, lane: 1 } as const;
+  const [x] = zoneCenter(zone);
+  const [tx, ty] = zoneNearest(to, ...attackSpot(a, 9, x));
+  d.slots = d.slots.map((p, i) =>
+    i === 1
+      ? { ...p, x: 1 - tx - 0.02 * (d.ins.defensiveLine - 3), y: 0.5 + (0.5 - ty) / 0.82 }
+      : p,
+  );
+  const count = (blocked: boolean, seconds?: number) => {
+    d.sentOffAt[1] = blocked ? Infinity : 0;
+    const rng = new Rng("markaj");
+    let hits = 0;
+    for (let k = 0; k < 1500; k++)
+      if (openPlayReceiver(a, d, zone, to, 7, -1, false, rng, seconds) === 9) hits++;
+    return hits;
+  };
+  expect(count(true, 3)).toBeLessThan(count(false, 3));
+  expect(count(true, 3)).toBeLessThan(count(true));
 });

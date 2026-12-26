@@ -23,7 +23,7 @@ export const FOUL_LEAD = 0.3;
 const FOUL_GAP = 8.5;
 /** Faulü yapan rakibine yetişirken en çok bu hızla koşar (dm/sn) ve en erken bu kadar önce başlar. */
 const SPRINT = 76;
-const EARLIEST = 8;
+const EARLIEST = 13;
 /** Faule uğrayanın yerde kaldığı ve oyuna karıştığı süre (sn). */
 const DOWN = 5;
 const BACK_UP = 3.5;
@@ -150,6 +150,13 @@ export function foulScenes(
         last = q;
       }
       if (top <= SPRINT) break;
+    }
+    // Sonraki faulün koşusu santra dizilişini bozmamalı.
+    for (let j = i - 1; j >= 0 && events[j]!.t > t - reach; j--) {
+      if (events[j]!.type === "kickoff" && events[j]!.t < t) {
+        reach = Math.max(0.1, t - events[j]!.t);
+        break;
+      }
     }
     // Oyun hemen başlıyorsa sahne kısalır.
     const next = events

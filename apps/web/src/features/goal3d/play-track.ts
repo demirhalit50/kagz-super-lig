@@ -331,6 +331,7 @@ export function trackOf(frames: PositionFrame[], interval: number): Track {
   planLofts(cleared, frames, interval, events);
   const kicks = freeKickWalls(frames, interval, events, lineups, track.legs, track.setPieces);
   track.walls = kicks.walls;
+
   const goals = live
     ? goalParties(frames, interval, events, lineups)
     : { parties: [], holds: [] as Hold[] };
@@ -440,6 +441,8 @@ function setPieces(
     while (index < track.legs.length && track.legs[index]!.a.t < e.t - 0.6) index++;
     for (let i = index; i < track.legs.length && track.legs[i]!.a.t <= limit; i++) {
       const { a, b, fetch } = track.legs[i]!;
+      // Devre düdüğünde kesilen serbest vuruşu ikinci yarı santrasına bağlama.
+      if (events.slice(k + 1, k + 6).some((v) => v.type === "halfTime" && v.t <= b.t)) break;
       const dx = b.x - a.x;
       const dy = b.y - a.y;
       const length = Math.hypot(dx, dy);
@@ -878,7 +881,9 @@ export function playFrame(frames: PositionFrame[], t: number, interval = 0.5): P
   }
   applySpills(track.spills, out, t, f);
   const holds = active(track.holds, clock);
-  applyHolds(holds, out, clock, f);
+  // Düdükte saha hareketlerini dondur, maç sonu sahnesini onların üstünde oynat.
+  const finished = track.finale && clock > track.finale.t;
+  if (!finished) applyHolds(holds, out, clock, f);
   applyEncounters(ongoing(track.encounters, t), out, t);
   applyShades(track.shades, out, t);
   out.t = clock;
@@ -886,6 +891,7 @@ export function playFrame(frames: PositionFrame[], t: number, interval = 0.5): P
   const corner = track.corners.find((c) => t > c.from - GATHER && t < c.land + 1.6);
   if (corner) stageCorner(corner, out, t, holds);
   for (const s of track.throws) if (t > s.start && t < s.end) stageThrow(s, out, t, holds);
+  if (finished) applyHolds(holds, out, clock, f);
   return out;
 }
 
