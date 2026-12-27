@@ -108,6 +108,12 @@ export function PlayerPage() {
             )}
           </div>
           <div className="mt-2">
+            <div className="manager-skill">
+              <b>{player.currentAbility} MY</b>
+              <span>
+                Potansiyel {player.potentialRange.min}–{player.potentialRange.max}
+              </span>
+            </div>
             <ShareCardButton player={player} club={club ?? null} />
           </div>
         </div>

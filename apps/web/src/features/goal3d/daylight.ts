@@ -53,7 +53,7 @@ export function daylight(mat: THREE.MeshStandardMaterial) {
         `
       vec3 world=pitchPosition();
       float shelter=roofShade(world)*uShelter;
-      outgoingLight*=mix(vec3(1.),vec3(.48,.56,.71),shelter);
+      outgoingLight*=mix(vec3(1.),vec3(.55,.65,.77),shelter);
       // Gece: saha projektörle dolu, çizgi dışı karanlığa iner.
       float beyond=length(max(abs(world.xz)-vec2(52.5,34.),0.));
       // Dört köşe projektörünün sahaya düşen geniş ışık havuzları: ortası ve köşeler parlak,
@@ -94,7 +94,7 @@ function rimLight(mat: THREE.MeshStandardMaterial) {
       `
       float facing=clamp(dot(normal,normalize(vViewPosition)),0.,1.);
       float rim=pow(1.-facing,3.2);
-      outgoingLight+=vec3(1.,.97,.9)*rim*(.075+.2*dot(outgoingLight,vec3(.33)));
+      outgoingLight+=vec3(1.,.97,.9)*rim*(.096+.23*dot(outgoingLight,vec3(.33)));
       #include <opaque_fragment>
     `,
     );

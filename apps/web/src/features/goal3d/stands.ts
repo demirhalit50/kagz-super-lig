@@ -348,9 +348,12 @@ export function buildStands(
       const pair = colors[s.fan];
       const roll = hash(i, seed, 5);
       if (s.shirt) tint.set(s.shirt);
-      else if (roll < 0.84) tint.copy(pair[roll < 0.68 ? 0 : 1]!);
+      else if (roll < 0.88) tint.copy(pair[roll < 0.63 ? 0 : 1]!);
       else tint.setHex(neutral[seed % neutral.length]!);
-      mesh.setColorAt(i, tint.multiplyScalar(s.shirt ? 1 : 0.66 + hash(i, seed, 7) * 0.34));
+      mesh.setColorAt(
+        i,
+        tint.multiplyScalar((s.shirt ? 0.83 : 0.53) + hash(i, seed, 7) * (s.shirt ? 0.17 : 0.43)),
+      );
     });
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;

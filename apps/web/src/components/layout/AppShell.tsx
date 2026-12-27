@@ -27,6 +27,7 @@ import { useVoice, VoiceProvider } from "@/features/voice/VoiceProvider";
 import { HowToPlayAutoOpen } from "@/features/how-to-play/HowToPlay";
 import { VoiceBar, VoiceHeaderLink } from "@/features/voice/VoiceUi";
 import { BettingHeaderLink } from "@/features/betting/BettingUi";
+import { ClubBadge } from "@/components/ClubBadge";
 import { InboxHeaderLink } from "@/features/inbox/InboxUi";
 import { soundEngine } from "@/lib/audio/engine";
 import { SoundButton } from "@/features/audio/SoundButton";
@@ -84,7 +85,8 @@ function Shell() {
   );
   // Sayfa tepesindeki soluk ışık ve başlık çizgisi kulübün renginde (index.css › .club-glow).
   const clubId = data?.user?.clubId;
-  const clubColor = useClubs().data?.find((c) => c.id === clubId)?.primaryColor;
+  const club = useClubs().data?.find((c) => c.id === clubId);
+  const clubColor = club?.primaryColor;
 
   return (
     <div
@@ -109,6 +111,15 @@ function Shell() {
       {/* Masaüstü yan menü */}
       <aside className="sticky top-0 hidden h-dvh flex-col gap-1 border-r border-border bg-surface p-3 md:flex">
         <Brand />
+        {club && (
+          <Link to="/club" className="manager-club">
+            <ClubBadge club={club} size="sm" />
+            <span>
+              <small>KULÜBÜM</small>
+              <strong>{club.name}</strong>
+            </span>
+          </Link>
+        )}
         <nav className="app-menu mt-4 flex flex-col gap-1" aria-label="Ana menü">
           {items.map((item) => (
             <NavLink

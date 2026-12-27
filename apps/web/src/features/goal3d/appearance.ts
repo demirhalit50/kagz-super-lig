@@ -372,6 +372,12 @@ vec3 outfit(vec3 p){
     if(uTape>0.5&&p.x>.698&&p.x<.743)return vec3(.85,.86,.89);
     return uSkin;
   }
+  // Koltuk altından bele inen nefes alan yan paneller. Örgüyü uzakta söndür.
+  float flank= smoothstep(.117,.16,x)*(1.-smoothstep(.18,.217,x))*
+    smoothstep(.99,1.06,y)*(1.-smoothstep(1.33,1.42,y));
+  float stitchFade=1.-smoothstep(.001,.004,fwidth(y));
+  float vents=cos(781.*(y+.53*x))*cos(781.*(y-.53*x));
+  float meshLight=1.-flank*(.17+.14*vents*stitchFade);
   if(uCloth>.5){
     vec4 t=jersey(p);
     vec3 skin=uSkin*(.78+.22*smoothstep(1.44,1.5,y));
@@ -381,7 +387,7 @@ vec3 outfit(vec3 p){
     float fine=1.-smoothstep(.0012,.0038,fwidth(y));
     float weave=cos(955.*(p.x+.54*y))*cos(803.*(p.x-.54*y));
     float fold=clamp(90.*clothHeight(p),-1.,1.);
-    t.rgb*=(1.+.035*weave*fine)*(1.+.055*fold);
+    t.rgb*=meshLight*(1.+.035*weave*fine)*(1.+.105*fold);
     t.rgb*=1.-.16*ovalShade(vec2(x-.186,y-1.358),vec2(.03,.06));
     return mix(skin,t.rgb,smoothstep(.35,.65,t.a));
   }
@@ -394,16 +400,21 @@ vec3 outfit(vec3 p){
   float weave=cos(955.*(p.x+.54*y))*cos(803.*(p.x-.54*y));
   float chevron=cos(218.*(y+.47*x));
   c*=1.+.055*weave*fine+.045*chevron*(1.-smoothstep(.002,.008,fwidth(y)));
+  float trim=x-.136-.036*smoothstep(1.07,1.36,y);
+  float piping=band(trim,.003)*smoothstep(.99,1.04,y)*(1.-smoothstep(1.33,1.39,y));
+  c=mix(c,uSecondary,piping*.68);
+  c*=meshLight*(1.+.10*clamp(90.*clothHeight(p),-1.,1.));
   c*=1.-.18*panel-.23*band(seam,.003);
   c=mix(c,uSecondary,.32*band(seam-.006,.0014)*smoothstep(1.35,1.44,y));
   c=mix(c,digits.rgb,digits.a);
   float shoulder=1.534-.22*(x-.097);
-  float stripe=band(y-shoulder,.0043)+.70*band(y-shoulder+.010,.0016);
+  float stripe=band(y-shoulder,.007)+.70*band(y-shoulder+.010,.0016);
   c=mix(c,uSecondary,stripe*smoothstep(.092,.122,x)*(1.-smoothstep(.243,.289,x)));
   if(x>.297){
     float cuff=x-.334;
-    c=mix(c,uSecondary,max(band(cuff,.011),band(cuff+.018,.002)));
+    c=mix(c,uSecondary,max(band(cuff,.014),band(cuff+.018,.002)));
     c*=1.-.22*band(cuff-.013,.002);
+    c*=1.-.10*stitchFade*band(cuff,.014)*(1.+cos(810.*y));
   }
   if(p.z>.012 && x<.157){
     // Forma arması ve karşı göğüste iki kademeli spor işareti.
@@ -747,6 +758,7 @@ export function dressPlayer(
             "#include <opaque_fragment>",
             // Tenin altından geçen ışık: gölgede kalan yer sıcak kırmızıya kayar, ten canlı durur.
             `float lum=dot(outgoingLight,vec3(.299,.587,.114));
+      outgoingLight+=diffuseColor.rgb*(1.-smoothstep(.035,.36,lum))*mix(.12,.075,skinPart);
       outgoingLight=mix(outgoingLight,outgoingLight*vec3(1.06,.98,.95)+diffuseColor.rgb*vec3(.155,.082,.060)*(1.-smoothstep(.05,.6,lum)),skinPart);
       #include <opaque_fragment>`,
           );

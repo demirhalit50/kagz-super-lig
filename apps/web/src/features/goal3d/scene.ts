@@ -248,19 +248,19 @@ export function createGoalScene(
     scene.background = new THREE.Color(0x0b1220);
     scene.fog = new THREE.Fog(0x0b1220, 90, 180);
   }
-  const hemi = new THREE.HemisphereLight(0xe2f4ff, 0xa6ad99, envMap ? 0.82 : 1.56);
+  const hemi = new THREE.HemisphereLight(0xe2f4ff, 0xb6b7a9, envMap ? 0.94 : 1.72);
   scene.add(hemi);
   const rim = new THREE.DirectionalLight(0xe1f4ff, 1.18);
   rim.position.set(22, 16, -38);
   scene.add(rim);
-  const sun = new THREE.DirectionalLight(0xffedca, 2.65);
-  sun.shadow.normalBias = 0.025;
+  const sun = new THREE.DirectionalLight(0xfff1db, 2.55);
+  sun.shadow.normalBias = 0.017;
   sun.shadow.bias = -0.00022;
   const sunOffset = new THREE.Vector3(-48.5, 50, 33.5);
   sun.position.copy(sunOffset);
   sun.castShadow = !opts.lowPower;
   sun.shadow.mapSize.setScalar(opts.continuous ? 1536 : quality().shadowSize);
-  sun.shadow.radius = 2.5;
+  sun.shadow.radius = 1.65;
   scene.add(sun, sun.target);
   function followLight(bx: number, bz: number, mode: RenderState["mode"]) {
     if (opts.lowPower) return;

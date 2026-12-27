@@ -2,8 +2,17 @@ import { formatMatchMinute, PITCH_LENGTH as L, PITCH_WIDTH as W, type Side } fro
 import { useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
 import { PitchMarkings } from "./Pitch";
-import { shotOutcomeLabel, type ReportShot } from "./report";
+import { Link } from "react-router";
+import { shotDistance, shotOutcomeLabel, type ReportShot } from "./report";
 
+const kindName = {
+  foot: "Ayak",
+  header: "Kafa",
+  volley: "Vole",
+  bicycle: "Röveşata",
+  freeKick: "Serbest vuruş",
+  penalty: "Penaltı",
+};
 const COLOR: Record<Side, string> = { home: "var(--color-home)", away: "var(--color-away)" };
 
 /** Direkten dönen şutun çemberi noktalı (auta giden kesik çizgiden ayrılsın). */
@@ -27,10 +36,14 @@ const describe = (s: ReportShot, team: string) =>
  */
 export function ShotMap({
   shots,
+  source,
+  href,
   homeName,
   awayName,
 }: {
   shots: ReportShot[];
+  source?: string;
+  href?: string;
   homeName: string;
   awayName: string;
 }) {
@@ -71,6 +84,7 @@ export function ShotMap({
             <span className="size-2 shrink-0 rounded-full bg-home" aria-hidden />
           </span>
         </span>
+        {source && <span className="text-muted">{source}</span>}
       </figcaption>
 
       <svg
@@ -114,13 +128,43 @@ export function ShotMap({
                       : undefined
                 }
               />
-              {active && (
-                <circle cx={s.x} cy={s.y} r={r + 9} fill="none" stroke="#fff" strokeWidth={4} />
-              )}
             </g>
           );
         })}
+        {current && (
+          <g pointerEvents="none" aria-hidden="true">
+            <circle
+              cx={current.x}
+              cy={current.y}
+              r={radius(current.xg) + 10}
+              stroke="white"
+              strokeWidth="5"
+              fill="none"
+            />
+          </g>
+        )}
       </svg>
+      {shots.length > 1 && (
+        <div className="mt-2 flex items-center justify-between gap-2 text-xs">
+          <button
+            type="button"
+            className="min-h-11 rounded-lg border border-border px-3"
+            onClick={() => setSelected(((selected ?? 0) + shots.length - 1) % shots.length)}
+          >
+            ← Önceki şut
+          </button>
+          <span className="tabular-nums text-muted">
+            {selected === null ? shots.length + " şut" : selected + 1 + " / " + shots.length}
+          </span>
+          <button
+            type="button"
+            className="min-h-11 rounded-lg border border-border px-3"
+            onClick={() => setSelected(((selected ?? -1) + 1) % shots.length)}
+          >
+            Sonraki şut →
+          </button>
+        </div>
+      )}
 
       <p className="mt-2 min-h-5 text-xs" aria-live="polite">
         {current ? (
@@ -140,6 +184,41 @@ export function ShotMap({
         )}
       </p>
 
+      {current && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-2 p-3 text-xs">
+          <div>
+            {current.kind && <span>{kindName[current.kind]} · </span>}
+            <strong className="text-sm tabular-nums">
+              {shotDistance(current).toFixed(2).replace(".", ",")} m
+            </strong>{" "}
+            · {current.contact ? "3D vuruş" : "Olay konumu (yaklaşık)"}
+            {current.contact &&
+              Math.hypot(current.eventBall[0] - current.x, current.eventBall[1] - current.y) >
+                5 && (
+                <p className="mt-1 text-muted">
+                  Olay anındaki top ·{" "}
+                  {shotDistance({ ...current, x: current.eventBall[0], y: current.eventBall[1] })
+                    .toFixed(2)
+                    .replace(".", ",")}{" "}
+                  m
+                </p>
+              )}
+          </div>
+          {href && (
+            <Link
+              className="rounded-lg bg-primary px-3 py-2 font-semibold text-primary-foreground"
+              to={
+                href +
+                (href.includes("?") ? "&" : "?") +
+                "t=" +
+                Math.max(0, Math.floor((current.contact?.t ?? current.t) - 5))
+              }
+            >
+              Atağı izle
+            </Link>
+          )}
+        </div>
+      )}
       <ul aria-label="Şut haritası açıklaması" className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
         <Legend kind="goal" label="Gol" />
         <Legend kind="save" label="Kaleyi buldu" />

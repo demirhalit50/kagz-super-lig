@@ -237,8 +237,9 @@ function FixturesView() {
   return (
     <>
       {two && division && <DivisionTabs division={division} onChange={setDivision} />}
-      <div className="mb-3 flex items-center gap-2">
+      <div className="manager-round mb-3 flex items-center gap-2">
         <div className="relative min-w-0 flex-1">
+          <small>MAÇ MERKEZİ · {playable.length} MAÇ</small>
           <h2 className="flex items-center gap-1 font-display text-2xl font-bold">
             {round}. hafta <ChevronDown className="size-5 text-muted" aria-hidden />
           </h2>

@@ -73,3 +73,19 @@ it("sürüş araya girdiğinde sadece kesintisiz seri sıfırlanır", () => {
     ),
   ).toEqual({ total: 3, unbroken: 3 });
 });
+it("tamamlanan iki pasın alıcısı dönüş pasını üçüncü oyuncudan ayırır", () => {
+  const feed = [
+    { ...action("pass", 1), playerId: "a", targetPlayerId: "b" },
+    { ...action("pass", 4), playerId: "b", targetPlayerId: "a" },
+  ];
+  expect(sequences([...feed, action("shot", 6)])[0]?.combinations).toEqual([
+    "A → B → A · Dönüş pası",
+  ]);
+  feed[1]!.targetPlayerId = "c";
+  expect(sequences([...feed, { ...action("shot", 6), playerId: "c" }])[0]?.combinations).toEqual([
+    "A → B → C · Üç oyunculu bağlantı",
+  ]);
+  expect(sequences([...feed, { ...action("offside", 6), playerId: "c" }])[0]?.combinations).toEqual(
+    [],
+  );
+});

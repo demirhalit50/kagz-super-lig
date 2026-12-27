@@ -207,7 +207,7 @@ export function upperCrowd(
             // Coşan taraftar gibi, kalkmış kollar arada bir de sakin tribünde görünür.
             if(row<.5&&fract(uTime*.05+look.y*9.)<.12+.5*uTense) row=1.;
             vMapUv=vec2((look.x+uv.x)/${COLS}.,(row+uv.y)/${MOODS.length}.);
-            vShade=look.z;`,
+            vShade=look.z*mix(.61,.92,smoothstep(0.,1.8,position.y));`,
           )
           .replace(
             "#include <begin_vertex>",

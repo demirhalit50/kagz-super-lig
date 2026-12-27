@@ -1,4 +1,7 @@
+import type { ShotContact } from "./shot-contacts";
 import {
+  PITCH_LENGTH,
+  PITCH_WIDTH,
   formatShot,
   shotReadings,
   toShotSpeedEvent,
@@ -161,7 +164,15 @@ export const SHOT_OUTCOME_LABELS: Record<ShotOutcome, string> = {
   miss: "Auta",
 };
 
+export function shotDistance(s: Pick<ReportShot, "side" | "x" | "y">) {
+  return Math.hypot(s.side === "home" ? PITCH_LENGTH - s.x : s.x, PITCH_WIDTH / 2 - s.y) / 10;
+}
 export interface ReportShot {
+  seq: number;
+  t: number;
+  contact?: ShotContact;
+  eventBall: [number, number];
+  kind: MatchEvent["shotKind"];
   minute: number;
   /** Eklenen sürenin dakikası ("90+2" → 2). */
   added?: number;
@@ -185,10 +196,13 @@ export function shotOutcomeLabel(s: Pick<ReportShot, "outcome" | "woodwork">): s
 }
 
 /**
- * Şut haritası verisi: her `shot` olayı, çekildiği yer (olay anındaki top) ve sonucu (ardından
+ * Şut haritası verisi: her `shot` olayı, yayındaki vuruş yeri (yoksa olay anındaki top) ve sonucu (ardından
  * gelen gol / kurtarış / engelleme / auta). Sonuç olayı bulunamazsa auta sayılır.
  */
-export function reportShots(match: MatchDetail): ReportShot[] {
+export function reportShots(
+  match: MatchDetail,
+  points?: ReadonlyMap<number, ShotContact>,
+): ReportShot[] {
   const names = lineupNames(match.lineups);
   const out: ReportShot[] = [];
   match.events.forEach((e, i) => {
@@ -204,8 +218,13 @@ export function reportShots(match: MatchDetail): ReportShot[] {
       side: e.side,
       playerId: e.playerId,
       name: (e.playerId && names.get(e.playerId)) || "?",
-      x: e.snapshot.ball[0],
-      y: e.snapshot.ball[1],
+      seq: e.seq,
+      t: e.t,
+      kind: e.shotKind,
+      contact: points?.get(e.seq),
+      eventBall: [e.snapshot.ball[0], e.snapshot.ball[1]],
+      x: points?.get(e.seq)?.x ?? e.snapshot.ball[0],
+      y: points?.get(e.seq)?.y ?? e.snapshot.ball[1],
       xg: e.xg,
       outcome,
       ...(woodwork ? { woodwork } : {}),

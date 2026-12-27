@@ -1,6 +1,6 @@
 import { LastResult } from "@/features/home/LastResult";
 import { usePreviousPositions } from "@/features/league/weekly-movement";
-import { ChevronRight, ShieldCheck, Shirt } from "lucide-react";
+import { Mail, ChevronRight, ShieldCheck, Shirt } from "lucide-react";
 import { Link } from "react-router";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { MyCupCard } from "@/features/cup/CupMatchNotice";
@@ -44,6 +44,7 @@ export function HomePage() {
   const upcoming = all.filter((f) => f.round === nextRound);
   const liveScores = useRoundLiveScores(upcoming);
   const rows = standings.data?.rows ?? [];
+  const place = rows.find((r) => r.clubId === myClub?.id);
   const loading = fixtures.isLoading || clubs.isLoading;
   const loadError = fixtures.error ?? clubs.error;
 
@@ -59,6 +60,23 @@ export function HomePage() {
 
       {!myClub && <InterimBanner />}
 
+      {myClub && (
+        <section className="manager-head">
+          <div>
+            <small>YÖNETİM MERKEZİ</small>
+            <h2>{myClub.name}</h2>
+          </div>
+          {place && (
+            <Link to="/fixtures?view=table">
+              <b>{place.position}.</b> sıra <b>{place.points}</b> puan
+            </Link>
+          )}
+          <Link to="/inbox" className="manager-mail">
+            <Mail size={17} />
+            Mesajlar
+          </Link>
+        </section>
+      )}
       <FavoriteClubCard />
 
       {me.data?.user?.role !== "guest" && me.data?.user && !me.data.user.clubId && (

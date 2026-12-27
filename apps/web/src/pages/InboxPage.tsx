@@ -1,3 +1,4 @@
+import { INBOX_TOPIC_LABELS } from "@kagz/shared";
 import { useState } from "react";
 import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
@@ -16,11 +17,24 @@ export function InboxPage() {
   const markAll = useMarkInboxRead();
   const remove = useDeleteInbox();
   const [confirming, setConfirming] = useState(false);
+  const [onlyUnread, setOnlyUnread] = useState(false);
+  const [topic, setTopic] = useState("");
+  const [search, setSearch] = useState("");
+  const messages = inbox.data?.messages ?? [];
+  const topics = [...new Set(messages.map((m) => m.topic))];
+  const filtered = messages.filter(
+    (m) =>
+      (!onlyUnread || !m.read) &&
+      (!topic || topic === m.topic) &&
+      (m.title + " " + m.body)
+        .toLocaleLowerCase("tr")
+        .includes(search.trim().toLocaleLowerCase("tr")),
+  );
   const unread = inbox.data?.unread ?? 0;
   const readCount = (inbox.data?.messages ?? []).filter((m) => m.read).length;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="manager-inbox flex flex-col gap-4">
       <PageTitle
         action={
           unread > 0 ? (
@@ -69,6 +83,27 @@ export function InboxPage() {
           }}
         />
       )}
+      <div className="manager-filters">
+        <input
+          type="search"
+          aria-label="Mesajlarda ara"
+          placeholder="Mesajlarda ara"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <select aria-label="Mesaj konusu" value={topic} onChange={(e) => setTopic(e.target.value)}>
+          <option value="">Tüm konular</option>
+          {topics.map((t) => (
+            <option key={t} value={t}>
+              {INBOX_TOPIC_LABELS[t]}
+            </option>
+          ))}
+          {topic && !topics.some((t) => t === topic) && <option value={topic}>Konu boş</option>}
+        </select>
+        <button type="button" aria-pressed={onlyUnread} onClick={() => setOnlyUnread(!onlyUnread)}>
+          Okunmamış ({unread})
+        </button>
+      </div>
       {inbox.isLoading ? (
         <LoadingList rows={4} />
       ) : inbox.error || !inbox.data ? (
@@ -77,7 +112,8 @@ export function InboxPage() {
         <p className="py-6 text-center text-sm text-muted">Henüz mesajın yok.</p>
       ) : (
         <ul className="flex flex-col gap-2" aria-label="Mesajlar">
-          {inbox.data.messages.map((m) => (
+          {!filtered.length && <li role="status">Bu filtrelerle eşleşen mesaj yok.</li>}
+          {filtered.map((m) => (
             <InboxItem key={m.id} message={m} />
           ))}
         </ul>

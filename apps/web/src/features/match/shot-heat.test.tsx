@@ -6,7 +6,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { fixtures, matchDetail, matchReplay } from "@/mocks/data";
 import { MatchReport } from "./MatchReport";
 import { HEAT_COLS, HEAT_ROWS, heatGrid, pitchSpells } from "./heatmap";
-import { reportShots, shotOutcomeLabel } from "./report";
+import { shotContacts } from "./shot-contacts";
+import { shotDistance, reportShots, shotOutcomeLabel } from "./report";
 
 afterEach(cleanup);
 
@@ -154,5 +155,38 @@ describe("ısı haritası", () => {
     renderReport({ replay: undefined, replayLoading: true });
     openTab("Analiz");
     expect(screen.getByText("Konum verisi yükleniyor…")).toBeInTheDocument();
+  });
+});
+
+describe("Vuruş konumu", () => {
+  it("olay kaydını değiştirmeden 3D vuruşu kullanır ve iki kalede mesafeyi aynı okur", () => {
+    const e = match.events.find((e) => e.type === "shot")!;
+    const raw = JSON.stringify(e);
+    for (const side of ["home", "away"] as const) {
+      const x = side === "home" ? 940 : 110;
+      const [s] = reportShots(
+        { ...match, events: [{ ...e, side }] },
+        new Map([[e.seq, { x, y: 340, t: e.t }]]),
+      );
+      expect(shotDistance(s!)).toBe(11);
+      expect(s!.eventBall).toEqual(e.snapshot.ball);
+      expect(s!.xg).toBe(e.xg);
+    }
+    expect(JSON.stringify(e)).toBe(raw);
+  });
+  it("eksik tekrarda konum uydurmaz", () => {
+    expect(shotContacts({ ...match, frames: [], frameInterval: 0.5 }).size).toBe(0);
+    expect(reportShots(match, new Map())).toEqual(reportShots(match));
+  });
+  it("örtüşen işaretlerde sırayla gezilir, seçilen atağın 5 saniye öncesine bağlanır", () => {
+    renderReport({ fullMatchHref: "?view=watch", replay: undefined });
+    openTab("İstatistik");
+    fireEvent.click(screen.getByRole("button", { name: /Sonraki şut/ }));
+    const list = reportShots(match);
+    expect(screen.getByRole("link", { name: "Atağı izle" }).getAttribute("href")).toContain(
+      "t=" + Math.max(0, Math.floor(list[0]!.t - 5)),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Önceki şut/ }));
+    expect(screen.getByText(list.length + " / " + list.length)).toBeInTheDocument();
   });
 });

@@ -116,7 +116,7 @@ function MatchArea({
     "flex min-h-11 items-center justify-center rounded-xl bg-black/45 px-3 text-sm font-medium hover:bg-black/60";
   return (
     <div
-      className="relative mt-auto flex flex-col gap-4"
+      className="fixture-glass relative mt-auto flex flex-col gap-4"
       style={
         {
           "--fixture-home": clubs.get(fixture.homeClubId)?.primaryColor ?? "var(--color-home)",

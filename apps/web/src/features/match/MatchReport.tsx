@@ -24,7 +24,8 @@ import {
   Star,
   Swords,
 } from "lucide-react";
-import { useMemo, type ReactNode } from "react";
+import { useShotContacts } from "./use-shot-contacts";
+import { useState, useMemo, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { SegmentedTabs } from "@/components/ui/tabs";
 import { brawl3dLink } from "@/features/goal3d/brawl";
@@ -41,6 +42,7 @@ import {
   reportBrawl,
   reportGoals,
   reportShots,
+  shotDistance,
   reportSubstitutions,
   xgSeries,
   type KeyMoment,
@@ -99,7 +101,7 @@ export function MatchReport({
   plan,
 }: Props) {
   const goals = useMemo(() => reportGoals(match), [match]);
-  const shots = useMemo(() => reportShots(match), [match]);
+
   const subs = useMemo(() => reportSubstitutions(match), [match]);
   const brawl = useMemo(() => reportBrawl(match), [match]);
   const xg = useMemo(() => xgSeries(match.events), [match.events]);
@@ -112,6 +114,16 @@ export function MatchReport({
   const tab =
     REPORT_TABS.find((t) => t.key === params.get("bolum"))?.key ??
     (ratingsFirst ? "oyuncular" : "ozet");
+  const [inspect, setInspect] = useState(false);
+  const contacts = useShotContacts(match, replay, inspect || tab === "istatistik");
+  const shots = useMemo(() => reportShots(match, contacts), [match, contacts]);
+  const count3d = shots.filter((s) => s.contact).length;
+  const source =
+    count3d === shots.length
+      ? "3D vuruş konumları"
+      : count3d
+        ? count3d + " şut 3D vuruş konumundan, diğerleri olay kaydından"
+        : "Olay kaydındaki top konumları · yaklaşık";
   const setTab = (key: ReportTab) => {
     const next = new URLSearchParams(params);
     if (key === "ozet") next.delete("bolum");
@@ -134,15 +146,18 @@ export function MatchReport({
         goals={goals}
       />
       {shots.length > 0 && (
-        <details className="rounded-xl border border-border bg-surface p-3">
+        <details
+          onToggle={(e) => setInspect(e.currentTarget.open)}
+          className="rounded-xl border border-border bg-surface p-3"
+        >
           <summary className="cursor-pointer text-sm font-semibold">
             Şut analizi · Kaleye uzaklık ve fırsatlar
           </summary>
+          <p className="mt-2 text-xs text-muted">{source}</p>
           <div className="mt-3 grid grid-cols-2 gap-3">
             {(["home", "away"] as const).map((side) => {
               const team = shots.filter((s) => s.side === side);
-              const distance = (s: (typeof shots)[number]) =>
-                Math.hypot(side === "home" ? 1050 - s.x : s.x, 340 - s.y) / 10;
+              const distance = shotDistance;
               const best = team.reduce<(typeof shots)[number] | undefined>(
                 (a, b) => (!a || a.xg < b.xg ? b : a),
                 undefined,
@@ -317,7 +332,13 @@ export function MatchReport({
           </div>
           {shots.length > 0 && (
             <div className="rounded-lg border border-border bg-surface p-3">
-              <ShotMap shots={shots} homeName={homeName} awayName={awayName} />
+              <ShotMap
+                source={source}
+                href={fullMatchHref}
+                shots={shots}
+                homeName={homeName}
+                awayName={awayName}
+              />
             </div>
           )}
         </>

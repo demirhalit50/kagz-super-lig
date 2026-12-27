@@ -92,6 +92,12 @@ describe("ana sayfa merkez ekranı", () => {
       expect(within(quick).getByRole("link", { name: new RegExp(label) })).toBeInTheDocument();
     }
 
+    const search = within(quick).getByRole("searchbox", { name: "Kısayol ara" });
+    fireEvent.change(search, { target: { value: "islem kaydi" } });
+    expect(within(quick).getByRole("link", { name: /İşlem kaydı/ })).toBeInTheDocument();
+    expect(within(quick).queryByRole("link", { name: /Antrenman/ })).toBeNull();
+    fireEvent.keyDown(search, { key: "Escape" });
+    expect(within(quick).getByRole("link", { name: /Antrenman/ })).toBeInTheDocument();
     expect(await screen.findByRole("link", { name: /Tüm tablo/ })).toHaveAttribute(
       "href",
       "/fixtures?view=table",

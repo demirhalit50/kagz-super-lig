@@ -270,7 +270,7 @@ function linesTexture(low: boolean, limit: number): THREE.CanvasTexture {
   }
   const tex = new THREE.CanvasTexture(c);
   tex.format = THREE.RedFormat;
-  tex.anisotropy = low ? 4 : 8;
+  tex.anisotropy = low ? 4 : 12;
   return tex;
 }
 
@@ -307,8 +307,8 @@ const RULES = /* glsl */ `
     // yatan açık (yaprağın sırtı parlar). Desen iki yönlüdür; yayın kamerası boyuna şeridi, kale
     // arkası enine şeridi daha çok seçer.
     float graze=1.-.45*clamp(toCam.y,0.,1.);
-    float mow=(lane*(.05+.25*toCam.z)+across*(.11+.20*toCam.x))*graze;
-    vec3 c=mix(vec3(.040,.136,.027),vec3(.059,.172,.031),field.r);
+    float mow=(lane*(.095+.245*toCam.z)+across*(.075+.17*toCam.x))*graze;
+    vec3 c=mix(vec3(.044,.173,.046),vec3(.069,.218,.053),field.r);
     // Koyu şerit mavimsi yeşile, açık şerit sarıya döner.
     c*=vec3(1.+1.25*mow,1.+mow,1.+.5*mow);
     c=mix(c,vec3(.122,.186,.042),field.b*.24);
@@ -491,7 +491,7 @@ const groundColour = (mean: number) => /* glsl */ `
   paint=smoothstep(.5-ragged,.5+ragged,paint+(leaf.g-.42)*.62*close+(tuft.r-.5)*.2);
   paint*=(.92-.14*field.r-.30*smoothstep(.4,.9,field.g))*(1.-.5*bare)*(.80+.36*tuft.r);
   paint*=mix(1.,smoothstep(.02,.30,leaf.g),close*.8);
-  grass=mix(grass,vec3(.70,.74,.66)*mix(1.,.62+.38*shade,close),clamp(paint,0.,1.));
+  grass=mix(grass,vec3(.76,.80,.74)*mix(1.,.62+.38*shade,close),clamp(paint,0.,1.));
   diffuseColor.rgb*=grass*${WEATHER};
 `;
 
