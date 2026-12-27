@@ -56,3 +56,12 @@ it("top zaten kontrol ediliyorsa ikinci oyuncu topa yığılmaz", () => {
   });
   expect(jobs.map((j) => [j.kind, j.id])).toEqual([["screen", 6]]);
 });
+
+it("koridoru kapatan üçüncü oyuncunun yanına ikinci stoperi çekmez", () => {
+  expect(defendTogether([...back, p(5, "DM", 15, 32)], [], 20, 28, 2, 16, null)).toEqual([]);
+});
+it("ters bek zaten marke edilen koşuya çıkmaz ve hatla arasını açmaz", () => {
+  const runner = { x: 18, y: 45 };
+  expect(defendTogether([...back, p(5, "CB", 16, 45)], [runner], 14, 10, 1, 5, null)).toEqual([]);
+  expect(defendTogether(back, [runner], 14, 10, 1, 5, null)[0]!.x).toBe(11);
+});
