@@ -1,3 +1,4 @@
+import { readWindow } from "./pass-window";
 import { approachDepth, finishSide } from "./finish-plan";
 import { decide } from "./pitch-reading";
 import {
@@ -986,7 +987,14 @@ function pass(c: MatchContext, recycle = false): void {
       live && c.onCounter,
       c.lab ? c : undefined,
     );
-    const receiver = c.lab ? timedReceiver(c, planned) : planned;
+    const receiver = c.lab
+      ? timedReceiver(
+          c,
+          live && !recycle && !c.cfg.legacyReceiver066
+            ? readWindow(c, to, planned, previous, duration)
+            : planned,
+        )
+      : planned;
     if (reviewRun(c, receiver)) return offside(c, to, "pass", duration, receiver);
     const passerSlot = c.holder;
     emit(c, "pass", c.pos, c.holder, { target: receiver });
