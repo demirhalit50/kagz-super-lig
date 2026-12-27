@@ -1123,7 +1123,8 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         keeper &&
         act &&
         def?.clip &&
-        (act.keeperPlan ||
+        (act.nearMiss ||
+          act.keeperPlan ||
           act.kind === "concede" ||
           pick(act)(def.clip) === "dive" ||
           act.regrip ||
@@ -1144,7 +1145,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
                 a.reboundShot === undefined &&
                 a.riseBy === undefined &&
                 (!act || act === a) &&
-                (a.keeperPlan || pick(a)(defs.dive.clip ?? "dive") === "dive") &&
+                (a.nearMiss || a.keeperPlan || pick(a)(defs.dive.clip ?? "dive") === "dive") &&
                 age >= 0 &&
                 age < 1.67
               );
@@ -1462,6 +1463,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
           act.followUp,
           act.keeperPlan,
           ball3(act, t),
+          act.missMove,
         );
         const rising =
           act.riseBy === undefined

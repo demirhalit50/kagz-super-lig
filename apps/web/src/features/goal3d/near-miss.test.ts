@@ -19,6 +19,17 @@ describe("Auta uzanma", () => {
         expect(a?.parry).toBe(true);
       }
     });
+    it("Çıkış yüksekliği ve yana uzaklık uzanışı belirler " + s, () => {
+      const high = tryShot(0, 3);
+      expect(high?.missMove).toBe("jump");
+      expect(high?.reach?.lateral).toBeCloseTo(0);
+      for (const z of [-1, 1]) {
+        expect(tryShot(z * 2, 3)?.missMove).toBe("reach");
+        expect(tryShot(z * 4.3, 1)?.missMove).toBe("stretch");
+        expect(tryShot(z * 4.3, 0.15)?.missMove).toBe("low");
+      }
+      expect(tryShot(0, 5)).toBeUndefined();
+    });
     it("Üst direğe yükselir, uzak ve geçmiş topa atlamaz " + s, () => {
       expect(tryShot(0, 3)?.reach?.height).toBeGreaterThan(2.44);
       expect(tryShot(6, 1)).toBeUndefined();

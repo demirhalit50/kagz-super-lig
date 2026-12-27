@@ -27,6 +27,7 @@ function targets(
   removed: ReadonlySet<string>,
   recovery: number,
   openSide: number,
+  phase: number,
 ) {
   const defend = attack === "home" ? "away" : "home";
   const sign = defend === "home" ? 1 : -1;
@@ -207,6 +208,49 @@ function targets(
     }
     const y = p.y + tuck * (MID - p.y) * 0.21;
     shift(defend, p, x, y, 26 + 28 * tuck);
+  }
+  // Yüksek blokta baskı kırılınca koşu koridorunu kapat. Yalnız enine
+  // kayma yaparak ofsayt çizgisinin derinliğini ve pas anını koru.
+  if (anchor !== undefined && line.length >= 3 && phase > 0 && bx > anchor + 110) {
+    const high = phase * clamp((anchor - 265) / 120, 0, 1) * clamp((bx - 520) / 130, 0, 1);
+    const close = clamp((60 - press.gap) / 40, 0, 1);
+    if (high > 0) {
+      const used = new Set<number>();
+      for (const p of defenders) {
+        if (p === press || !back(p) || p.gap < 65 || p.x > anchor + 85) continue;
+        let lane = 0,
+          best = 125;
+        for (const a of attackers) {
+          if (used.has(a.j) || a.x < onside || a.x > anchor + 140) continue;
+          const cost = Math.abs(p.y - a.y) + Math.abs(p.x - a.x) * 0.4;
+          if (cost < best) {
+            best = cost;
+            lane = a.j;
+          }
+        }
+        const mark = lane ? attackers.find((a) => a.j === lane) : undefined;
+        if (mark) used.add(lane);
+        const slide = clamp(by - p.y, -105, 105) * 0.21;
+        const cover = mark ? (mark.y - p.y) * 0.64 : (MID - p.y) * 0.14;
+        const dy = high * clamp(close * slide + (1 - close) * cover, -25, 25);
+        if (
+          !defenders.some(
+            (d) => d !== p && Math.abs(d.x - p.x) < 40 && Math.abs(d.y - p.y - dy) < 42,
+          )
+        )
+          delta[defend][p.j + 1] = clamp(delta[defend][p.j + 1]! + dy, -34, 34);
+      }
+      // Baskıdaki top sahibine çapraz çıkış açısı ver.
+      const outlet = attackers
+        .filter((a) => ["DM", "CM"].includes(a.role) && a.gap > 55 && a.gap < 190 && a.x > bx - 95)
+        .sort((a, b) => a.gap - b.gap)[0];
+      if (outlet && close > 0) {
+        const y = clamp(by + Math.sign(outlet.y - by || MID - by || 1) * 100, 48, W - 48);
+        if (!defenders.some((d) => Math.hypot(d.x - outlet.x, d.y - y) < 42))
+          delta[attack][outlet.j + 1] =
+            delta[attack][outlet.j + 1]! + high * close * clamp(y - outlet.y, -27, 27);
+      }
+    }
   }
   if (!weight) return delta;
 
@@ -492,7 +536,15 @@ export function planCover(
         if (Math.abs(rivals[j]! - f.ball[0]) < 245) balance += Math.sign(rivals[j + 1]! - MID);
       openSide = balance === 0 ? (event.seq % 2 ? 1 : -1) : -Math.sign(balance);
     }
-    const shape = targets(f, event.side, players, removed, recovery, openSide);
+    const shape = targets(
+      f,
+      event.side,
+      players,
+      removed,
+      recovery,
+      openSide,
+      clamp(Math.min(f.t - event.t, (events[count]?.t ?? Infinity) - f.t) / 0.8, 0, 1),
+    );
     const next = frames[i + 1],
       prior = frames[i - 1];
     if (prior) supportRuns(f, prior, players, event, events[count - 2], shape);

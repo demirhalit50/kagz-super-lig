@@ -28,16 +28,30 @@ export function diveArc(
   offset: number,
   height: number,
   floor: boolean,
+  miss?: ClipAction["missMove"],
 ): { v0: number; hit: number; impact: number; push: number; landed: number } {
   const lead = ACTION_LEAD[kind];
   const failed = kind === "concede";
   const high = clamp((height - 0.4) / 1.7, 0, 1);
   const travel = lead - TAKEOFF;
-  const hip = floor ? 0.365 : failed ? 0.64 + 0.5 * high : 0.69 + 0.48 * high;
+  const hip =
+    miss === "reach"
+      ? 1.38
+      : miss === "stretch"
+        ? 0.83 + 0.38 * high
+        : miss === "low"
+          ? 0.53
+          : floor
+            ? 0.365
+            : failed
+              ? 0.64 + 0.5 * high
+              : 0.69 + 0.48 * high;
   const v0 = (hip - 0.87) / travel + 4.905 * travel;
   const impact = Math.sqrt(v0 * v0 + 2 * 9.81 * (0.87 - 0.285));
   const hit = TAKEOFF + (v0 + impact) / 9.81;
-  const push = clamp(offset - 1.01, 0.08, 2.05);
+  const push = miss
+    ? clamp(offset * 0.76, 0.35, miss === "reach" ? 1.52 : 2.12)
+    : clamp(offset - 1.01, 0.08, 2.05);
   return { v0, hit, impact, push, landed: push * (1 + 0.94 * (hit - lead + 0.092)) };
 }
 export const TAKEOFF = 0.19;
@@ -48,7 +62,7 @@ export function landing(a: ClipAction): { side: number; x: number; z: number } {
   const side = plan?.side ?? (a.reach?.side || 1);
   const offset = plan?.span ?? a.reach?.lateral ?? 1.5;
   const height = (a.reach?.interceptHeight ?? a.reach?.height ?? 1) + (plan ? 0.11 : 0);
-  const arc = diveArc(a.kind, offset, height, plan?.style === "collapse");
+  const arc = diveArc(a.kind, offset, height, plan?.style === "collapse", a.missMove);
   return { side, x: side * arc.landed, z: 0.3 };
 }
 

@@ -32,12 +32,15 @@ export function strikePlan(s: StrikeContext) {
               ? "placed"
               : base;
   const style = STYLES[kind];
+  // Kayıtlı vuruş türünü ve uçuşu koru. Vuruşa geliş, destek tabanı
+  // ve bacağın devam hareketi aynı türde bile farklılaşır.
+  const release = strikeMotion(s, hurry);
   return {
     ...style,
     kind,
     run,
     hurry,
-    bank: cut * Math.sign(s.lateral),
+    bank: Math.max(-1, Math.min(1, cut * Math.sign(s.lateral) + release.lean)),
     // Her vuruşun falsosu biraz başkadır: kimi az, kimi çok döner.
     bend:
       s.foot *
@@ -46,13 +49,15 @@ export function strikePlan(s: StrikeContext) {
       (0.85 + 0.4 * (Math.round((((s.seed ?? 0.375) * 3.7) % 1) * 20) / 20)),
     back:
       style.back *
+      release.load *
       (1 - 0.32 * hurry) *
       (styleOfPlay === "quick" ? 0.67 : styleOfPlay === "power" ? 1.09 : 1),
     follow:
       style.follow *
+      release.finish *
       (1 - 0.2 * hurry) *
       (styleOfPlay === "quick" ? 0.8 : styleOfPlay === "power" ? 1.12 : 1),
-    plantWidth: style.plantWidth + 0.018 * run,
+    plantWidth: style.plantWidth + 0.018 * run + release.width,
     plantBack: style.plantBack - 0.012 * run,
   };
 }
@@ -84,4 +89,19 @@ export function readStrike(
       uncertainty,
     },
   };
+}
+
+export function strikeMotion(s: StrikeContext, hurry: number) {
+  const side = Math.sign(s.lateral) || s.foot;
+  if (s.penalty || s.freeKick || s.seed === undefined)
+    return { load: 1, finish: 1, width: 0, lean: 0 };
+  if (hurry > 0.61 || s.nearest < 1.12)
+    return { load: 0.74, finish: 0.72, width: 0.018, lean: -side * 0.12 };
+  if (Math.abs(s.lateral) > 2.7)
+    return { load: 0.88, finish: 1.12, width: 0.024, lean: side * 0.14 };
+  if (s.height < 0.6 && s.power > 0.66) return { load: 1.08, finish: 0.78, width: 0.012, lean: 0 };
+  if (s.distance > 17 && s.speed > 3.6)
+    return { load: 1.13, finish: 1.16, width: 0.02, lean: -side * 0.08 };
+  if (s.seed < 0.38) return { load: 0.91, finish: 1.08, width: 0.014, lean: side * 0.09 };
+  return { load: 1, finish: 0.94, width: -0.005, lean: 0 };
 }

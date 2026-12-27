@@ -176,25 +176,6 @@ export function decide(c: MatchContext, w: Record<Action, number>) {
     w.shot *= clear ? 2.55 : 1.75;
     if (finish < 17) w.pass *= 0.58;
   }
-  // Yayın önünde pası alan oyuncu ilk kontrolü ve şut koridorunu okur.
-  // İsabet, xG ve kaleci hesabına girmez. Uzun topu doğrudan şuta dönüştürmez.
-  if (!wide && last?.type === "pass" && finish >= 10 && finish <= 26) {
-    const range = finish > 16.5;
-    const quality = (p.technical.shooting + p.technical.firstTouch) / 40;
-    const mode = a.ins.shooting;
-    const ready = clear && pressure < (mode === "early" ? 0.68 : 0.6);
-    if (range && ready && quality >= 0.625 && (mode !== "balanced" || streak >= 2)) {
-      const timing = mode === "early" ? 2 : mode === "patient" ? 0.18 : 0.85;
-      w.shot *= 1 + timing * quality;
-      w.dribble *= 0.72;
-    } else if (range && !ready && !direct && mode === "patient") {
-      w.pass *= patient ? 1.44 : 1.17;
-      w.shot *= 0.72;
-    } else if (!range && clear && pressure < 0.32 && finish < 15 && streak >= 2) {
-      w.shot *= 1.32;
-      w.dribble *= 0.58;
-    }
-  }
   // İki bağlantıdan sonra ceza alanında boş koşucuya erken servis.
   if (wide && finish < 34 && streak >= 1) w.cross *= 1.54;
   if (streak >= 3) {
@@ -238,22 +219,6 @@ export function rankOutlets(
     }
     if (wide && to.lane === 1 && c.zone.band >= 3 && target[0] < ball[0] && room > 3) score *= 1.65;
     score *= 1 + (short ? 0.57 : 0.2) * close + pressure * close * 0.55;
-    // Çizgide sıkışan kanat, ceza yayı civarında yüzünü kaleye dönebilen
-    // bağlantıyı görür. Kapalı pas hattına ve yetişemeyen oyuncuya prim yok.
-    if (
-      wide &&
-      to.lane === 1 &&
-      c.zone.band >= 3 &&
-      reachable > 0.7 &&
-      free > 0.45 &&
-      (short || a.ins.width >= 4) &&
-      target[0] > 79 &&
-      target[0] < 95 &&
-      Math.abs(target[1] - 34) < 11
-    ) {
-      const control = a.attrs[i]!.technical.firstTouch / 20;
-      score *= 1 + read * control * (short ? 1.2 : 0.75);
-    }
     // Görüşü iyi pasör bariz erken koşuyu görür, başka destek arar.
     if (sx > ball[0] && sx > 52.5 && rivals.every((r) => r[0] < sx - 0.6))
       weights[i]! *= 0.16 - 0.14 * read;
