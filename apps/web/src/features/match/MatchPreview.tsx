@@ -165,7 +165,7 @@ function PreviewHeader({
   return (
     <section
       aria-label="Maç önü"
-      className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-3"
+      className="flex flex-col gap-3 rounded-xl border border-border bg-gradient-to-r from-home/15 via-surface to-away/15 p-4"
     >
       <p className="text-center text-xs text-muted">
         {roundLabel(fixture)} · {formatKickoff(fixture.scheduledAt)}
@@ -175,6 +175,30 @@ function PreviewHeader({
         <span className="mt-3 font-display text-lg font-bold text-muted">VS</span>
         {team(away, awayRow)}
       </div>
+      {homeRow && awayRow && homeRow.form.length > 0 && awayRow.form.length > 0 && (
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-t border-border pt-3 text-center text-xs">
+          {[homeRow, awayRow].map((row, i) => {
+            const points = row.form.reduce(
+              (sum, r) => sum + (r === "W" ? 3 : r === "D" ? 1 : 0),
+              0,
+            );
+            return (
+              <div key={i} className={i ? "col-start-3 row-start-1" : "col-start-1 row-start-1"}>
+                <b>
+                  {row.form.length} maçta {points} puan
+                </b>
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-2">
+                  <div
+                    className={i ? "h-full bg-away" : "h-full bg-home"}
+                    style={{ width: (100 * points) / (3 * row.form.length) + "%" }}
+                  />
+                </div>
+              </div>
+            );
+          })}
+          <span className="col-start-2 row-start-1 text-muted">Son form</span>
+        </div>
+      )}
     </section>
   );
 }

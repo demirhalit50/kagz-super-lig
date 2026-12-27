@@ -65,6 +65,36 @@ function PressConferenceBody({ clubId, pc }: { clubId: string; pc: PressConferen
           {pc.total} · {answered}/{pc.questions.length} cevap
         </span>
       </div>
+      <div className="rounded-xl border border-border bg-gradient-to-r from-home/15 to-surface p-3">
+        <p className="mb-2 font-semibold">
+          {answered === pc.questions.length
+            ? "Toplantı özeti"
+            : pc.open
+              ? "Basın odası"
+              : "Toplantı sona erdi"}
+        </p>
+        <div className="flex gap-1" aria-hidden>
+          {pc.questions.map((q) => (
+            <div
+              key={q.id}
+              className={cn("h-1.5 flex-1 rounded-full", q.answer ? "bg-home" : "bg-surface-2")}
+            />
+          ))}
+        </div>
+        {answered > 0 && (
+          <details className="mt-2">
+            <summary className="cursor-pointer text-xs">Yanıtlarını oku</summary>
+            {pc.questions.map(
+              (q) =>
+                q.answer && (
+                  <blockquote className="mt-2 border-l-2 border-home pl-3" key={q.id}>
+                    {q.options.find((o) => o.tone === q.answer?.tone)?.text}
+                  </blockquote>
+                ),
+            )}
+          </details>
+        )}
+      </div>
       <ol className="flex flex-col gap-4">
         {pc.questions.map((q, i) => (
           <li key={q.id}>
@@ -260,6 +290,21 @@ function Question({
           </span>
         </label>
       ))}
+      {pc.open && tone && (
+        <div role="status" className="rounded-lg border border-border bg-surface-2 p-3 text-xs">
+          <strong>{PRESS_TONE_LABELS[tone]} yanıt</strong> ·{" "}
+          {tone === "calm" ? (
+            "Toplam puanın değişmez."
+          ) : (
+            <>
+              +1 ihtimali{" "}
+              {pct(tone === "harsh" ? pc.rules.harshSuccessChance : pc.rules.trollSuccessChance)}.
+              Yeni toplamın {pc.total + 1} veya {pc.total - 1} olur.
+            </>
+          )}{" "}
+          Gönderdikten sonra değiştiremezsin.
+        </div>
+      )}
       {pc.open ? (
         <Button
           className="h-11"

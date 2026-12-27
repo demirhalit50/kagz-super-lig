@@ -233,6 +233,24 @@ export function buildStands(
         ),
       );
     }
+    // Tribün önünde iki yatay korkuluk ve eşit aralıklı dikmeler.
+    // Basamaklarla aynı geometride kalır, arkadaki tribün ayrı elenebilir.
+    const front = sideFrame(side, endGap);
+    for (const h of [0.62, 1.04]) {
+      const [x, z] = front.at(0, front.inner - 0.14);
+      steps.push(
+        new THREE.BoxGeometry(
+          horizontal ? front.length : 0.052,
+          0.052,
+          horizontal ? 0.052 : front.length,
+        ).translate(x, h, z),
+      );
+    }
+    const sections = Math.ceil(front.length / 2.8);
+    for (let i = 0; i <= sections; i++) {
+      const [x, z] = front.at(front.length * (i / sections - 0.5), front.inner - 0.14);
+      steps.push(new THREE.BoxGeometry(0.058, 1.04, 0.058).translate(x, 0.52, z));
+    }
     const step = new THREE.Mesh(mergeGeometries(steps), concrete);
     step.receiveShadow = true;
     group.add(
@@ -305,7 +323,7 @@ export function buildStands(
       new Float32Array(mine.flatMap((s, i) => [people[i]!, s.fan === "home" ? 0 : 1, hugs[i]!])),
       3,
     );
-    const simple = far.clone();
+    const simple = mine[0]?.sit === 2 ? g : far.clone();
     for (const geo of [g, simple]) {
       geo.setAttribute("aPhase", phase);
       geo.setAttribute("aScarf", scarf);

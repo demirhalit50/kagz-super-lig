@@ -50,13 +50,13 @@ export function dugouts(home: Kit, away: Kit): THREE.Group {
     side: THREE.DoubleSide,
     depthWrite: false,
   });
-  const seat = new THREE.MeshStandardMaterial({ color: 0x1b242e, roughness: 0.8 });
+
   // Kavisli tavan: arkadan öne doğru uzanan çeyrek silindir.
   const roof = new THREE.CylinderGeometry(1.75, 1.75, WIDTH, 14, 1, true, Math.PI, Math.PI * 0.62);
   roof.rotateZ(Math.PI / 2);
   const back = new THREE.BoxGeometry(WIDTH, 0.55, 0.12);
   const strip = new THREE.BoxGeometry(WIDTH + 0.1, 0.24, 0.1);
-  const chair = new THREE.BoxGeometry(0.78, 0.72, 0.14);
+
   const post = new THREE.BoxGeometry(0.09, 2.1, 0.09);
   for (const side of ["home", "away"] as const) {
     const x = benchSign(side) * BENCH_X;
@@ -78,11 +78,74 @@ export function dugouts(home: Kit, away: Kit): THREE.Group {
       p.position.set((s * WIDTH) / 2, 1.05, 0.62);
       g.add(p);
     }
-    for (let i = 0; i < 8; i++) {
-      const c = new THREE.Mesh(chair, seat);
-      c.position.set((i - 3.5) * 1.05, 0.48, -0.62);
-      g.add(c);
+    // Oturma merkezleri benchSeats ile birebir. Tek çizim çağrısında koltuk,
+    // yan destek, başlık, basamak, sağlık çantası ve soğutucu.
+    const parts: [
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      THREE.ColorRepresentation,
+      number?,
+    ][] = [];
+    for (let i = -3; i <= 3; i++) {
+      const u = i * 1.05;
+      parts.push(
+        [u, 0.68, -0.64, 0.77, 0.97, 0.17, 0x182534, -0.12],
+        [u, 0.36, -0.28, 0.77, 0.14, 0.65, 0x243445],
+        [u, 1.16, -0.69, 0.58, 0.22, 0.17, kit.primary],
+        [u, 0.2, -0.4, 0.19, 0.35, 0.24, 0x111923],
+      );
+      for (const sign of [-1, 1])
+        parts.push([u + sign * 0.38, 0.77, -0.53, 0.08, 0.66, 0.22, kit.primary, -0.12]);
     }
+    parts.push(
+      [0, 0.05, 0, WIDTH, 0.1, 1.98, 0x27323a],
+      [0, 0.1, 0.96, WIDTH, 0.026, 0.07, 0xf0ce66],
+      [3.76, 0.33, 0.4, 0.7, 0.45, 0.5, 0xbc4031],
+      [3.76, 0.58, 0.4, 0.73, 0.07, 0.53, 0xe8eeee],
+      [-3.74, 0.25, 0.48, 0.68, 0.3, 0.34, 0x19232e],
+      [-3.74, 0.25, 0.66, 0.6, 0.06, 0.025, 0xff8740],
+    );
+    // Kavisli polikarbonatın taşıyıcıları ve arka pano.
+    parts.push(
+      [0, 0.87, -1.067, WIDTH, 0.65, 0.08, 0x1b2c41],
+      [0, 1.22, -0.99, WIDTH, 0.055, 0.06, kit.primary],
+      [0, 2.12, 0.48, WIDTH, 0.05, 0.35, 0x283648],
+    );
+    for (const u of [-WIDTH / 2, -1.575, 1.575, WIDTH / 2]) {
+      for (let j = 0; j < 8; j++) {
+        const a = ((j + 0.5) * Math.PI) / 16;
+        parts.push([
+          u,
+          0.55 + 1.75 * Math.sin(a),
+          0.45 - 1.75 * Math.cos(a),
+          0.055,
+          0.36,
+          0.055,
+          0xb2becb,
+          a,
+        ]);
+      }
+    }
+    const furniture = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(),
+      new THREE.MeshStandardMaterial({ roughness: 0.72 }),
+      parts.length,
+    );
+    const obj = new THREE.Object3D();
+    parts.forEach(([x, y, z, w, h, d, color, tilt], i) => {
+      obj.position.set(x, y, z);
+      obj.rotation.x = tilt ?? 0;
+      obj.scale.set(w, h, d);
+      obj.updateMatrix();
+      furniture.setMatrixAt(i, obj.matrix);
+      furniture.setColorAt(i, new THREE.Color(color));
+    });
+    furniture.receiveShadow = true;
+    g.add(furniture);
     group.add(g);
   }
   return group;

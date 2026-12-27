@@ -338,6 +338,17 @@ function yardGeometry(low: boolean) {
     rod([0, 0.03, z], [BASE_D, 0.03, z], 0.021, steel, sides);
   }
   rod([BASE_D, 0.03, -POST_Z], [BASE_D, 0.03, POST_Z], 0.021, steel, sides);
+  // Kale arkası uzak kameralar. Sehpa ve objektif ağın hareket alanı dışında.
+  for (const s of [-1, 1]) {
+    const z = s * 4.47;
+    for (const offset of [-0.19, 0.19])
+      rod([2.47, 0.025, z + offset], [2.68, 0.33, z], 0.018, dark, sides);
+    rod([2.92, 0.025, z], [2.68, 0.33, z], 0.018, dark, sides);
+    box([2.69, 0.4, z], [0.28, 0.2, 0.23], dark);
+    rod([2.58, 0.41, z], [2.34, 0.41, z - s * 0.17], 0.078, 0xc4cbd0, sides);
+    rod([2.36, 0.41, z - s * 0.16], [2.29, 0.41, z - s * 0.21], 0.09, 0x142533, sides);
+    box([2.67, 0.515, z], [0.05, 0.03, 0.08], 0xe44132);
+  }
   // Taban çubuğunu tutan ağırlıklar.
   for (const z of [-1.9, 1.9]) box([BASE_D + 0.16, 0.05, z], [0.2, 0.09, 0.5], 0x2a3035);
   // Kalecinin havlusu ve suluğu: yan ağın dışında, topun ve oyuncunun yolundan uzak.

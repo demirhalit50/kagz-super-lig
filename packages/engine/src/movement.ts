@@ -2677,8 +2677,29 @@ export function* movementSteps(
             idx !== third &&
             idx !== outlet &&
             freeToRun(idx, side)
-          )
+          ) {
             [rx, ry] = supportPoint(rx, ry, rbx, rby, s.x, s.y, tIns.passingStyle <= 2);
+            // Serbest orta saha pas çıkmadan önce pozisyon alır. Uçuşta alıcıyı,
+            // belirlenmiş koşucuyu veya top sahibini başka bir noktaya çekme.
+            if (
+              !flight &&
+              idx !== holder &&
+              rbx > 0.65 &&
+              s.x > 0.33 &&
+              s.x < 0.64 &&
+              Math.abs(s.y - 0.5) < 0.24
+            ) {
+              const sameSide = (s.y - 0.5) * (rby - 0.5) >= 0;
+              if (tIns.shooting === "early" && sameSide) {
+                rx += clamp(Math.min(0.805, rbx + 0.055) - rx, -0.04, 0.052);
+                ry += clamp(0.5 + (s.y - 0.5) * 0.6 - ry, -0.055, 0.055);
+              } else if (tIns.shooting === "patient") {
+                rx += clamp(rbx - (sameSide ? 0.077 : 0.135) - rx, -0.045, 0.04);
+                ry += clamp(rby + (s.y < rby ? -0.14 : 0.14) - ry, -0.052, 0.052);
+                ry = clamp(ry, 0.055, 0.945);
+              }
+            }
+          }
           // İki yüksek hat arasında saha daralır. Top henüz çıkmadıysa
           // koşuya çizginin gerisinden başla, pas çıktıktan sonra serbest bırak.
           const highOverlap =

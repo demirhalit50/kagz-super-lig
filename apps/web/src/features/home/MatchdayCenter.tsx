@@ -40,9 +40,27 @@ export function MatchdayHero({
       {fixture ? (
         <MatchArea club={club} fixture={fixture} clubs={clubs} rows={rows} />
       ) : (
-        <p className="scene-text mt-auto pb-10 text-center font-display text-lg font-bold">
-          Planlanmış maçın yok.
-        </p>
+        <div className="mt-auto mb-6 rounded-xl border border-white/20 bg-slate-950/85 p-4 text-white">
+          <p className="text-xs font-bold tracking-wider text-emerald-300">KULÜP MERKEZİ</p>
+          <p className="my-2 font-display text-lg font-bold">Planlanmış maçın yok.</p>
+          <nav aria-label="Maç arası" className="grid grid-cols-2 gap-2 text-sm">
+            {[
+              ["/training", "Antrenman planı"],
+              ["/fixtures", "Haftanın maçları"],
+              ["/news?sekme=sosyal", "Lig gündemi"],
+              ["/trades", "Takas teklifleri"],
+            ].map(([to, label]) => (
+              <Link
+                key={to}
+                to={to!}
+                className="flex min-h-11 items-center justify-between rounded-lg border border-white/20 bg-white/5 px-3 hover:bg-white/15"
+              >
+                {label}
+                <ChevronRight aria-hidden className="size-4" />
+              </Link>
+            ))}
+          </nav>
+        </div>
       )}
     </section>
   );

@@ -283,8 +283,8 @@ function woven(material: THREE.Material, far: number, vertex = "") {
         float veil=smoothstep(.12,.75,max(cell.x,cell.y));
         weave.a=min(1.,weave.a*mix(1.,${far.toFixed(2)},veil));
         // Gerilen ip parlar: şişen cep önden bakınca da seçilir.
-        weave.a=min(1.,weave.a*(1.+1.6*vRope));
-        diffuseColor.rgb*=mix(weave.rgb,vec3(1.),max(vRope,veil*.6));
+        weave.a=min(1.,weave.a*(1.+1.9*vRope));
+        diffuseColor.rgb*=mix(weave.rgb,vec3(1.),max(smoothstep(.02,.42,vRope),veil*.6));
         diffuseColor.a*=max(weave.a,step(.95,vRope));`,
       );
   };
@@ -438,8 +438,8 @@ const textures: { fine?: THREE.DataTexture; plain?: THREE.DataTexture } = {};
 /** `sign`: kalenin sahadaki ucu (−1 sol). `low`: telefon; seyrek örgü ve küçük doku. */
 export function createNet(sign: number, low: boolean) {
   const map = low
-    ? (textures.plain ??= meshTexture(96, 4))
-    : (textures.fine ??= meshTexture(224, 12));
+    ? (textures.plain ??= meshTexture(128, 4))
+    : (textures.fine ??= meshTexture(288, 12));
   const { geometry, rest } = netGeometry(!low);
   const material = new THREE.MeshStandardMaterial({
     color: 0xf4f7f8,

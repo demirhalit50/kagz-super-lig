@@ -268,6 +268,25 @@ function targets(
       weight * 44,
     );
   }
+  // Çizgiye inildiğinde yayı boşaltma. Önce ceza alanı koşucuları paylaşılır,
+  // yalnızca boştaki bir orta saha geriye çıkarılan pasın yoluna kayar.
+  if (bx < 160 && Math.abs(by - MID) > 138) {
+    const late = attackers
+      .filter((p) => p.x >= 158 && p.x <= 246 && Math.abs(p.y - MID) < 115 && !runners.includes(p))
+      .sort((a, b) => a.gap - b.gap)[0];
+    if (late) {
+      const x = late.x + (bx - late.x) * 0.16;
+      const y = late.y + (by - late.y) * 0.16;
+      const gap = (p: Runner) => Math.hypot(p.x - x, p.y - y);
+      const screen = candidates
+        .filter((p) => !assigned.has(p) && (p.role === "DM" || p.role === "CM") && gap(p) < 105)
+        .sort((a, b) => gap(a) - gap(b))[0];
+      if (screen) {
+        assigned.add(screen);
+        shift(defend, screen, x, y, weight * 42);
+      }
+    }
+  }
   for (const p of candidates) {
     if (assigned.has(p)) continue;
     const weakSide = (p.y - MID) * (by - MID) < 0;
