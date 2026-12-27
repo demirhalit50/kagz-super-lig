@@ -44,6 +44,9 @@ it("ayaktaki topa yaklaşır, uzak ve yüksek paslarda kadraj açılır", () => 
 });
 it("küçük tuvali netleştirirken hafif mod ve büyük ekran yükünü sınırlar", () => {
   expect(fieldScale(900, 480, 1, false)).toBe(1.5);
+  expect(fieldScale(1920, 1080, 1, false)).toBe(1.24);
+  expect(fieldScale(1920, 1080, 1, false, 1)).toBe(1);
+  expect(fieldScale(900, 480, 2, false)).toBe(2);
   expect(fieldScale(2560, 1440, 2, false)).toBe(1);
   // Telefon: ekranın keskinliğine yaklaşır ama 2 katı ve piksel bütçesini aşmaz.
   expect(fieldScale(700, 390, 3, true)).toBe(2);

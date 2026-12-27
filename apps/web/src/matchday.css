@@ -157,3 +157,23 @@
     color: var(--color-home);
   }
 }
+
+.app-menu a[aria-current="page"] {
+  color: var(--color-foreground);
+  font-weight: 600;
+  background: linear-gradient(180deg, #4c9aff24, #4c9aff05);
+  box-shadow: inset 0 3px var(--color-home);
+}
+aside .app-menu a[aria-current="page"] {
+  background: linear-gradient(90deg, #4c9aff2e, #4c9aff08);
+  box-shadow: inset 3px 0 var(--color-home);
+}
+aside .app-menu {
+  overflow-y: auto;
+  min-height: 0;
+}
+.app-menu a:focus-visible,
+.menu-action:focus-visible {
+  outline: 2px solid var(--color-home);
+  outline-offset: -2px;
+}
