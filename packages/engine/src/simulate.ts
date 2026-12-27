@@ -178,6 +178,8 @@ function run(
     ...(releases ? { releases } : {}),
     lab: !!review,
     coordinatedRuns: !!review && !cfg.legacyRuns067 && !cfg.legacyReceiver066,
+    collectiveCover:
+      !!review && !cfg.legacyRuns067 && !cfg.legacyReceiver066 && !cfg.legacyCover068,
     ...(inspect ? { inspect } : {}),
     keyframes: c.keyframes,
     teams,

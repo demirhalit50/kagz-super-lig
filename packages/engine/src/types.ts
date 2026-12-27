@@ -106,6 +106,8 @@ export interface EngineConfig {
   legacyReceiver066?: boolean;
   /** 0.67.0 tekrarında koordineli koşulardan önceki yerleşim ve pas yönü. */
   legacyRuns067?: boolean;
+  /** Önceki kayıtların savunma yerleşimini korur. */
+  legacyCover068?: boolean;
   /**
    * Ev sahibi avantajı. Topa sahip takımın başarı oranları ev sahibi hücumda (1 + 4·değer),
    * deplasman hücumda (1 − 4·değer) ile çarpılır. 0,015 ≈ %50'lik bir olasılıkta ±1,5 puan.
@@ -196,7 +198,7 @@ export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
  * Motor sürümü. Aynı seed farklı sürümlerde farklı maç üretebilir; maçı yeniden oynatarak
  * doğrulamak (commit-reveal) için maçın hangi sürümle oynandığı bilinmeli.
  */
-export const ENGINE_VERSION = "0.68.0";
+export const ENGINE_VERSION = "0.69.0";
 
 /**
  * Bir takımın bir andaki taktiği (`MatchResult.tactics`): formasyon, o an geçerli talimatlar

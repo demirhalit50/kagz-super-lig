@@ -90,12 +90,13 @@ it("taktik maçında tekrar, kimlik değişimi ve önceki sürümün doğrulamas
   const trace = (m: typeof r) =>
     m.events.map((e) => [e.side, e.t, e.zone, e.type, e.xg, e.snapshot.ball]);
   expect(trace(r)).toEqual(trace(other));
-  for (const legacy of ["0.66.0", "0.67.0", null]) {
+  for (const legacy of ["0.66.0", "0.67.0", "0.68.0", null]) {
     const m = legacy
       ? simulateMatch(h, a, seed, {
           ...config,
           legacyReceiver066: legacy === "0.66.0",
           legacyRuns067: legacy === "0.67.0",
+          legacyCover068: legacy === "0.68.0",
         })
       : r;
     expect(

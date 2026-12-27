@@ -1,3 +1,4 @@
+import { defendTogether, type Defender, type Assignment } from "./defensive-cover";
 import { organize, handoffCost, canFill, type Move, type Participant } from "./coordinated-play";
 import { diagonalTarget, receptionX } from "./finish-plan";
 import { coverInstead, supportPoint, guardRunner } from "./unit-shape";
@@ -382,6 +383,7 @@ const SWAY_HZ = 0.17;
 export interface MovementInput {
   lab?: boolean;
   coordinatedRuns?: boolean;
+  collectiveCover?: boolean;
   /** Şutun ilk fizik noktasını oyuncularla birlikte, uçuş başlamadan kaydet. */
   releases?: Map<number, PositionFrame>;
   inspect?: (seq: number, frame: PositionFrame) => void;
@@ -697,6 +699,14 @@ export function* movementSteps(
    * Uçuş biter: top varış noktasında; alıcı yoksa ya da uzaktaysa aynı yönde yuvarlanır. Direğe
    * çarpan top oradan seker; `hold` verilirse sekme o anda başlar (top o örnekte direkte görünür).
    */
+  let looseUntil = -Infinity;
+  let looseX = 0,
+    looseY = 0;
+  const trackLoose = (t: number, x: number, y: number) => {
+    looseUntil = t + 1.55;
+    looseX = x;
+    looseY = y;
+  };
   const land = (fl: Flight, hold?: number) => {
     firstTouch = fl.touch ?? FIRST_TOUCH;
     bx = fl.ex;
@@ -708,6 +718,7 @@ export function* movementSteps(
       bz = fl.z1 ?? 0;
       const d = len(fl.bounce.x - bx, fl.bounce.y - by);
       const t0 = hold !== undefined && !fl.snapped ? Math.max(fl.t1, hold) : fl.t1;
+      if (input.collectiveCover) trackLoose(t0, fl.bounce.x, fl.bounce.y);
       flight = {
         sx: bx,
         sy: by,
@@ -1377,6 +1388,8 @@ export function* movementSteps(
         const roll = Math.min(travel, Math.max(LOOSE_ROLL, travel - reach));
         const ex = gap > 0 ? bx + (gx / gap) * roll : bx;
         const ey = gap > 0 ? by + (gy / gap) * roll : by;
+        if (input.collectiveCover && phase === "open" && k.phase === "open" && roll > 1.2)
+          trackLoose(now, ex, ey);
         flight = {
           sx: bx,
           sy: by,
@@ -1391,6 +1404,7 @@ export function* movementSteps(
         holder = -1;
         controlledBy = -1;
       }
+      if (k.phase !== "open" || k.speed !== undefined) looseUntil = -Infinity;
       if (k.phase === "goal" && phase !== "goal") startCelebration(k, now);
       phase = k.phase;
       lastPointX = spot ? spot[0] : kx;
@@ -2310,6 +2324,66 @@ export function* movementSteps(
         }
       for (let slot = 0; slot < 11; slot++) markOf[base + slot] = -1;
       if (!inPos && ph === "open" && !brawl && tIns.marking === "man") assignMarks(side, now);
+      let jobs: Assignment[] | undefined;
+      if (
+        input.collectiveCover &&
+        ph === "open" &&
+        !brawl &&
+        !trap &&
+        !fetching &&
+        tIns.marking !== "man"
+      ) {
+        const sx = home ? looseX : L - looseX;
+        const second =
+          now < looseUntil &&
+          sx > 3 &&
+          sx < 26 &&
+          Math.abs(looseY - W / 2) < 21 &&
+          len(bx - looseX, by - looseY) < 9
+            ? { x: sx, y: home ? looseY : W - looseY }
+            : null;
+        if (
+          second ||
+          (!inPos &&
+            rbx < 0.28 &&
+            (shapes[side].slots[press1 - base]?.position === "CB" || Math.abs(rby - 0.5) > 0.22))
+        ) {
+          const unit: Defender[] = [],
+            rivals: { x: number; y: number }[] = [];
+          for (let j = base + 1; j < base + 11; j++) {
+            const z = j - base + 11 - base;
+            if (now < offAt[z]!)
+              rivals.push({ x: home ? px[z]! : L - px[z]!, y: home ? py[z]! : W - py[z]! });
+            if (now >= offAt[j]!) continue;
+            const runner = follow[j]!;
+            const tight = runner >= 0 && len(px[j]! - px[runner]!, py[j]! - py[runner]!) < 4;
+            unit.push({
+              id: j,
+              role: shapes[side].slots[j - base]!.position,
+              x: home ? px[j]! : L - px[j]!,
+              y: home ? py[j]! : W - py[j]!,
+              busy:
+                j === holder ||
+                j === flight?.receiver ||
+                j === press1 ||
+                j === press2 ||
+                !!duelOf[j] ||
+                runTo[j]! >= 0 ||
+                tight ||
+                markOf[j]! >= 0,
+            });
+          }
+          jobs = defendTogether(
+            unit,
+            rivals,
+            inPos ? 0 : rbx * L,
+            rby * W,
+            press1,
+            lineDepth,
+            second,
+          );
+        }
+      }
       // Kontra: top kendi yarımızda ya da orta sahada yeni kazanıldıysa öndekiler ileri koşar.
       const counterRun =
         inPos && ph === "open" && onBreak(side, now)
@@ -2850,6 +2924,12 @@ export function* movementSteps(
           if (runner >= 0 && runnerX < rbx) rush[idx] = 1;
           if (mark < 0 && idx !== cover && !trap)
             [rx, ry] = guardRunner(rx, ry, rbx, rby, s.y, runnerX, runnerY);
+        }
+        const duty = jobs?.find((j) => j.id === idx);
+        if (duty) {
+          rx += clamp(duty.x - rx * L, -6, 6) / L;
+          ry += clamp(duty.y - ry * W, -9, 9) / W;
+          rush[idx] = 1;
         }
         setTarget(idx, home, rx, ry);
         if (ph === "freeKick" && !inPos) {

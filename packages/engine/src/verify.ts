@@ -45,6 +45,7 @@ export function replayVerification(
       recordFrames: false,
       legacyReceiver066: v.engineVersion === "0.66.0",
       legacyRuns067: v.engineVersion === "0.67.0",
+      legacyCover068: v.engineVersion === "0.68.0",
     },
     v.liveOrders ?? [],
   );
