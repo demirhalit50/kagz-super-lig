@@ -55,3 +55,15 @@ it("kalecinin açık bıraktığı aralık dar ise hedef içeri kaymaz", () => {
     expect(openFinish(3.21 * s, 34 * s, 1.1 * s, 52.5 * s, 50 * s, 0.9 * s, 0.2)).toBe(3.21 * s);
   }
 });
+it("hızlı yer topunu göğse yükseltmez ve açıda ayakla kapatır", () => {
+  const low = shot(0.25, { reach: { height: 0.17, lateral: 0.25 } });
+  const split = shot(0.72, {
+    reach: { height: 0.12, lateral: 0.72 },
+    closeDown: { release: 9.9, step: 1 },
+  });
+  expect(planIntervention(low, 11, 0.42, 0.8, false)).toMatchObject({
+    height: 0.17,
+    plan: { style: "smother" },
+  });
+  expect(planIntervention(split, 6, 0.4, 0.8, false)?.plan.style).toBe("split");
+});

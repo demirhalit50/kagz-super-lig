@@ -1,3 +1,4 @@
+import { finishStyle } from "./finishing";
 import { chooseKind, STYLES, type StrikeContext } from "./shot-kinds";
 import type { DrivenShot } from "./strike";
 
@@ -12,7 +13,24 @@ export function strikePlan(s: StrikeContext) {
   const run = s.freeKick || s.penalty ? 0 : unit(s.speed / 7);
   const cut = run * unit(Math.abs(s.lateral) / 3.5);
   const hurry = s.freeKick || s.penalty ? 0 : unit(0.7 * pressure + 0.55 * cut + 0.22 * run);
-  const kind = chooseKind(s, hurry);
+  const styleOfPlay = finishStyle(s);
+  const base = chooseKind(s, hurry);
+  // Duran top, özel falso ve kaleci üstünden aşırma planlarını koru.
+  const ordinary = base === "placed" || base === "instep" || (base === "toe" && s.nearest > 0.95);
+  const kind =
+    styleOfPlay === "lift"
+      ? "chip"
+      : !ordinary
+        ? base
+        : styleOfPlay === "guide"
+          ? s.distance > 11
+            ? "finesse"
+            : "placed"
+          : styleOfPlay === "power"
+            ? "instep"
+            : styleOfPlay === "quick" && s.height < 1.12
+              ? "placed"
+              : base;
   const style = STYLES[kind];
   return {
     ...style,
@@ -26,8 +44,14 @@ export function strikePlan(s: StrikeContext) {
       style.arc *
       unit((s.distance - 2) / 11) *
       (0.85 + 0.4 * (Math.round((((s.seed ?? 0.375) * 3.7) % 1) * 20) / 20)),
-    back: style.back * (1 - 0.32 * hurry),
-    follow: style.follow * (1 - 0.2 * hurry),
+    back:
+      style.back *
+      (1 - 0.32 * hurry) *
+      (styleOfPlay === "quick" ? 0.67 : styleOfPlay === "power" ? 1.09 : 1),
+    follow:
+      style.follow *
+      (1 - 0.2 * hurry) *
+      (styleOfPlay === "quick" ? 0.8 : styleOfPlay === "power" ? 1.12 : 1),
     plantWidth: style.plantWidth + 0.018 * run,
     plantBack: style.plantBack - 0.012 * run,
   };

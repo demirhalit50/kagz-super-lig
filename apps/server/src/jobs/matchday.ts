@@ -399,6 +399,7 @@ async function engineConfig(db: Db, bigMatch: boolean): Promise<Partial<EngineCo
     moraleEffect: await getSetting(db, "morale.effect"),
     // Oyuncu değişikliği gerçek maçlarda açık.
     substitutions: true,
+    tacticalMovement: true,
   };
 }
 

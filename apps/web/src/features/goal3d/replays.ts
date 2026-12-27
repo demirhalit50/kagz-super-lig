@@ -23,6 +23,7 @@ export interface Replay {
   end: number;
   angle: ReplayAngle;
   kind: "goal" | "chance";
+  goalTime?: number;
   /** Vuruşun yapıldığı yer (kayıt, dm). */
   x: number;
   y: number;
@@ -53,7 +54,12 @@ export function planReplays(
         .slice(Math.max(0, i - 4), i)
         .filter((x) => x.type === "shot" && x.side === e.side && e.t - x.t < 4)
         .at(-1);
-      const goal = { kind: "goal" as const, side: e.side, ...spot(shot?.t ?? e.t - 1) };
+      const goal = {
+        kind: "goal" as const,
+        goalTime: e.t,
+        side: e.side,
+        ...spot(shot?.t ?? e.t - 1),
+      };
       found.push(
         {
           ...goal,

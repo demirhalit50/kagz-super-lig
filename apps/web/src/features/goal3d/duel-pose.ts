@@ -51,7 +51,9 @@ export function duelPose(
       bend("thigh" + far, w, -0.3 + 0.34 * out, 0, foot * 0.22);
       bend("calf" + far, w, 0.62 + 0.62 * out);
       bend("foot" + far, w, -0.3 - 0.1 * out);
-      bend("pelvis", w, 0.06, foot * 0.24 * out, 0);
+      const brace = out * (1 - ramp(t, 0.22, 0.6));
+      body.position.x = foot * 0.13 * brace * w;
+      bend("pelvis", w, 0.06 + 0.17 * brace, foot * 0.24 * out, -foot * 0.16 * brace);
       bend("spine_01", w, 0.42 + 0.24 * miss, foot * (0.1 - 0.5 * miss), foot * 0.16 * out);
       bend("spine_02", w, 0.16, -foot * 0.36 * miss, 0);
       bend("neck_01", w, -0.32, -foot * 0.5 * miss);
@@ -95,7 +97,10 @@ export function duelPose(
         bend("upperarm" + end, w, s * foot * 0.62 * force, 0, -s * (0.62 + 0.55 * force));
         bend("lowerarm" + end, w, 0.45);
       }
-      body.rotation.z = -foot * 0.16 * force * w;
+      const recover = ramp(t, 0.28, 0.5) * back;
+      body.position.x = foot * w * (0.16 * force - 0.22 * recover);
+      body.rotation.z = -foot * (0.22 * force - 0.26 * recover) * w;
+      bend("pelvis", w, 0.18 * force, foot * 0.28 * recover, foot * 0.12 * step * force);
     }
     ground(true);
   };

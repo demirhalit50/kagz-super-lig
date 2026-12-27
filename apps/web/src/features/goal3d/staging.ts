@@ -316,6 +316,13 @@ export function shotScenes(
                   : 1;
           y = clamp(ky + turn * (Math.abs(lateral) < want ? want : far), mid - POST, mid + POST);
         }
+        // Çok çapraz kurtarışlarda eldiven düzleminden geçerken de erişim içinde kal.
+        const plane = kx + (right ? -5 : 5);
+        const u = (plane - a.x) / (x - a.x);
+        if (u > 0 && u < 1 && Math.abs(a.y + (y - a.y) * u - ky) > far) {
+          x = plane;
+          y = clamp(y, ky - far, ky + far);
+        }
       };
       const known = events[i + 2]?.type === "corner" || events[i + 2]?.type === "shot";
       place(loose || known);

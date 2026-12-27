@@ -100,6 +100,8 @@ export interface TeamStaff {
  * Motor yalnızca varsayılanları bilir.
  */
 export interface EngineConfig {
+  /** Kilitlenen maç girdisiyle taşınır. Eski canlı maçlar eski karar yolunda kalır. */
+  tacticalMovement?: boolean;
   /**
    * Ev sahibi avantajı. Topa sahip takımın başarı oranları ev sahibi hücumda (1 + 4·değer),
    * deplasman hücumda (1 − 4·değer) ile çarpılır. 0,015 ≈ %50'lik bir olasılıkta ±1,5 puan.
@@ -190,7 +192,7 @@ export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
  * Motor sürümü. Aynı seed farklı sürümlerde farklı maç üretebilir; maçı yeniden oynatarak
  * doğrulamak (commit-reveal) için maçın hangi sürümle oynandığı bilinmeli.
  */
-export const ENGINE_VERSION = "0.64.0";
+export const ENGINE_VERSION = "0.66.0";
 
 /**
  * Bir takımın bir andaki taktiği (`MatchResult.tactics`): formasyon, o an geçerli talimatlar

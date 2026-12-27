@@ -1,7 +1,7 @@
 import type { MatchEvent, MatchLineups, PositionFrame, Side } from "@kagz/shared";
 import { describe, expect, it } from "vitest";
 import { mirrorFrame } from "../match/replay";
-import { planCover } from "./cover";
+import { planCover, supportRuns } from "./cover";
 import { runningYaw } from "./players";
 
 const team = (side: Side) =>
@@ -179,4 +179,78 @@ it("topsuz koşuda önündeki rakibin açık omzuna kavis alır, ileri mesafeyi 
     right = run(-6);
   expect(left[17]!).toBeLessThan(right[17]! - 5);
   expect(left[16]).toEqual(right[16]);
+});
+
+it("ceza sahasında pasın alıcısını kale tarafından karşılar, vuruşta kayda döner", () => {
+  const f = structuredClone(frame);
+  f.away.splice(18, 2, 70, 320);
+  f.home.splice(4, 2, 35, 370);
+  f.ball = [72, 320];
+  const pass = { ...live, type: "pass", targetPlayerId: "away9", t: 1 } as MatchEvent;
+  const shot = { ...live, type: "shot", playerId: "away9", shotKind: "foot", t: 5 } as MatchEvent;
+  const events = [pass, shot];
+  const frames = series(f);
+  const cover = planCover(events, initial, frames, 0.5, 3);
+  const v = cover(f, 3, false);
+  expect(v.home[4]).toBeLessThan(70);
+  expect(Math.hypot(v.home[4]! - 70, v.home[5]! - 320)).toBeLessThan(18);
+  expect(v.ball).toEqual(f.ball);
+  expect(v.home.slice(0, 2)).toEqual(f.home.slice(0, 2));
+  expect(cover(mirrorFrame(f), 3, true).home[4]).toBeCloseTo(1050 - v.home[4]!);
+  expect(planCover(events, initial, frames, 0.5, 5)(f, 5, false).home).toEqual(f.home);
+  expect(f.home[4]).toBe(35);
+});
+it("yüksek hatta ikinci koşuyu destekler, hedefe ve öne çıkan stopere dokunmaz", () => {
+  const f = { ...frame, away: [...frame.away], home: [...frame.home] };
+  f.home[6] = 270;
+  f.home[8] = 280;
+  const prior = { ...f, t: 2.5, away: [...f.away], home: [...f.home] };
+  prior.away[16]! += 22;
+  prior.home[4]! -= 10;
+  const event = {
+    ...live,
+    type: "longBall",
+    t: 1,
+    playerId: "away5",
+    targetPlayerId: "away9",
+  } as MatchEvent;
+  const shape = {
+    home: new Float64Array(22),
+    away: new Float64Array(22),
+    active: { home: 0x3fffff, away: 0x3fffff },
+  };
+  supportRuns(f, prior, initial, event, undefined, shape);
+  expect(shape.away[16]).toBeLessThan(0);
+  expect(shape.away[18]).toBe(0);
+  expect(shape.home[4]).toBe(0);
+  shape.away.fill(0);
+  supportRuns(f, prior, initial, { ...event, targetPlayerId: "away8" }, undefined, shape);
+  expect(shape.away[16]).toBe(0);
+  f.home[4] = 130;
+  supportRuns(f, prior, initial, event, undefined, shape);
+  expect(shape.away[16]).toBe(0);
+});
+it("ikinci kısa pasta gerideki desteği açar, kopuk zincirde genişletmez", () => {
+  const f = { ...frame, away: [...frame.away] };
+  f.away[12] = 340;
+  f.away[13] = 125;
+  const prior = { ...f, t: 2.5 };
+  const event = {
+    ...live,
+    type: "pass",
+    t: 1,
+    playerId: "away10",
+    targetPlayerId: "away9",
+  } as MatchEvent;
+  const shape = {
+    home: new Float64Array(22),
+    away: new Float64Array(22),
+    active: { home: 0x3fffff, away: 0x3fffff },
+  };
+  supportRuns(f, prior, initial, event, { ...event, targetPlayerId: "away7" }, shape);
+  expect(shape.away[13]).toBe(0);
+  supportRuns(f, prior, initial, event, { ...event, targetPlayerId: "away10" }, shape);
+  expect(shape.away[13]).toBeGreaterThan(0);
+  expect(shape.away[12]).toBe(0);
+  expect(shape.away[21]).toBe(0);
 });

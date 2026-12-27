@@ -57,6 +57,7 @@ export interface PeriodClock {
 
 /** Maçın değişen durumu. Aksiyonlar (`actions.ts`) bunu günceller. */
 export interface MatchContext {
+  lab?: import("./tactical-lab").Review;
   cfg: EngineConfig;
   /** Olay akışı: sonucu belirleyen tek rastgelelik kaynağı. */
   rng: Rng;

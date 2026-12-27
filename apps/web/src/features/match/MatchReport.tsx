@@ -1,3 +1,4 @@
+import { AttackBoard } from "./AttackBoard";
 import {
   formatMatchMinute,
   matchClock,
@@ -264,6 +265,13 @@ export function MatchReport({
 
       {tab === "analiz" && (
         <>
+          <AttackBoard
+            replay={replay}
+            events={match.events}
+            href={fullMatchHref}
+            home={homeName}
+            away={awayName}
+          />
           {match.lineups && (
             <div className="rounded-lg border border-border bg-surface p-3">
               <PlayerHeatmap

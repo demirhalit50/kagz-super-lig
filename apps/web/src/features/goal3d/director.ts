@@ -335,9 +335,11 @@ export function shotView(shot: Shot, t: number, x: number, z: number, sign: numb
   }
   // Göz hizasının üstünden, yavaşça kayarak.
   const drift = (shot.kind === "party" ? 0.16 : 0.3) * (age - 3);
+  // Önce yüz, arkadaşları yetişirken grup planına açıl.
+  const open = smooth(0.35, 3.6, age);
   const [back, height, fov, aim] =
     shot.kind === "party"
-      ? [11.5, 3.1, 31, 0.95]
+      ? [6.6 + 4.9 * open, 1.85 + 1.25 * open, 26 + 5 * open, 1.21 - 0.26 * open]
       : shot.kind === "foul"
         ? [11.5, 3.6, 31, 0.7]
         : [8.5, 2.1, 27, 1.15];

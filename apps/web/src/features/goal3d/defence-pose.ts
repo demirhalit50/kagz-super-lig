@@ -153,7 +153,14 @@ export function defencePose(
     const steps = stepping(cue, x, z, yaw, t, dt);
     const reach = cue.kind === "block" ? (cue.reach ?? 0) : 0;
     const speed = Math.hypot(vx, vz);
-    const drop = cue.kind === "block" ? 0.13 + 0.12 * reach : 0.09 + 0.1 * cue.low;
+    const high = cue.shield === "jump";
+    const chest = high || cue.shield === "body";
+    const drop =
+      cue.kind === "block"
+        ? chest
+          ? 0.11 - (high ? 0.32 : 0.07) * reach
+          : 0.13 + 0.12 * reach
+        : 0.09 + 0.1 * cue.low;
     // Koşu klibinin kalça sallanması ve yatışı adımlarla birlikte söner.
     body.position.set(body.position.x * (1 - w), body.position.y * (1 - w) - drop * w, 0);
     body.rotation.z *= 1 - w;
@@ -162,12 +169,18 @@ export function defencePose(
       // Siper: göğüs topa dönük, uzatılan bacaktan ters yana yatar, kollar arkada (el değmesin).
       body.position.x -= s * 0.1 * reach * w;
       bend("pelvis", w, 0.1, 0, s * 0.12 * reach);
-      bend("spine_01", w, 0.24, 0, s * 0.16 * reach);
+      bend(
+        "spine_01",
+        w,
+        chest ? 0.14 - 0.12 * reach : 0.24,
+        chest ? s * 0.42 * reach : 0,
+        s * 0.16 * reach,
+      );
       bend("spine_02", w, 0.1, 0, s * 0.08 * reach);
       bend("neck_01", w, -0.12, 0, -s * 0.14 * reach);
       for (const i of [1, -1]) {
         const end = i === 1 ? "_l" : "_r";
-        bend("upperarm" + end, w, 0.55, 0, -i * 1.12);
+        bend("upperarm" + end, w, chest ? 0.7 : 0.55, 0, -i * (chest ? 0.48 : 1.12));
         bend("lowerarm" + end, w, 0.35, 0, 0);
       }
     } else {
@@ -190,7 +203,8 @@ export function defencePose(
       const at = steps[i]!;
       let { x: px, z: pz, lift } = at;
       let pitch = lift > 0 ? 0.16 * Math.min(1, lift / 0.08) : 0;
-      if (reach && sign === s) {
+      if (high) lift += 0.19 * reach;
+      if (!chest && reach && sign === s) {
         // Uzatılan bacak: topun çizgisine, çime yakın; ayağın içi topa dönük.
         const sin = Math.sin(yaw);
         const cos = Math.cos(yaw);
@@ -201,7 +215,7 @@ export function defencePose(
         lift += (0.1 - lift) * reach;
         pitch *= 1 - reach;
       }
-      const turnOut = 0.12 + (reach && sign === s ? 0.5 * reach : 0);
+      const turnOut = 0.12 + (!chest && reach && sign === s ? 0.5 * reach : 0);
       feet.step(
         1,
         sign,

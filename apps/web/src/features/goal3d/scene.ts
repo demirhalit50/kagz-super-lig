@@ -421,6 +421,10 @@ export function createGoalScene(
   daylight(ball.mesh.material);
   const guarding = defenceGuards();
   const contactPoint = new THREE.Vector3();
+  // Yalnız krampon düzeltmesi sınırlanır. Serbest uçuş, kaleci ve sarma
+  // anında geçmiş düzeltme kullanılmaz.
+  const bootDelta = new THREE.Vector3(),
+    lastBootDelta = new THREE.Vector3();
   const gazePoint = new THREE.Vector3();
   const shadowPoint = new THREE.Vector3();
 
@@ -941,6 +945,7 @@ export function createGoalScene(
       let nearest = Infinity;
       let shadowCount = 0;
       let weight = 0;
+      let boot = false;
       for (const side of ["home", "away"] as const) {
         const coords = frame[side];
         teams[side].forEach((rig, i) => {
@@ -1042,6 +1047,7 @@ export function createGoalScene(
             const w = c.weight * (1 - fade) * (i === 0 ? 1 : footInfluence);
             if (w > weight) {
               weight = w;
+              boot = i !== 0 && !c.launch && !c.held;
               contactPoint.copy(c.point);
             }
           }
@@ -1083,8 +1089,42 @@ export function createGoalScene(
           defender.holdShirt?.(victim.shirt, age);
       }
       if (weight > 0) {
-        ball.mesh.position.lerp(contactPoint, weight);
+        if (boot) {
+          bootDelta.subVectors(contactPoint, ball.mesh.position).multiplyScalar(weight);
+          if (dt > 0 && dt < 0.2 && !snap) {
+            const step = lastBootDelta.distanceTo(bootDelta);
+            if (step > dt * 6) bootDelta.lerp(lastBootDelta, 1 - (dt * 6) / step);
+          }
+          ball.mesh.position.add(bootDelta);
+          lastBootDelta.copy(bootDelta);
+        } else ball.mesh.position.lerp(contactPoint, weight);
         ball.mesh.position.y = Math.max(ball.mesh.position.y, BALL_R * ball.mesh.scale.x);
+      }
+      // Ayağın topu bırakması aynı süreklilik sınırına tabi. Pas, şut,
+      // eldiven, kamera atlaması ve saha dışında eski ofseti taşımıyoruz.
+      if (!boot) {
+        const d = lastBootDelta.length();
+        if (
+          weight === 0 &&
+          d > 0 &&
+          !snap &&
+          dt > 0 &&
+          dt < 0.2 &&
+          !spin &&
+          !movingPass &&
+          !held &&
+          !lost &&
+          !cleared &&
+          footInfluence === 1 &&
+          ballHeight < 0.18 &&
+          Math.abs(bx) + d < 52.5 &&
+          Math.abs(bz) + d < 34 &&
+          !opts.actions.some((a) => a.drive && t >= a.drive.release && t <= a.drive.end)
+        ) {
+          lastBootDelta.multiplyScalar(Math.max(0, 1 - (6 * dt) / d));
+          ball.mesh.position.add(lastBootDelta);
+          ball.mesh.position.y = Math.max(ball.mesh.position.y, BALL_R * ball.mesh.scale.x);
+        } else lastBootDelta.set(0, 0, 0);
       }
       // Son temas topun yerini değiştirebilir. Açıklığı ve ayak
       // gölgelerini bu son konumdan, takım sırasından bağımsız hesapla.
@@ -1310,6 +1350,24 @@ export function createGoalScene(
         pos.add(at);
         // Yakın taç çizgisinde kamera tribünün içine girmesin (yerinde döner).
         if (live) pos.z -= bz * 0.22;
+        // Taçtan önce alıcıyı kadraja al. Top uçarken normal takibe dön.
+        const restart =
+          live && !replay && track?.throws.find((s) => t >= s.release - 2.5 && t < s.land + 0.6);
+        if (restart) {
+          const w =
+            THREE.MathUtils.smoothstep(t, restart.release - 2.5, restart.release - 0.55) *
+            (1 - THREE.MathUtils.smoothstep(t, restart.release, restart.land + 0.6));
+          const [x, z] = toWorld(restart.target.x, restart.target.y);
+          const sign = swapped ? -1 : 1;
+          const dx = x * sign - bx,
+            dz = z * sign - bz;
+          const span = Math.hypot(dx, dz);
+          const look = w * Math.min(0.42, 5 / Math.max(1, span));
+          at.x += dx * look;
+          at.z += dz * look;
+          pos.x += dx * look * 0.65;
+          pos.y += w * (restart.long ? 2.8 : -1.25);
+        }
       }
       const shot = live && mode === "broadcast" && !replay ? shotAt(shots, t) : undefined;
       if (shot?.from !== onAir?.from) {
