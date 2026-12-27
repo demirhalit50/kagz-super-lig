@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { PERSONALITIES, PERSONALITY_DESCRIPTIONS, SECRET_PLAYER_FIELDS } from "./player";
 import { DEFAULT_INSTRUCTIONS, type Tactic } from "./tactic";
 import {
+  MatchInputConfigSchema,
   MatchInputSchema,
   canonicalJson,
   matchInputPreimage,
@@ -136,4 +137,10 @@ describe("maç girdisi", () => {
     changed.away.tactic.instructions = { ...DEFAULT_INSTRUCTIONS, pressing: 5 };
     expect(matchInputPreimage("seed-1", changed)).not.toBe(base);
   });
+});
+
+it("kilitli maçtaki hareket sürümünü korur, eski girdiye alan eklemez", () => {
+  expect(MatchInputConfigSchema.parse({})).toEqual({});
+  const config = { tacticalMovement: true };
+  expect(MatchInputConfigSchema.parse(config)).toEqual(config);
 });
