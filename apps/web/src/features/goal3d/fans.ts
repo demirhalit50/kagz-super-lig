@@ -721,7 +721,10 @@ export function fanMaterial(uniforms: FanUniforms): THREE.MeshStandardMaterial {
           "#include <opaque_fragment>",
           `
       float distanceFade=smoothstep(35.,95.,length(vViewPosition));
-      outgoingLight=mix(outgoingLight,vec3(.095,.105,.125),.19*distanceFade);
+      // Saçak altındaki beyaz forma ve yüzlerin ışığını sıkıştır.
+      float peak=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b));
+      outgoingLight*=mix(.78,.95,uFanNight)/(1.+.36*peak);
+      outgoingLight=mix(outgoingLight,vec3(.065,.086,.113),.22*distanceFade);
       #include <opaque_fragment>
     `,
         );
