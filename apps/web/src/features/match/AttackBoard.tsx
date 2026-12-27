@@ -11,6 +11,36 @@ import {
 import { interpolateFrame } from "./replay";
 const labels = { goal: "Gol", shot: "Şut", offside: "Ofsayt", interception: "Pas arası" };
 const delivery = (e: MatchEvent) => ["pass", "cross", "longBall"].includes(e.type);
+// Sadece iki tamamlanmış pası etiketle. Pas arası ve ofsayt bir bağlantı sayılmaz.
+function combinations(list: MatchEvent[]) {
+  const tags = new Set<string>();
+  for (let i = 2; i < list.length; i++) {
+    const a = list[i - 2]!,
+      b = list[i - 1]!,
+      c = list[i]!;
+    if (
+      a.type !== "pass" ||
+      b.type !== "pass" ||
+      !a.playerId ||
+      !b.playerId ||
+      !c.playerId ||
+      a.side !== b.side ||
+      b.side !== c.side ||
+      c.type === "offside" ||
+      c.type === "interception" ||
+      a.targetPlayerId !== b.playerId ||
+      b.targetPlayerId !== c.playerId ||
+      a.playerId === b.playerId ||
+      b.playerId === c.playerId ||
+      c.t - a.t > 10
+    )
+      continue;
+    tags.add(
+      a.playerId === c.playerId ? "A → B → A · Dönüş pası" : "A → B → C · Üç oyunculu bağlantı",
+    );
+  }
+  return [...tags];
+}
 export function sequences(events: readonly MatchEvent[]) {
   return events.flatMap((end, i) => {
     const kind = end.type;
@@ -67,6 +97,7 @@ export function sequences(events: readonly MatchEvent[]) {
         freeze,
         line,
         passes: passes.length,
+        combinations: combinations(list),
         third: thirdPasses(list),
         chain:
           kind === "shot" || kind === "goal"
@@ -83,7 +114,9 @@ type Move = ReturnType<typeof sequences>[number];
 function MapView({ move: m, replay }: { move: Move; replay?: MatchReplay }) {
   const [elapsed, seek] = useState(0);
   const [playing, play] = useState(false);
-  const duration = m.end.t - m.kick.t;
+  const offside = m.kind === "offside";
+  const originTime = offside ? m.kick.t : m.start.t;
+  const duration = m.end.t - originTime;
   useEffect(() => {
     if (!playing) return;
     const origin = performance.now();
@@ -95,8 +128,8 @@ function MapView({ move: m, replay }: { move: Move; replay?: MatchReplay }) {
     return () => clearInterval(id);
   }, [playing, duration]);
   const frame =
-    replay && elapsed > 0
-      ? interpolateFrame(replay.frames, m.kick.t + elapsed, replay.frameInterval)
+    replay && (elapsed > 0 || !offside)
+      ? interpolateFrame(replay.frames, originTime + elapsed, replay.frameInterval)
       : m.freeze;
   const shown = frame ?? m.freeze;
   return (
@@ -172,11 +205,30 @@ function MapView({ move: m, replay }: { move: Move; replay?: MatchReplay }) {
               play(!playing);
             }}
           >
-            {playing ? "Pas anına dön" : "Ağır çekim · 0,5×"}
+            {playing
+              ? offside
+                ? "Pas anına dön"
+                : "Başa dön"
+              : offside
+                ? "Ağır çekim · 0,5×"
+                : "Atağı oynat · 0,5×"}
           </button>
+          <input
+            type="range"
+            className="w-full"
+            aria-label="Atak zamanı"
+            min={0}
+            max={duration}
+            step={0.05}
+            value={elapsed}
+            onChange={(e) => {
+              play(false);
+              seek(Number(e.target.value));
+            }}
+          />
           {elapsed > 0 && !playing && (
             <button type="button" onClick={() => seek(0)}>
-              Pas anına dön
+              {offside ? "Pas anına dön" : "Başa dön"}
             </button>
           )}
         </div>
@@ -238,7 +290,7 @@ export function AttackBoard({
         </select>
       </div>
       <div className="grid items-center gap-3 sm:grid-cols-2">
-        <MapView key={m.end.seq} move={m} replay={m.kind === "offside" ? replay : undefined} />
+        <MapView key={m.end.seq} move={m} replay={replay?.frames.length ? replay : undefined} />
         <div className="space-y-2 text-sm">
           <strong>
             {team} {m.side === "home" ? "→" : "←"} · {m.passes} başarılı pas
@@ -246,6 +298,11 @@ export function AttackBoard({
           <p>
             Bu kesitte pasla son bölgeye giriş {m.third.entries} · Bölge içi pas {m.third.inside}
           </p>
+          {m.combinations.map((tag) => (
+            <p key={tag} className="rounded-md bg-surface-2 px-3 py-2 font-semibold">
+              {tag}
+            </p>
+          ))}
           {m.chain && (
             <p>
               Şuta gelen son bölge atağında {m.chain.total} iç pas · Şuttan hemen önce kesintisiz{" "}
@@ -258,8 +315,8 @@ export function AttackBoard({
             </p>
           )}
           <p>
-            Mavi hücum, turuncu savunma. Beyaz çizgi topun olaylar arasındaki yolunu, sarı nokta
-            bitişi gösterir.
+            Maç kaydında mavi hücum, turuncu savunma. Beyaz çizgi topun olaylar arasındaki yolunu,
+            sarı nokta bitişi gösterir.
           </p>
           {m.line !== null && (
             <p>Kırmızı çizgi pas anındaki yaklaşık ofsayt sınırıdır. Karar maç kaydından alınır.</p>

@@ -1,3 +1,4 @@
+import { attackingRuns, openWing, type Attacker } from "./attacking-runs";
 import {
   PITCH_LENGTH as L,
   PITCH_WIDTH as W,
@@ -15,7 +16,7 @@ import { ongoing, trackOf } from "./play-track";
 const OPEN = new Set(["pass", "dribble", "cross", "longBall", "interception", "tackle"]);
 const MID = W / 2;
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
-type Runner = { j: number; x: number; y: number; gap: number; role: string };
+type Runner = Attacker;
 const back = (p: Runner) => ["CB", "LB", "RB", "LWB", "RWB"].includes(p.role);
 const centre = (p: Runner) => p.role === "CB" || p.role === "DM";
 
@@ -26,7 +27,8 @@ function targets(
   lineup: MatchLineups,
   removed: ReadonlySet<string>,
   recovery: number,
-  openSide: number,
+  event: MatchEvent,
+  previous: MatchEvent | undefined,
   phase: number,
 ) {
   const defend = attack === "home" ? "away" : "home";
@@ -48,7 +50,7 @@ function targets(
         y = f[side][j + 1]!;
       if (!(x > 0 && x < L && y > 0 && y < W)) continue;
       delta.active[side] |= 1 << j;
-      list.push({ j, x, y, gap: Math.hypot(x - bx, y - by), role: p.position });
+      list.push({ id: p.playerId, j, x, y, gap: Math.hypot(x - bx, y - by), role: p.position });
     }
     return list;
   };
@@ -151,6 +153,7 @@ function targets(
   // Sabit bir pas zincirinde aynı tarafı kullan. Merkezde seyrek olarak
   // daha boş kenarı aç, top çizgiye gidince üç ayrı pas açısı oluştur.
   const flank = Math.abs(by - MID) > 122;
+  const openSide = event.type === "pass" ? openWing(bx, by, defenders) : 0;
   const switchOut = !flank && bx > 205 && bx < 550 && openSide !== 0;
   if ((flank && bx < 420) || switchOut) {
     const wing = flank ? Math.sign(by - MID) : openSide;
@@ -188,6 +191,15 @@ function targets(
       take(["LW", "RW", "LM", "RM", "ST", "CF"], Math.max(94, bx - 46), MID - wing * 61, 74, -wing);
       take(["CM", "DM", "AM"], Math.max(173, bx + 52), MID + wing * 54, 56);
     }
+  }
+  const elapsed = f.t - event.t;
+  const weightRun = clamp((elapsed + 0.25) / 1.1, 0, 1) * clamp((6 - elapsed) / 1.5, 0, 1);
+  for (const run of attackingRuns(attackers, defenders, bx, by, onside, event, previous, elapsed)) {
+    const p = run.player;
+    const blend = (index: number, value: number) =>
+      delta[attack][index]! * (1 - weightRun) + weightRun * value;
+    delta[attack][p.j] = blend(p.j, sign * (run.x - p.x));
+    delta[attack][p.j + 1] = blend(p.j + 1, run.y - p.y);
   }
   const anchor = line[Math.floor((line.length - 1) / 2)];
   const press = defenders.sort((a, b) => a.gap - b.gap)[0]!;
@@ -528,21 +540,14 @@ export function planCover(
         break;
       }
     }
-    let openSide = 0;
-    if (event.type === "pass" && event.seq % 9 === 0) {
-      const rivals = f[event.side === "home" ? "away" : "home"];
-      let balance = 0;
-      for (let j = 2; j < 22; j += 2)
-        if (Math.abs(rivals[j]! - f.ball[0]) < 245) balance += Math.sign(rivals[j + 1]! - MID);
-      openSide = balance === 0 ? (event.seq % 2 ? 1 : -1) : -Math.sign(balance);
-    }
     const shape = targets(
       f,
       event.side,
       players,
       removed,
       recovery,
-      openSide,
+      event,
+      events[count - 2],
       clamp(Math.min(f.t - event.t, (events[count]?.t ?? Infinity) - f.t) / 0.8, 0, 1),
     );
     const next = frames[i + 1],
