@@ -102,3 +102,15 @@ describe("mesaj kutusu", () => {
     expect(again).toBeInstanceOf(Error);
   });
 });
+
+it("okunmamış ve arama süzgeçleri mesajları okundu yapmaz", async () => {
+  renderWith(<InboxPage />);
+  const list = await screen.findByRole("list", { name: "Mesajlar" });
+  fireEvent.click(screen.getByRole("button", { name: /Okunmamış/ }));
+  expect(within(list).getAllByRole("listitem")).toHaveLength(3);
+  fireEvent.change(screen.getByLabelText("Mesajlarda ara"), {
+    target: { value: "antrenman raporu" },
+  });
+  expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+  expect((await api.getInboxUnread()).unread).toBe(3);
+});

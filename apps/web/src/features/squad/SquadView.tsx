@@ -34,6 +34,7 @@ export function SquadView({
   /** Oyuncu kartının altına eklenecek içerik (ör. "Taktikte değiştir" bağlantısı). */
   sheetFooter?: ReactNode | ((player: PlayerPublic) => ReactNode);
 }) {
+  const [cards, setCards] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const close = useCallback(() => setOpenId(null), []);
   const open = players.find((p) => p.id === openId);
@@ -46,10 +47,21 @@ export function SquadView({
 
   return (
     <>
-      <div className="flex flex-col gap-5 md:hidden" data-testid="squad-cards">
+      <div className="manager-toggle hidden md:flex" role="group" aria-label="Kadro görünümü">
+        <button type="button" aria-pressed={!cards} onClick={() => setCards(false)}>
+          Tablo
+        </button>
+        <button type="button" aria-pressed={cards} onClick={() => setCards(true)}>
+          Portreler
+        </button>
+      </div>
+      <div
+        className={cards ? "flex flex-col gap-5" : "flex flex-col gap-5 md:hidden"}
+        data-testid="squad-cards"
+      >
         {list.map((s) => (
           <Section key={s.key} section={s}>
-            <ul className="grid grid-cols-3 gap-2">
+            <ul className="grid grid-cols-3 gap-2 md:grid-cols-4 xl:grid-cols-6">
               {s.players.map((p) => (
                 <li key={p.id}>
                   <PlayerTile
@@ -64,7 +76,7 @@ export function SquadView({
           </Section>
         ))}
       </div>
-      <div className="hidden flex-col gap-5 md:flex" data-testid="squad-table">
+      <div className={cards ? "hidden" : "hidden flex-col gap-5 md:flex"} data-testid="squad-table">
         {list.map((s) => (
           <Section key={s.key} section={s}>
             <div className="rounded-lg border border-border bg-surface">

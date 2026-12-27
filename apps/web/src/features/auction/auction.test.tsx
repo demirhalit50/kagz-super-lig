@@ -201,3 +201,27 @@ describe("dalgalı havuz (mock)", () => {
     expect(within(list).getAllByText(/Dalga 1/).length).toBeGreaterThan(0);
   });
 });
+
+it("transfer araması seçimi temizler ve MY sırası yalnız görünür oyuncuları kullanır", async () => {
+  const lot = await freeLot();
+  renderPage();
+  const name = lot.player.firstName + " " + lot.player.lastName;
+  fireEvent.click(await screen.findByRole("button", { name }));
+  const search = screen.getByLabelText("Futbolcu ara");
+  fireEvent.change(search, { target: { value: "zzz-olmayan-ad" } });
+  expect(screen.queryByRole("form", { name: "Teklif" })).toBeNull();
+  expect(screen.queryByRole("list", { name: "Havuz" })).toBeNull();
+  fireEvent.change(search, { target: { value: name } });
+  expect(screen.getByRole("button", { name })).toHaveAttribute("aria-pressed", "false");
+  fireEvent.change(search, { target: { value: "" } });
+  fireEvent.change(screen.getByLabelText("Oyuncuları sırala"), { target: { value: "ability" } });
+  const all = (await state()).lots.map((l) => l.player);
+  const scores = within(screen.getByRole("list", { name: "Havuz" }))
+    .getAllByRole("button")
+    .map(
+      (b) =>
+        all.find((p) => p.firstName + " " + p.lastName === b.getAttribute("aria-label"))!
+          .currentAbility,
+    );
+  expect(scores).toEqual([...scores].sort((a, b) => b - a));
+});

@@ -8,7 +8,7 @@ import {
   type PlayerPublic,
   type Position,
 } from "@kagz/shared";
-import type { DragEvent, PointerEvent } from "react";
+import { useState, type DragEvent, type PointerEvent } from "react";
 import { AbilityBadge } from "@/components/AbilityBadge";
 import { PlayerKit } from "@/components/Kit";
 import { FormMark, type StatusMap } from "@/features/squad/PlayerStatus";
@@ -53,107 +53,126 @@ export function PitchView({
   dnd: (spot: Spot) => Dnd;
 }) {
   const byId = new Map(players.map((p) => [p.id, p]));
+  const [shirts, setShirts] = useState(false);
   const layout = FORMATION_LAYOUTS[draft.formation];
   return (
-    <div
-      // Saha kaydet çubuğunun üstüne sığar. Telefonda genişlik tamdır, kısa ekranda boy üst çubukla
-      // kaydet çubuğunun arasına sığacak kadar kısalır (en az 24rem). Masaüstünde boy ekrana göre
-      // seçilir (28rem–43.25rem), genişlik en-boy oranından gelir.
-      className="relative mx-auto aspect-[68/92] w-full max-w-lg overflow-hidden rounded-lg border border-border bg-[#14301f] max-md:max-h-[max(24rem,calc(100dvh_-_11.5rem_-_var(--voice-bar,0px)_-_env(safe-area-inset-bottom)))] md:h-[clamp(28rem,calc(100dvh_-_19rem_-_var(--voice-bar-md,0px)),43.25rem)] md:w-auto md:max-w-full"
-      role="group"
-      aria-label={`İlk 11, ${draft.formation}`}
-    >
-      <PitchStripes />
-      <PitchLines />
-      {/* Oyuncular içteki alana yerleşir: isim ve etiketler sahanın kenarından taşmasın. */}
-      <div className="absolute inset-x-8 top-9 bottom-12">
-        {layout.map((slot, i) => {
-          const id = draft.slots[i];
-          const p = id ? byId.get(id) : undefined;
-          const spot: Spot = { kind: "slot", index: i };
-          const off = !!p && isOutOfPosition(p.position, slot.position);
-          const st = p ? status?.[p.id] : undefined;
-          const selected = isSelected(spot);
-          return (
-            <button
-              // Oyuncuya bağlı anahtar: yer değiştiren oyuncu yeni yerine kayar.
-              key={p ? p.id : `empty-${i}`}
-              type="button"
-              {...dnd(spot)}
-              data-spot={JSON.stringify(spot)}
-              onClick={() => onPick(spot)}
-              aria-pressed={selected}
-              aria-label={`${POSITION_LABELS[slot.position]} yuvası: ${p ? `${p.firstName} ${p.lastName}` : "boş"}${off ? ", mevki dışı" : ""}${p ? `, güç ${p.currentAbility}` : ""}${st ? `, form ${formLabel(st.form)}, moral ${playerMoraleLabel(st.morale.level)}, kondisyon %${st.condition}` : ""}`}
-              className="pitch-glide group absolute flex w-[4.25rem] -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5 outline-none"
-              style={{
-                left: `${Math.min(100, Math.max(0, slot.y * 100))}%`,
-                top: `${Math.min(100, Math.max(0, 100 - (slot.x / 0.66) * 100))}%`,
-              }}
-            >
-              <span
-                className={cn(
-                  "relative flex size-12 items-center justify-center rounded-full transition-colors group-focus-visible:ring-2 group-focus-visible:ring-primary",
-                  selected && "bg-warning/30 ring-2 ring-warning",
-                )}
+    <div className="min-w-0">
+      <div className="manager-toggle flex" role="group" aria-label="Saha görünümü">
+        <button type="button" aria-pressed={!shirts} onClick={() => setShirts(false)}>
+          Yüzler
+        </button>
+        <button type="button" aria-pressed={shirts} onClick={() => setShirts(true)}>
+          Formalar
+        </button>
+      </div>
+      <div
+        // Saha kaydet çubuğunun üstüne sığar. Telefonda genişlik tamdır, kısa ekranda boy üst çubukla
+        // kaydet çubuğunun arasına sığacak kadar kısalır (en az 24rem). Masaüstünde boy ekrana göre
+        // seçilir (28rem–43.25rem), genişlik en-boy oranından gelir.
+        className="manager-pitch relative mx-auto aspect-[68/92] w-full max-w-lg overflow-hidden rounded-lg border border-border bg-[#14301f] max-md:max-h-[max(24rem,calc(100dvh_-_15.5rem_-_var(--voice-bar,0px)_-_env(safe-area-inset-bottom)))] md:h-[clamp(28rem,calc(100dvh_-_23rem_-_var(--voice-bar-md,0px)),43.25rem)] md:w-auto md:max-w-full"
+        role="group"
+        aria-label={`İlk 11, ${draft.formation}`}
+      >
+        <PitchStripes />
+        <PitchLines />
+        {/* Oyuncular içteki alana yerleşir: isim ve etiketler sahanın kenarından taşmasın. */}
+        <div className="absolute inset-x-8 top-9 bottom-12">
+          {layout.map((slot, i) => {
+            const id = draft.slots[i];
+            const p = id ? byId.get(id) : undefined;
+            const spot: Spot = { kind: "slot", index: i };
+            const off = !!p && isOutOfPosition(p.position, slot.position);
+            const st = p ? status?.[p.id] : undefined;
+            const selected = isSelected(spot);
+            return (
+              <button
+                // Oyuncuya bağlı anahtar: yer değiştiren oyuncu yeni yerine kayar.
+                key={p ? p.id : `empty-${i}`}
+                type="button"
+                {...dnd(spot)}
+                data-spot={JSON.stringify(spot)}
+                onClick={() => onPick(spot)}
+                aria-pressed={selected}
+                aria-label={`${POSITION_LABELS[slot.position]} yuvası: ${p ? `${p.firstName} ${p.lastName}` : "boş"}${off ? ", mevki dışı" : ""}${p ? `, güç ${p.currentAbility}` : ""}${st ? `, form ${formLabel(st.form)}, moral ${playerMoraleLabel(st.morale.level)}, kondisyon %${st.condition}` : ""}`}
+                className="pitch-glide group absolute flex w-[4.25rem] -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5 outline-none"
+                style={{
+                  left: `${Math.min(100, Math.max(0, slot.y * 100))}%`,
+                  top: `${Math.min(100, Math.max(0, 100 - (slot.x / 0.66) * 100))}%`,
+                }}
               >
-                {p ? (
-                  <span key={p.id} className="pitch-pop flex">
-                    <PlayerFace player={p} kit={kit} />
-                  </span>
-                ) : (
-                  <span className="flex size-10 items-center justify-center rounded-full border-2 border-dashed border-white/60 font-display text-[11px] font-bold text-white/80">
-                    {POSITION_LABELS[slot.position]}
-                  </span>
-                )}
-                {p && (
-                  <span className="absolute -top-1 -left-1 rounded bg-black/70 px-1 font-display text-[10px] leading-4 font-bold text-white/90">
-                    {POSITION_LABELS[slot.position]}
-                  </span>
-                )}
-                {p && (
-                  <AbilityBadge
-                    value={p.currentAbility}
-                    size="sm"
-                    className="absolute -top-1 -right-1 shadow-sm"
-                  />
-                )}
-                {p && <SlotPenalty player={p.position} slot={slot.position} />}
-                {gainFor && <GainBadge gain={gainFor(i)} />}
-              </span>
-              {p && (
-                <span className="flex max-w-full items-center gap-0.5 rounded bg-black/70 px-1 text-[11px] leading-4 text-white">
-                  {st && st.form !== 0 && <FormMark form={st.form} className="text-[11px]" />}
-                  <span className="truncate">{p.lastName}</span>
-                </span>
-              )}
-              {st && (
                 <span
-                  className="flex items-center gap-1 rounded bg-black/60 px-1"
-                  aria-hidden="true"
-                  data-testid="pitch-condition"
+                  className={cn(
+                    "relative flex size-12 items-center justify-center rounded-full transition-colors group-focus-visible:ring-2 group-focus-visible:ring-primary",
+                    selected && "bg-warning/30 ring-2 ring-warning",
+                  )}
                 >
-                  <span className="h-1 w-7 overflow-hidden rounded-full bg-white/20">
+                  {p ? (
+                    <span key={p.id} className="pitch-pop flex">
+                      {shirts ? (
+                        <PlayerKit
+                          kit={kit}
+                          number={p.shirtNumber ?? undefined}
+                          className="size-11 drop-shadow-md"
+                        />
+                      ) : (
+                        <PlayerFace player={p} kit={kit} />
+                      )}
+                    </span>
+                  ) : (
+                    <span className="flex size-10 items-center justify-center rounded-full border-2 border-dashed border-white/60 font-display text-[11px] font-bold text-white/80">
+                      {POSITION_LABELS[slot.position]}
+                    </span>
+                  )}
+                  {p && (
+                    <span className="absolute -top-1 -left-1 rounded bg-black/70 px-1 font-display text-[10px] leading-4 font-bold text-white/90">
+                      {POSITION_LABELS[slot.position]}
+                    </span>
+                  )}
+                  {p && (
+                    <AbilityBadge
+                      value={p.currentAbility}
+                      size="sm"
+                      className="absolute -top-1 -right-1 shadow-sm"
+                    />
+                  )}
+                  {p && <SlotPenalty player={p.position} slot={slot.position} />}
+                  {gainFor && <GainBadge gain={gainFor(i)} />}
+                </span>
+                {p && (
+                  <span className="flex max-w-full items-center gap-0.5 rounded bg-black/70 px-1 text-[11px] leading-4 text-white">
+                    {st && st.form !== 0 && <FormMark form={st.form} className="text-[11px]" />}
+                    <span className="truncate">{p.lastName}</span>
+                  </span>
+                )}
+                {st && (
+                  <span
+                    className="flex items-center gap-1 rounded bg-black/60 px-1"
+                    aria-hidden="true"
+                    data-testid="pitch-condition"
+                  >
+                    <span className="h-1 w-7 overflow-hidden rounded-full bg-white/20">
+                      <span
+                        className={cn(
+                          "block h-full rounded-full",
+                          st.condition < CONDITION_WARNING_BELOW ? "bg-warning" : "bg-success",
+                        )}
+                        style={{ width: `${st.condition}%` }}
+                      />
+                    </span>
                     <span
                       className={cn(
-                        "block h-full rounded-full",
-                        st.condition < CONDITION_WARNING_BELOW ? "bg-warning" : "bg-success",
+                        "font-display text-[10px] leading-3 font-bold tabular-nums",
+                        st.condition < CONDITION_WARNING_BELOW ? "text-warning" : "text-white/90",
                       )}
-                      style={{ width: `${st.condition}%` }}
-                    />
+                    >
+                      %{st.condition}
+                    </span>
                   </span>
-                  <span
-                    className={cn(
-                      "font-display text-[10px] leading-3 font-bold tabular-nums",
-                      st.condition < CONDITION_WARNING_BELOW ? "text-warning" : "text-white/90",
-                    )}
-                  >
-                    %{st.condition}
-                  </span>
-                </span>
-              )}
-            </button>
-          );
-        })}
+                )}
+              </button>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
