@@ -51,3 +51,13 @@ it("ofsayt verilen oyuncuyu ilk kadroda ve pas anında doğrular", () => {
   }
   expect(count).toBeGreaterThan(0);
 }, 60000);
+
+it("kilitli V2.7 maçı doğrulama sırasında kareler kapalıyken aynı sonucu üretir", () => {
+  const config = { tacticalMovement: true, substitutions: true, matchLengthSeconds: 360 };
+  const match = simulateMatch(h, a, "matchday", config);
+  expect(match.frames.length).toBeGreaterThan(0);
+  const replay = simulateMatch(h, a, "matchday", { ...config, recordFrames: false });
+  expect(replay).toEqual({ ...match, frames: [] });
+  const lab = simulateTacticalMatch(h, a, "matchday", config);
+  expect(lab.events).toEqual(match.events);
+}, 30000);

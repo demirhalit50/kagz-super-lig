@@ -2100,8 +2100,8 @@ export function* movementSteps(
         : chase
           ? clamp(by + 0.34 * vy[holder]!, 0, W)
           : sby;
-      const rbx = home ? focusX / L : 1 - focusX / L;
-      const rby = home ? focusY / W : 1 - focusY / W;
+      const rbx = home ? (chase ? bx : focusX) / L : 1 - (chase ? bx : focusX) / L;
+      const rby = home ? (chase ? by : focusY) / W : 1 - (chase ? by : focusY) / W;
       const oppLine = home ? 1 - lineAway / L : lineHome / L;
       const tIns = ins[side];
 
@@ -2160,7 +2160,7 @@ export function* movementSteps(
         rbx < 0.67 &&
         len(px[press1]! - bx, py[press1]! - by) < 3.8 &&
         Math.abs(lineDepth - rbx * L) < 25 &&
-        (home ? -1 : 1) * vx[holder]! < 3.5;
+        (home ? -1 : 1) * vx[holder]! < 1.2;
       const trap =
         coordinated ||
         (tIns.offsideTrap &&
