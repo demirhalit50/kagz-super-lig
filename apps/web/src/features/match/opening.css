@@ -445,3 +445,32 @@
 [data-scene="entrance"] .bo-entrance {
   visibility: visible;
 }
+
+.bo-faceoff::before {
+  inset: 0 2%;
+  border-radius: 3cqh;
+  border: 1px solid #b7eaff50;
+  background: linear-gradient(110deg, var(--bo-home) -12%, #05132b 40% 60%, var(--bo-away) 112%);
+  box-shadow: 0 2cqh 6cqh #020d2655;
+  opacity: 0.96;
+}
+.bo-versus {
+  display: grid;
+  place-items: center;
+  width: min(10cqw, 15cqh);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  color: #061c36;
+  background: #8bf5db;
+  font-size: min(4cqw, 6cqh);
+  box-shadow: 0 0 0 1cqh #8bf5db22;
+}
+.bo-fixture {
+  padding: 0.4em 1.4em;
+  border-radius: 2em;
+  background: #06152be6;
+  border: 1px solid #89fff455;
+}
+.bo-club {
+  padding-inline: 3cqw;
+}

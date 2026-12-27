@@ -381,7 +381,7 @@ vec3 outfit(vec3 p){
     float fine=1.-smoothstep(.0012,.0038,fwidth(y));
     float weave=cos(955.*(p.x+.54*y))*cos(803.*(p.x-.54*y));
     float fold=clamp(90.*clothHeight(p),-1.,1.);
-    t.rgb*=(1.+.035*weave*fine)*(1.+.055*fold);
+    t.rgb*=(1.+.035*weave*fine)*(1.+.105*fold);
     t.rgb*=1.-.16*ovalShade(vec2(x-.186,y-1.358),vec2(.03,.06));
     return mix(skin,t.rgb,smoothstep(.35,.65,t.a));
   }
@@ -394,15 +394,16 @@ vec3 outfit(vec3 p){
   float weave=cos(955.*(p.x+.54*y))*cos(803.*(p.x-.54*y));
   float chevron=cos(218.*(y+.47*x));
   c*=1.+.055*weave*fine+.045*chevron*(1.-smoothstep(.002,.008,fwidth(y)));
+  c*=1.+.10*clamp(90.*clothHeight(p),-1.,1.);
   c*=1.-.18*panel-.23*band(seam,.003);
   c=mix(c,uSecondary,.32*band(seam-.006,.0014)*smoothstep(1.35,1.44,y));
   c=mix(c,digits.rgb,digits.a);
   float shoulder=1.534-.22*(x-.097);
-  float stripe=band(y-shoulder,.0043)+.70*band(y-shoulder+.010,.0016);
+  float stripe=band(y-shoulder,.007)+.70*band(y-shoulder+.010,.0016);
   c=mix(c,uSecondary,stripe*smoothstep(.092,.122,x)*(1.-smoothstep(.243,.289,x)));
   if(x>.297){
     float cuff=x-.334;
-    c=mix(c,uSecondary,max(band(cuff,.011),band(cuff+.018,.002)));
+    c=mix(c,uSecondary,max(band(cuff,.014),band(cuff+.018,.002)));
     c*=1.-.22*band(cuff-.013,.002);
   }
   if(p.z>.012 && x<.157){

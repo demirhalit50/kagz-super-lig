@@ -13,11 +13,11 @@ float clothHeight(vec3 p){
  float bias=sin(13.*p.x+1.4*uDrape.x)+.45*sin(27.*p.x-1.2*uDrape.y);
  float hem=(y-1.)*84.+bias*2.3+uDrape.y;
  float flank=57.*y-30.*x+1.3*sin(19.*p.x+uDrape.x);
- float bunch=.0032*sin(hem)+.0016*sin(1.9*hem+.9)+.003*sin(flank);
+ float bunch=.0040*sin(hem)+.0016*sin(1.9*hem+.9)+.003*sin(flank);
  // Koşuda gergin omuzdan karşı kalçaya uzanan iki geniş kat.
  float pull=(p.x*uDrape.x)*44.+(y-1.2)*42.+uDrape.y;
  float diagonal=sin(pull)+.32*sin(2.*pull+.45);
- return (1.-smoothstep(.17,.24,x))*(waist*bunch+rib*side*.006*sin(flank)
+ return (1.-smoothstep(.17,.24,x))*(waist*bunch+rib*side*.0075*sin(flank)
       +.0048*diagonal*max(waist,rib)*(.45+.55*side));
 }
 `;

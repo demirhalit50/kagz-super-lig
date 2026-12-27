@@ -177,3 +177,160 @@ aside .app-menu {
   outline: 2px solid var(--color-home);
   outline-offset: -2px;
 }
+
+aside:has(.app-menu) {
+  background: linear-gradient(165deg, #142941, #0a1525 45%, #0e1b2c);
+  border-inline-end: 1px solid #7dcfff20;
+}
+aside .app-menu a {
+  margin-block: 2px;
+  gap: 12px;
+  border-radius: 10px;
+  font-weight: 600;
+}
+aside .app-menu a[aria-current="page"] {
+  background: linear-gradient(110deg, #176dd8, #154484);
+  box-shadow:
+    inset 3px 0 #78ecff,
+    inset 0 0 0 1px #80dfff42;
+  color: white;
+}
+aside .app-menu a[aria-current="page"] svg {
+  color: white;
+}
+.fixture-glass {
+  padding: clamp(10px, 1.4vw, 20px);
+  border: 1px solid #ccedff49;
+  border-radius: 18px;
+  background:
+    radial-gradient(
+      85% 95% at 0 0,
+      color-mix(in srgb, var(--fixture-home) 42%, transparent),
+      transparent 80%
+    ),
+    radial-gradient(
+      85% 95% at 100% 0,
+      color-mix(in srgb, var(--fixture-away) 36%, transparent),
+      transparent 80%
+    ),
+    linear-gradient(#041327a8, #041326eb);
+  box-shadow: 0 12px 30px #00132950;
+}
+.fixture-glass > p:first-child,
+.final-board [aria-label^="Skor "] + span {
+  width: fit-content;
+  margin-inline: auto;
+  background: #031226dc;
+  color: #9bedff;
+  border-radius: 20px;
+  border: 1px solid #62d6ff42;
+  padding: 5px 12px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.fixture-glass > a:not(.fixture-teams) {
+  border: 1px solid #ffffff32;
+}
+[aria-labelledby="home-todos-title"] {
+  padding: 14px;
+  border-radius: 16px;
+  background: linear-gradient(115deg, #193551, #0d2038);
+  border: 1px solid #8edfff30;
+}
+#home-todos-title {
+  border-inline-start: 3px solid #59e6de;
+  padding-inline-start: 10px;
+}
+.club-cover {
+  box-shadow: inset 0 -3px #42d8fa;
+}
+.club-cover > .scene-text {
+  padding: 14px;
+  background: linear-gradient(95deg, #031329ed, transparent);
+  border-left: 4px solid #57e0ff;
+  border-radius: 12px;
+}
+.club-tools {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-block: 12px;
+}
+.club-tools a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: linear-gradient(120deg, #19395e, #102136);
+  min-height: 52px;
+  border: 1px solid #69bcff40;
+  border-radius: 12px;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+}
+.club-tools svg {
+  width: 19px;
+  color: #71ddff;
+}
+.club-tools a:is(:hover, :focus-visible) {
+  background: #164a85;
+}
+@media (max-width: 480px) {
+  .club-tools a {
+    flex-direction: column;
+    gap: 2px;
+    font-size: 12px;
+    padding-block: 6px;
+  }
+}
+@media (min-width: 768px) {
+  .club-cover h1 {
+    font-size: 2rem;
+  }
+  .final-board [aria-label^="Skor "] {
+    font-size: 4rem;
+  }
+  .final-board .line-clamp-2 {
+    font-size: 1.1rem;
+  }
+  .final-board > .grid:first-child {
+    padding-block: 14px;
+  }
+}
+.final-board,
+section[aria-label="Maç önü"] {
+  border-radius: 18px;
+  border: 1px solid #85dfff47;
+  box-shadow:
+    inset 0 3px #56deff,
+    0 12px 24px #010b1c38;
+}
+section[aria-label="Maç önü"] {
+  background:
+    radial-gradient(80% 140% at 0 0, #1455a1, transparent 70%),
+    radial-gradient(80% 140% at 100% 0, #732b47, transparent 70%), #091b33;
+  padding-block: 24px;
+}
+.live-strip {
+  border-radius: 7px;
+  box-shadow:
+    0 4px 16px #0008,
+    0 2px #48dfff;
+}
+.live-strip b {
+  background: #083767;
+  color: white;
+}
+.live-strip > span:last-child {
+  background: #93f2df;
+  color: #061932;
+}
+[aria-label="Maç panelleri"] {
+  background: #0b1b31;
+}
+[aria-label="Maç panelleri"] [aria-selected="true"] {
+  background: #154577;
+  color: white;
+  border-color: #5edfff;
+}

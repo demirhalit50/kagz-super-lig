@@ -174,7 +174,7 @@ export function ClubPage() {
         <ErrorBox error={club.error} />
       ) : club.data ? (
         <>
-          <header className="relative isolate -mx-4 -mt-4 mb-3 flex min-h-64 flex-col justify-between overflow-hidden px-4 pt-3 pb-3 md:mx-0 md:mt-0 md:rounded-2xl">
+          <header className="club-cover relative isolate -mx-4 -mt-4 mb-3 flex min-h-64 flex-col justify-between overflow-hidden px-4 pt-3 pb-3 md:mx-0 md:mt-0 md:rounded-2xl">
             <ScenePhoto photo="celebration" color={club.data.club.primaryColor} />
             <div className="flex items-start justify-between">
               <SquadCount count={club.data.players.length} />
@@ -216,6 +216,22 @@ export function ClubPage() {
               </div>
             </div>
           </header>
+          {isOwn && (
+            <nav aria-label="Kulüp yönetimi" className="club-tools">
+              <Link to="/tactic">
+                <ClipboardList aria-hidden />
+                Taktik
+              </Link>
+              <Link to="/training">
+                <Dumbbell aria-hidden />
+                Antrenman
+              </Link>
+              <Link to="/finance">
+                <Wallet aria-hidden />
+                Finans
+              </Link>
+            </nav>
+          )}
 
           {!isOwn && ownClubId && !club.data.club.isBot && club.data.club.ownerName && (
             <Link

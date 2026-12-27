@@ -111,10 +111,10 @@ export function ReportHeader({
         : `${match.fixture.round}. hafta`;
   return (
     <div
-      className="relative overflow-hidden rounded-xl border border-border px-3 pt-4 pb-2"
+      className="final-board relative overflow-hidden rounded-xl border border-border px-3 pt-4 pb-2"
       style={
         {
-          background: `radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, ${homeClub?.primaryColor ?? "var(--color-home)"} 35%, transparent), transparent 60%), radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, ${awayClub?.primaryColor ?? "var(--color-away)"} 30%, transparent), transparent 60%), var(--color-surface)`,
+          background: `radial-gradient(90% 170% at 0% 0%, color-mix(in srgb, ${homeClub?.primaryColor ?? "var(--color-home)"} 48%, transparent), transparent 60%), radial-gradient(90% 170% at 100% 0%, color-mix(in srgb, ${awayClub?.primaryColor ?? "var(--color-away)"} 45%, transparent), transparent 60%), var(--color-surface)`,
         } as CSSProperties
       }
     >

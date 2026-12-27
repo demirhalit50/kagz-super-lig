@@ -59,7 +59,7 @@ export function ScoreBug({
     <div
       aria-live="polite"
       aria-label={`${homeName} ${score.home}, ${awayName} ${score.away}, ${minute}`}
-      className="pointer-events-none absolute top-2 left-2 z-10 flex items-stretch overflow-hidden max-w-[calc(100%-1rem)] rounded-md text-white shadow-lg ring-1 ring-white/15"
+      className="live-strip pointer-events-none absolute top-2 left-2 z-10 flex items-stretch overflow-hidden max-w-[calc(100%-1rem)] rounded-md text-white shadow-lg ring-1 ring-white/15"
     >
       {!compact && (
         <span className="flex items-center bg-emerald-300 px-1.5 font-display text-[11px] font-black tracking-tight text-slate-900">

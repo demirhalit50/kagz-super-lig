@@ -225,7 +225,7 @@ vec3 portraitColor(){
  float rim=1.-smoothstep(1.045,1.115+upper*(.045+2.2*max(eye.x,0.))+.4*px/.0147*.3,ball);
  c=mix(c,mix(c*vec3(.85,.60,.56),vec3(.016,.011,.010),upper),rim*mix(.55,.9,upper));
  // Göz altı: yaşla belirginleşen torba ve morluk.
- c*=mix(vec3(1.),vec3(.84,.76,.80),(.30*paint+.55*age)*oval(vec2(eye.x+.003,eye.y+.0105),vec2(.014,.0048)));
+ c*=mix(vec3(1.),vec3(.84,.76,.80),(.37*paint+.58*age)*oval(vec2(eye.x+.003,eye.y+.0105),vec2(.014,.0048)));
  relief-=.00022*age*bell(eye.y+.0165-3.5*eye.x*eye.x,.0014)*(1.-smoothstep(.010,.017,abs(eye.x)));
 
  // Kaş: içte yukarı, dışa doğru yatan kıllar; kenarı seyrelir.
@@ -386,7 +386,7 @@ export function faceMaterial(
       float wet=clamp(sheen*(.55+.8*uEffort),0.,1.)*smoothstep(.032,.066,vRest.z);
       float damp=soft(vRest*620.),grain=soft(vRest*1900.);
       roughnessFactor=vSurface.x>.16?(vSurface.x>.5?.35:.10)
-        :mix(.62,.34,wet*(.55+.65*damp))+.16*(grain-.5)-.20*lipMask;
+        :mix(.69,.42,wet*(.55+.65*damp))+.16*(grain-.5)-.20*lipMask;
       `,
         )
         .replace("#include <lights_physical_pars_fragment>", SKIN_LIGHT)
