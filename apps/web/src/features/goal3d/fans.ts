@@ -442,7 +442,11 @@ vec4 armPose(float act,float right,float beat){
 void fanPose(vec3 p,vec3 n){
   float away=step(.5,aWho.y);
   float bench=step(1.5,aSit);
-  float cheer=smoothstep(0.,.3,mix(uCheer.x,uCheer.y,away))*(1.-bench);
+  // Aynı tribünün küçük grupları farklı anlarda ayağa kalkar.
+  vec3 seat=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz;
+  float blockPhase=fract(dot(floor(seat.xz/4.),vec2(.373,.717)));
+  float delay=.19*blockPhase+.14*fanHash(35.);
+  float cheer=smoothstep(delay,.39+delay,mix(uCheer.x,uCheer.y,away))*(1.-bench);
   float glow=mix(uCheer.x,uCheer.y,away);
   float sad=mix(uSad.x,uSad.y,away)*(1.-cheer)*step(.12,fanHash(21.));
   float tense=mix(uTense.x,uTense.y,away)*(1.-bench)*(1.-cheer)*(1.-sad);
@@ -460,14 +464,13 @@ void fanPose(vec3 p,vec3 n){
   float w=smoothstep(0.,.05,k)*(1.-smoothstep(.95,1.,k));
   float free=uTime*7.5+aPhase*(act<2.?.35:1.);
   // Toplu tezahürat: tribün lideri başlatır, sıradan sıraya yayılır. Alkış, atkı şovu, dalga.
-  vec3 seat=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz;
   float show=uTime/34.+away*.5;
   float kind=mod(floor(show),3.);
   float clock=fract(show)*34.-length(seat.xz-vec2(mix(-34.,34.,away),-48.))*.055-1.5*fanHash(17.);
   // Deplasman köşesi daha az kişiyle bağırır.
   float joined=(1.-gone)*step(fanHash(16.),mix(.86,.42,away))*(1.-bench)*smoothstep(2.,3.,clock)*(1.-smoothstep(19.,20.5,clock));
   float beat=sin(free);
-  if(kind<.5 && joined>.01){ act=9.; w=joined; beat=sin(uTime*8.4); }
+  if(kind<.5 && joined>.01){ act=9.; w=joined; beat=sin(uTime*8.4-blockPhase*1.45-.42*aPhase); }
   else if(kind<1.5 && joined>.01){ act=4.; w=joined; }
   if(kind>1.5 && bench<.5 && gone<.05){
     // Dalga: tribün boyunca koşan ayağa kalkış.
@@ -558,7 +561,10 @@ void fanPose(vec3 p,vec3 n){
   float hop=max(fan*.045,together*.07)*abs(sin(uTime*(together>.1?4.2:3.6)+floor(aPhase*2.)*.35*(1.-together)))+(1.-bench)*glow*mix(.34,.2,away)*abs(sin(uTime*(5.6+1.4*fanHash(27.))+aPhase));
   p.x+=up*((.03+.03*cheer)*wave*(1.-.7*sad)+hug*aWho.z*.17);
   p.z+=up*(.03*cos(uTime*1.75+aPhase)+.13*sit+.1*tense+.05*sad);
-  p.y+=hop-.44*sit;
+  float rock=(1.-bench)*(1.-gone)*(.024+.028*tense)*sin(uTime*3.1+blockPhase*6.28+aPhase*.25);
+  p.z+=up*rock;
+  p.x+=up*joined*.052*sin(uTime*3.4-blockPhase*3.);
+  p.y+=hop*(.8+.35*fanHash(31.))-.44*sit;
   // İnce bayrak hep sahadan aydınlanır: arkası dönükken kararmasın.
   if(part>8.5) n=vec3(0.,.4,.9);
   fanP=p; fanN=n;

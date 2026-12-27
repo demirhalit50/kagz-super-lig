@@ -52,7 +52,10 @@ export function duelPose(
       bend("calf" + far, w, 0.62 + 0.62 * out);
       bend("foot" + far, w, -0.3 - 0.1 * out);
       const brace = out * (1 - ramp(t, 0.22, 0.6));
-      body.position.x = foot * 0.13 * brace * w;
+      const compression = ramp(t, -0.12, 0.06) * (1 - ramp(t, 0.12, 0.46));
+      body.position.x = foot * (0.13 * brace + 0.045 * compression) * w;
+      body.position.z += (0.15 * brace - 0.06 * miss) * w;
+      body.rotation.z -= foot * compression * w * 0.13;
       bend("pelvis", w, 0.06 + 0.17 * brace, foot * 0.24 * out, -foot * 0.16 * brace);
       bend("spine_01", w, 0.42 + 0.24 * miss, foot * (0.1 - 0.5 * miss), foot * 0.16 * out);
       bend("spine_02", w, 0.16, -foot * 0.36 * miss, 0);
@@ -65,6 +68,8 @@ export function duelPose(
       const load = ramp(t, -0.2, 0.08);
       const save = ramp(t, 0.3, 0.7);
       const tilt = foot * (0.34 * load - 0.42 * save);
+      body.position.z -= 0.095 * w * load * (1 - save);
+      bend("pelvis", w, 0.18 * load * (1 - save), -0.24 * tilt, 0.43 * tilt);
       // Basan dış ayakta diz çöker, öteki bacak açıkta kalır.
       bend("thigh" + near, w, -0.86 * load, 0, -foot * 0.34);
       bend("calf" + near, w, 1.4 * load);
@@ -83,8 +88,12 @@ export function duelPose(
     } else if (kind === "stagger") {
       const hit = ramp(t, -0.04, 0.14);
       const back = 1 - ramp(t, 0.45, 1);
-      const step = Math.sin(Math.max(0, t) * 11);
+      // Darbeyi ilk diz emer. Omuzlar ikinci kısa adımda geri döner.
+      const recoil = ramp(t, -0.04, 0.1) * (1 - ramp(t, 0.12, 0.39));
+      const step = Math.sin(Math.max(0, t) * (10 + 2.6 * ramp(t, 0.15, 0.7)));
       const force = hit * back;
+      body.position.z -= w * (0.14 * recoil + 0.05 * force);
+      body.rotation.x += w * (0.145 * recoil - 0.055 * force);
       bend("spine_01", w, 0.2 + 0.4 * force, foot * 0.36 * force, foot * 0.36 * force);
       bend("spine_02", w, 0.1 + 0.14 * force, foot * 0.24 * force, foot * 0.14 * force);
       bend("neck_01", w, -0.2, -foot * 0.45 * force, -foot * 0.16 * force);

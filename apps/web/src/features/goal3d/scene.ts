@@ -303,7 +303,7 @@ export function createGoalScene(
     ? benchSeats().map(({ x, z, side, seed }) => ({
         sector: side === "home" ? 90 : 91,
         x,
-        y: 0.02,
+        y: 0.12,
         z,
         yaw: ((seed % 3) - 1) * 0.22,
         fan: side,

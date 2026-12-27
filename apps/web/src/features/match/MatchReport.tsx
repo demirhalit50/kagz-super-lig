@@ -133,6 +133,66 @@ export function MatchReport({
         awayName={awayName}
         goals={goals}
       />
+      {shots.length > 0 && (
+        <details className="rounded-xl border border-border bg-surface p-3">
+          <summary className="cursor-pointer text-sm font-semibold">
+            Şut analizi · Kaleye uzaklık ve fırsatlar
+          </summary>
+          <div className="mt-3 grid grid-cols-2 gap-3">
+            {(["home", "away"] as const).map((side) => {
+              const team = shots.filter((s) => s.side === side);
+              const distance = (s: (typeof shots)[number]) =>
+                Math.hypot(side === "home" ? 1050 - s.x : s.x, 340 - s.y) / 10;
+              const best = team.reduce<(typeof shots)[number] | undefined>(
+                (a, b) => (!a || a.xg < b.xg ? b : a),
+                undefined,
+              );
+              return (
+                <div key={side} className="min-w-0 space-y-2 text-xs">
+                  <b>{side === "home" ? homeName : awayName}</b>
+                  {[
+                    [0, 6],
+                    [6, 11],
+                    [11, 16.5],
+                    [16.5, Infinity],
+                  ].map(([from = 0, to = 0]) => {
+                    const count = team.filter(
+                      (s) => (from === 0 || distance(s) > from) && distance(s) <= to,
+                    ).length;
+                    return (
+                      <div key={from}>
+                        <div className="flex justify-between">
+                          <span>
+                            {to === Infinity
+                              ? "16,5 m üzeri"
+                              : from + "–" + to.toLocaleString("tr-TR") + " m"}
+                          </span>
+                          <b>{count}</b>
+                        </div>
+                        <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-2">
+                          <div
+                            className={side === "home" ? "h-full bg-home" : "h-full bg-away"}
+                            style={{ width: (100 * count) / Math.max(1, team.length) + "%" }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                  {best && (
+                    <p className="text-muted">
+                      En yüksek xG · {best.minute}′ {best.name} ·{" "}
+                      {best.xg.toFixed(2).replace(".", ",")}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          <p className="mt-3 text-xs text-muted">
+            Mesafe, vuruş noktasından kale merkezine ölçülür.
+          </p>
+        </details>
+      )}
 
       <PlayerOfTheMatch match={match} homeClub={homeClub} awayClub={awayClub} goals={goals} />
 

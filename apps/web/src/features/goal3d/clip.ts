@@ -450,6 +450,7 @@ export interface ClipAction {
   loft?: Loft;
   approachPlan?: ApproachPlan;
   nearMiss?: boolean;
+  missMove?: "jump" | "reach" | "stretch" | "low";
   parry?: boolean;
   /** Tutulamayan top savunmacının önüne seker: topun alındığı an (spill.ts). */
   spill?: number;
@@ -768,17 +769,23 @@ export function nearMissDive(
     return hi;
   };
   const end = crossing(true);
-  const outside = Math.hypot(
-    Math.max(0, Math.abs(drivePosition(path, end, 1)[1]) - 3.66),
-    Math.max(0, driveHeight(path, end) - 2.44),
-  );
-  if (!(outside > 0 && outside <= 1.15)) return;
+  const exitZ = drivePosition(path, end, 1)[1];
+  const exitY = driveHeight(path, end);
+  const over = exitY > 2.44;
+  const outside = Math.hypot(Math.max(0, Math.abs(exitZ) - 3.66), Math.max(0, exitY - 2.44));
+  if (!(outside > 0 && outside <= (over ? 1.95 : 1.6))) return;
   const hit = Math.min(end, crossing(false));
   if (hit - path.release < 0.1) return;
   const [x, z] = drivePosition(path, hit, 1),
     [kx, kz] = keeper(hit);
-  const offset = dir * (z - kz),
-    height = driveHeight(path, hit) + 0.11;
+  // Kaleci topun şimdiki yerinden çizgiye uzanan kısa yayı okur.
+  // Direğin dışına savrulan geç falsoda omuz da o yana açılır.
+  const aim = z + (exitZ - z) * 0.38;
+  const offset = dir * (aim - kz);
+  const height = Math.max(over ? Math.min(exitY, 3.24) : 0, driveHeight(path, hit) + 0.11);
+  const straight = over && Math.abs(offset) < 0.95;
+  const lateral = straight ? Math.min(0.62, Math.abs(offset)) : Math.abs(offset);
+  const missMove = straight ? "jump" : over ? "reach" : height < 0.75 ? "low" : "stretch";
   if (!Number.isFinite(offset + height + kx) || Math.abs(kx - x) > 0.15) return;
   const t = hit - ACTION_LEAD.dive;
   return {
@@ -788,11 +795,13 @@ export function nearMissDive(
     t,
     reactAt: Math.max(t, path.release + 0.08),
     nearMiss: true,
+    missMove,
+    fingertip: !straight && lateral > 1.6,
     parry: true,
     saveOrigin: { x: kx, z: kz },
-    toward: { x, z },
+    toward: { x, z: aim },
     reach: {
-      lateral: Math.abs(offset),
+      lateral,
       height,
       interceptHeight: height,
       side: Math.abs(offset) < 0.16 ? 0 : Math.sign(offset),

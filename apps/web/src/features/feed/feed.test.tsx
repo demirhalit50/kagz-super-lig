@@ -203,3 +203,17 @@ describe("Ligde konuşulan (ana sayfa) ve paylaşım bağlantısı", () => {
     expect(await screen.findByText("Bu paylaşım kaldırılmış.")).toBeInTheDocument();
   });
 });
+
+it("yüklü sosyal gönderilerde ara, sıralamayı değiştir ve filtreyi kaldır", async () => {
+  renderSocial();
+  const input = await screen.findByRole("searchbox", { name: "Gönderi veya hesap ara" });
+  const sort = screen.getByRole("button", { name: "En çok konuşulan" });
+  fireEvent.click(sort);
+  expect(sort).toHaveAttribute("aria-pressed", "true");
+  fireEvent.change(input, { target: { value: "kagz-bulunmayan-01928374" } });
+  fireEvent.click(screen.getByRole("button", { name: /Aramayı temizle/ }));
+  expect(input).toHaveValue("");
+  expect(
+    within(screen.getByRole("list", { name: "Sosyal akış" })).getAllByRole("article").length,
+  ).toBeGreaterThan(0);
+});

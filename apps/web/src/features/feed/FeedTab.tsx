@@ -6,7 +6,7 @@ import {
   type FeedPostKind,
 } from "@kagz/shared";
 import { ArrowLeft } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import { Button } from "@/components/ui/button";
 import { useClubs, useFeed, useFeedPost, useGoalOfWeek, useMe } from "@/hooks/queries";
@@ -85,6 +85,13 @@ export function FeedTab() {
     setParams(next, { replace: true });
   };
 
+  const [query, setQuery] = useState("");
+  const [popular, setPopular] = useState(false);
+  const term = query.trim().toLocaleLowerCase("tr-TR");
+  const shown = items.filter((p) =>
+    [p.text, p.author.name].some((value) => value.toLocaleLowerCase("tr-TR").includes(term)),
+  );
+  if (popular) shown.sort((a, b) => b.commentCount - a.commentCount || b.likeCount - a.likeCount);
   const focused = params.get("paylasim");
   if (focused) {
     return (
@@ -139,6 +146,39 @@ export function FeedTab() {
 
       {!kind && !mine && <HardestShotCard shot={gotw.data?.hardestShot} clubs={clubs} />}
 
+      {items.length > 0 && (
+        <div className="rounded-xl border border-border bg-gradient-to-br from-home/10 to-surface p-3">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-1">
+            <strong>Lig gündemi</strong>
+            <span className="text-xs text-muted" aria-live="polite">
+              Yüklenen {items.length} gönderiden {shown.length} sonuç
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <input
+              type="search"
+              aria-label="Gönderi veya hesap ara"
+              placeholder="Gönderi veya hesap ara"
+              className="min-h-11 min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 text-sm"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <button
+              type="button"
+              className="min-h-11 rounded-lg border border-border px-3 text-sm aria-pressed:bg-home/20"
+              aria-pressed={popular}
+              onClick={() => setPopular(!popular)}
+            >
+              En çok konuşulan
+            </button>
+          </div>
+          {!shown.length && (
+            <button className="mt-2 text-sm text-home" onClick={() => setQuery("")}>
+              Eşleşme yok · Aramayı temizle
+            </button>
+          )}
+        </div>
+      )}
       {feed.isLoading ? (
         <LoadingList rows={4} />
       ) : feed.error ? (
@@ -149,7 +189,7 @@ export function FeedTab() {
         </p>
       ) : (
         <ul aria-label="Sosyal akış" className="flex flex-col gap-2">
-          {items.map((p) => (
+          {shown.map((p) => (
             <li key={p.id}>
               <FeedPostCard post={p} clubs={clubs} isAdmin={user?.role === "admin"} />
             </li>
