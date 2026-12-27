@@ -252,5 +252,30 @@ export function outletLanes(c: MatchContext, weights: number[]) {
     const score = clamp(room / 5) * clamp(lane / 2.7) * clamp((range + 14 - length) / 14);
     best[j] = Math.max(best[j]!, score);
   }
+  if (
+    !c.cfg.legacyReceiver066 &&
+    !c.cfg.legacyRuns067 &&
+    !c.onCounter &&
+    !c.inTransition &&
+    c.zone.band < 4 &&
+    scan.pressure > 0.25
+  ) {
+    const lane = switchLane(
+      c.zone.lane,
+      scan.ball[1],
+      scan.rivals.filter((p) => Math.abs(p[0] - scan.ball[0]) < 12),
+      best,
+    );
+    if (lane !== undefined) weights[lane]! *= 1 + 0.55 * scan.read;
+  }
   for (let i = 0; i < 3; i++) weights[i]! *= 1 + (best[i]! - 0.45) * (0.45 + scan.read * 0.65);
+}
+// Kanat baskısında önce merkezdeki duvarı bul. Merkezden ancak uzak taraf açıksa çık.
+export function switchLane(current: number, y: number, rivals: Point[], best: number[]) {
+  const near = y < 34 ? 0 : 2,
+    far = 2 - near;
+  const crowd = rivals.filter((p) => Math.abs(p[1] - y) < 10).length;
+  if (crowd < 2 || Math.abs(y - 34) < 5 || best[far]! < 0.64 || best[near]! > 0.65) return;
+  if (current === 1) return far;
+  if (current === near && best[1]! >= 0.64) return 1;
 }

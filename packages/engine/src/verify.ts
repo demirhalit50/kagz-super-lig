@@ -40,7 +40,12 @@ export function replayVerification(
     v.input.home,
     v.input.away,
     v.seed,
-    { ...v.input.config, recordFrames: false, legacyReceiver066: v.engineVersion === "0.66.0" },
+    {
+      ...v.input.config,
+      recordFrames: false,
+      legacyReceiver066: v.engineVersion === "0.66.0",
+      legacyRuns067: v.engineVersion === "0.67.0",
+    },
     v.liveOrders ?? [],
   );
   const differences: string[] = [];

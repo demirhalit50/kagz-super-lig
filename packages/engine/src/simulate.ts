@@ -177,6 +177,7 @@ function run(
   const input = {
     ...(releases ? { releases } : {}),
     lab: !!review,
+    coordinatedRuns: !!review && !cfg.legacyRuns067 && !cfg.legacyReceiver066,
     ...(inspect ? { inspect } : {}),
     keyframes: c.keyframes,
     teams,

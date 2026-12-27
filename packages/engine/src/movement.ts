@@ -1,3 +1,4 @@
+import { organize, handoffCost, canFill, type Move, type Participant } from "./coordinated-play";
 import { diagonalTarget, receptionX } from "./finish-plan";
 import { coverInstead, supportPoint, guardRunner } from "./unit-shape";
 import { meetingPoint } from "./meeting";
@@ -380,6 +381,7 @@ const SWAY_HZ = 0.17;
 
 export interface MovementInput {
   lab?: boolean;
+  coordinatedRuns?: boolean;
   /** Şutun ilk fizik noktasını oyuncularla birlikte, uçuş başlamadan kaydet. */
   releases?: Map<number, PositionFrame>;
   inspect?: (seq: number, frame: PositionFrame) => void;
@@ -616,6 +618,10 @@ export function* movementSteps(
   /** Topu ayağında tutan oyuncu (−1: kimse). Top ona ulaşana dek sahibi topa koşar. */
   let controlledBy = -1;
   /** Ver-kaç: son pası veren (−1: yok), pas anı ve yeri (m). */
+  let moves: Move[] = [];
+  let linkFrom = -1,
+    linkTo = -1,
+    linkAtTime = -Infinity;
   let giveGo = -1;
   let firstTouch = FIRST_TOUCH;
   let giveGoAt = -Infinity;
@@ -1244,6 +1250,45 @@ export function* movementSteps(
           holder < 11 === target < 11 &&
           kspeed < BALL_SPEED.shot
         ) {
+          if (input.coordinatedRuns) {
+            moves = [];
+            const clean =
+              phase === "open" &&
+              kspeed === BALL_SPEED.pass &&
+              !k.stray &&
+              !k.block &&
+              !k.via &&
+              !onBreak(k.side, now);
+            if (clean) {
+              const home = k.side === "home";
+              const attack: Participant[] = [],
+                defence: Participant[] = [];
+              for (let id = 0; id < 22; id++) {
+                if (id % 11 === 0 || now >= offAt[id]!) continue;
+                const side = id < 11 ? "home" : "away";
+                const ally = side === k.side;
+                (ally ? attack : defence).push({
+                  id,
+                  role: shapes[side].slots[id % 11]!.position,
+                  x: home ? px[id]! : L - px[id]!,
+                  y: home ? py[id]! : W - py[id]!,
+                  free: ally && id !== holder && id !== target && freeToRun(id, side),
+                });
+              }
+              moves = organize(
+                attack,
+                defence,
+                home ? kx : L - kx,
+                home ? ky : W - ky,
+                linkFrom === target && linkTo === holder && t0 - linkAtTime < 6,
+                ins[k.side].fullBackRuns,
+                ins[k.side].passingStyle <= 2,
+              );
+            }
+            linkFrom = clean ? holder : -1;
+            linkTo = target;
+            linkAtTime = t0;
+          }
           giveGo = holder;
           giveGoAt = t0;
           const n = keyframes[kIdx + 1];
@@ -2043,6 +2088,11 @@ export function* movementSteps(
       runTo.fill(-1);
       runPace.fill(0);
     }
+    if (input.coordinatedRuns && (ph !== "open" || brawl || possSide !== regainSide)) {
+      moves = [];
+      linkFrom = -1;
+    }
+    if (now - giveGoAt > 3.6) moves = [];
     const cutterNext = ph === "open" && !brawl ? nextCutter(now) : -1;
     const ask = ph === "open" && !brawl ? askFor(now) : null;
     const askerNext = ask ? nextAsker(now, ask) : -1;
@@ -2206,7 +2256,17 @@ export function* movementSteps(
               continue;
             const u = (home ? px[j]! / L : 1 - px[j]! / L) + (sign * vx[j]! * 0.55) / L;
             const v = (home ? py[j]! / W : 1 - py[j]! / W) + (sign * vy[j]! * 0.4) / W;
-            const cost = u + 0.52 * Math.abs(v - 0.5);
+            const cost =
+              u +
+              0.52 * Math.abs(v - 0.5) -
+              (moves.some(
+                (m) =>
+                  m.id === j &&
+                  m.kind === "draw" &&
+                  len(px[m.marker!]! - px[j]!, py[m.marker!]! - py[j]!) < 9,
+              )
+                ? 0.045
+                : 0);
             if (cost < threat && u < rbx + 0.12) {
               target = j;
               threat = cost;
@@ -2229,7 +2289,10 @@ export function* movementSteps(
             )
               continue;
             const gap = len(px[j]! - (home ? rx : 1 - rx) * L, py[j]! - (home ? ry : 1 - ry) * W);
-            const cost = gap + Math.abs(blockY[j]! - ry) * 9 - (follow[j] === target ? 3.4 : 0);
+            const drift = Math.abs(blockY[j]! - ry);
+            const cost = moves.length
+              ? handoffCost(gap, drift, follow[j] === target)
+              : gap + drift * 9 - (follow[j] === target ? 3.4 : 0);
             if (cost < best) {
               best = cost;
               pick = j;
@@ -2679,6 +2742,26 @@ export function* movementSteps(
             freeToRun(idx, side)
           )
             [rx, ry] = supportPoint(rx, ry, rbx, rby, s.x, s.y, tIns.passingStyle <= 2);
+          if (moves.length && idx !== outlet && freeToRun(idx, side)) {
+            const move = moves.find((m) => m.id === idx);
+            if (move) {
+              let ready = true;
+              if (move.kind === "fill") {
+                const gx = home ? move.x : L - move.x,
+                  gy = home ? move.y : W - move.y;
+                let nearest = Infinity;
+                for (let j = 12 - base; j < 22 - base; j++)
+                  if (now < offAt[j]!) nearest = Math.min(nearest, len(px[j]! - gx, py[j]! - gy));
+                const striker = moves.find((m) => m.kind === "draw")!.id;
+                ready = canFill(now - giveGoAt, nearest, len(px[striker]! - gx, py[striker]! - gy));
+              }
+              if (ready) {
+                rx = move.x / L;
+                ry = move.y / W;
+                rush[idx] = 1;
+              }
+            }
+          }
           // İki yüksek hat arasında saha daralır. Top henüz çıkmadıysa
           // koşuya çizginin gerisinden başla, pas çıktıktan sonra serbest bırak.
           const highOverlap =

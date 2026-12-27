@@ -35,7 +35,7 @@ it("varsayılan yol ve tekrar üretimi deneyden etkilenmez", () => {
 }, 30000);
 it("ofsayt verilen oyuncuyu ilk kadroda ve pas anında doğrular", () => {
   let count = 0;
-  for (const seed of ["review", "review-2", "review-3", "5"]) {
+  for (const seed of ["review", "review-2", "review-3", "5", "9", "10"]) {
     const m = simulateTacticalMatch(h, a, seed, { substitutions: false, cardMultiplier: 0 });
     for (const [i, e] of m.events.entries()) {
       if (e.type !== "offside") continue;
