@@ -1,0 +1,389 @@
+/* Kulüp rengi tek başına metin zemini olmaz. */
+.manager-club,
+.manager-head,
+.manager-round,
+.manager-filters,
+.manager-toggle {
+  --accent: color-mix(in srgb, var(--club-color, #418fff) 42%, #81ebff);
+  border: 1px solid #95d8ff2b;
+  background: linear-gradient(115deg, #112640, #0b182a);
+  border-radius: 16px;
+}
+.manager-club,
+.manager-head,
+.manager-round {
+  background:
+    linear-gradient(104deg, #0c1c31 7%, #0a1927d9 49%, #07162855),
+    repeating-linear-gradient(122deg, #ffffff10 0 2px, transparent 2px 13px),
+    linear-gradient(
+      116deg,
+      #082b44 35%,
+      color-mix(in srgb, var(--club-color, #1675da) 62%, #0a2445)
+    );
+  box-shadow:
+    inset 3px 0 var(--accent),
+    0 10px 24px #020c1926;
+}
+.manager-club {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 10px;
+  margin-top: 16px;
+}
+.manager-club > span:last-child {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+.manager-club strong {
+  font-size: 13px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.manager-club small,
+.manager-head small,
+.manager-round small {
+  color: var(--accent);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  font-weight: 800;
+}
+aside:has(.app-menu) {
+  background: linear-gradient(172deg, #172e47, #071424 54%, #0d2138);
+}
+aside .app-menu a {
+  padding-inline: 14px;
+  min-height: 46px;
+  font-size: 14px;
+}
+aside .app-menu a[aria-current="page"] {
+  background: linear-gradient(
+    105deg,
+    color-mix(in srgb, var(--club-color, #108afa) 42%, #0b3864),
+    #123255
+  );
+  box-shadow:
+    inset 3px 0 #86f3e3,
+    inset 0 0 0 1px #9be4ff26;
+}
+aside .app-menu a[aria-current="page"]::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin-left: auto;
+  border-radius: 100%;
+  background: #86f3e3;
+}
+.manager-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 15px 22px;
+  flex-wrap: wrap;
+}
+.manager-head > div:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.manager-head h2,
+.manager-head h1 {
+  font: 700 clamp(21px, 2vw, 32px)/1.2 var(--font-display);
+  letter-spacing: -0.035em;
+  margin: 3px 0 0;
+}
+.manager-head > a,
+.manager-head > button,
+.manager-head > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 42px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid #9cdafe38;
+  background: #05172acd;
+  font-size: 13px;
+}
+.manager-head b {
+  font-size: 18px;
+  color: #93f6df;
+}
+.manager-head b + b {
+  margin-left: 8px;
+}
+section[aria-label="Maç günü"] {
+  box-shadow: inset 0 0 0 1px #95d8ff30;
+  min-height: 36rem;
+}
+section[aria-label="Maç günü"] > .scene-text {
+  padding: 7px 12px;
+  border-radius: 12px;
+  background: linear-gradient(100deg, #071326dd, #07132677);
+}
+.fixture-glass {
+  background:
+    linear-gradient(0deg, #061326f5 18%, #0713269e),
+    linear-gradient(
+      110deg,
+      color-mix(in srgb, var(--fixture-home) 72%, #11203a),
+      #08182955 45% 55%,
+      color-mix(in srgb, var(--fixture-away) 72%, #15243a)
+    );
+  box-shadow:
+    0 16px 26px #0003,
+    inset 0 2px #bdeeff45;
+}
+.fixture-glass a[href^="/matches/"]:not(.fixture-teams) {
+  background: #84f1da;
+  color: #041628;
+  font-weight: 800;
+}
+.manager-toggle {
+  width: fit-content;
+  max-width: 100%;
+  margin: 8px auto;
+  padding: 4px;
+  gap: 4px;
+  border-radius: 12px;
+}
+.manager-toggle button,
+.manager-filters button {
+  min-height: 38px;
+  padding: 0 18px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.manager-toggle button[aria-pressed="true"],
+.manager-filters button[aria-pressed="true"],
+.manager-market [aria-label="Mevkiye göre süz"] [aria-pressed="true"] {
+  background: #8bf5db;
+  color: #061e30;
+  border-color: transparent;
+}
+[data-testid="squad-cards"] article,
+.manager-market [aria-label="Havuz"] button[aria-pressed] {
+  border-radius: 16px;
+  background: linear-gradient(140deg, #19314b, #0a192a);
+  box-shadow: 0 6px 16px #02081738;
+}
+[data-testid="squad-cards"] article > span:first-child,
+.manager-market [aria-label="Havuz"] button > span:first-child {
+  background:
+    linear-gradient(0deg, #0b1b2c, transparent 42%),
+    repeating-linear-gradient(125deg, #eefaff0a 0 2px, transparent 2px 11px),
+    radial-gradient(
+      ellipse at 55% 55%,
+      color-mix(in srgb, var(--club-color, #518ada) 50%, #315879),
+      #0a1829
+    );
+}
+.manager-pitch {
+  box-shadow:
+    0 0 0 4px #133340,
+    0 10px 34px #0005;
+  border: 1px solid #80d9bf80;
+  border-radius: 16px;
+}
+.manager-pitch .pitch-pop {
+  filter: drop-shadow(0 4px 4px #001e22aa);
+}
+.profile-banner {
+  min-height: 17rem;
+  border-color: #badbff40;
+  border-radius: 22px;
+  box-shadow: inset 4px 0 var(--profile-color);
+  background:
+    linear-gradient(105deg, #061627 12%, #0c2135de 45%, transparent 80%),
+    repeating-linear-gradient(120deg, #a5dbff20 0 2px, transparent 2px 15px),
+    radial-gradient(ellipse 65% 180% at 90% 20%, var(--profile-color), #0f304b);
+}
+.profile-art {
+  width: min(43%, 22rem);
+}
+.profile-banner h1 {
+  letter-spacing: -0.04em;
+}
+.manager-skill {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  margin: 8px 0;
+}
+.manager-skill b {
+  border-radius: 8px;
+  padding: 6px 11px;
+  background: #9ef8da;
+  color: #08273b;
+  font: 700 18px var(--font-display);
+}
+.manager-round {
+  padding: 12px 18px;
+}
+.manager-round button {
+  background: #09192dbd;
+  border: 1px solid #aadeff40;
+}
+[aria-label="Haftanın maçları"] > a {
+  background: linear-gradient(120deg, #163654, #0a1729);
+  box-shadow: inset 0 2px #89bde432;
+  border-radius: 14px;
+}
+.manager-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px;
+}
+.manager-filters input,
+.manager-filters select {
+  min-width: 0;
+  max-width: 100%;
+  border-radius: 10px;
+  border: 1px solid #7197b84d;
+  background: #061627;
+  color: #effaff;
+  padding: 9px 12px;
+  font-size: 14px;
+  min-height: 44px;
+}
+.manager-filters input {
+  flex: 1 1 190px;
+}
+.manager-filters span {
+  font-size: 13px;
+  font-weight: 700;
+  color: #9feddf;
+  padding-inline: 12px;
+}
+.manager-filters button {
+  border: 1px solid #7197b84d;
+  min-height: 44px;
+}
+.manager-inbox [aria-label="Mesajlar"] li:has([aria-label="Okunmadı"]) > div {
+  border-left: 3px solid #70ebcc;
+  background: linear-gradient(110deg, #173553, #0a192a);
+  border-radius: 12px;
+}
+.manager-inbox [aria-label="Mesajlar"] li:has([aria-label="Okunmadı"]) :is(a, button):first-child {
+  background: transparent;
+}
+.manager-inbox [aria-label="Okunmadı"] {
+  background: #70ebcc;
+}
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  aside .app-menu a,
+  .manager-club,
+  .manager-head a,
+  .manager-toggle button,
+  [data-testid="squad-cards"] article,
+  .manager-market [aria-label="Havuz"] button {
+    transition:
+      transform 0.18s,
+      border-color 0.18s,
+      filter 0.18s;
+  }
+  aside .app-menu a:hover {
+    transform: translateX(2px);
+    filter: brightness(1.22);
+  }
+  .manager-head a:hover,
+  .manager-club:hover,
+  [data-testid="squad-cards"] article:hover,
+  .manager-market [aria-label="Havuz"] button:hover {
+    transform: translateY(-3px);
+    border-color: #8bf5db;
+  }
+}
+@media (max-width: 767px) {
+  .manager-club {
+    display: none;
+  }
+  .manager-head {
+    padding: 12px;
+    gap: 8px;
+  }
+  .manager-head small {
+    font-size: 9px;
+  }
+  .manager-head h2,
+  .manager-head h1 {
+    font-size: 19px;
+  }
+  .manager-head > a,
+  .manager-head > span {
+    font-size: 11px;
+    padding-inline: 8px;
+    gap: 4px;
+  }
+  .manager-head .manager-mail {
+    display: none;
+  }
+  .manager-head b {
+    font-size: 14px;
+  }
+  .manager-head b + b {
+    margin-left: 2px;
+  }
+  section[aria-label="Maç günü"] {
+    margin: 0;
+    min-height: 30rem;
+    border-radius: 16px;
+    padding: 10px;
+  }
+  section[aria-label="Maç günü"] > .scene-text {
+    padding: 4px 6px;
+  }
+  .fixture-glass {
+    gap: 10px;
+    margin-top: auto;
+  }
+  .manager-filters input {
+    flex-basis: 100%;
+    font-size: 16px;
+  }
+  .manager-filters select {
+    flex: 1;
+    font-size: 14px;
+  }
+  .manager-filters button {
+    padding-inline: 9px;
+  }
+  .manager-round {
+    padding: 10px;
+  }
+  .manager-round small {
+    letter-spacing: 0.04em;
+  }
+  .profile-banner {
+    padding: 16px;
+    min-height: 15rem;
+  }
+  .manager-skill {
+    gap: 5px;
+    font-size: 11px;
+  }
+  .manager-skill b {
+    font-size: 14px;
+  }
+  nav[aria-label="Alt menü"] {
+    background: #08182bf7;
+    border-top: 1px solid #7eaece42;
+    box-shadow: 0 -6px 20px #010f213b;
+  }
+  nav[aria-label="Alt menü"] a {
+    font-size: clamp(9px, 2.7vw, 11px);
+    font-weight: 600;
+    gap: 5px;
+  }
+  nav[aria-label="Alt menü"] a[aria-current="page"] {
+    color: #90f5df;
+    background: linear-gradient(#28756d66, transparent);
+    box-shadow: inset 0 2px #90f5df;
+  }
+}

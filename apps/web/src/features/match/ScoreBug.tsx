@@ -32,22 +32,24 @@ export function ScoreBug({
   const away = clubs?.find((c) => c.id === awayClubId);
   const team = (club: typeof home, name: string, goals: number, side: "home" | "away") => (
     <span
-      className="flex h-8 items-center gap-1.5 px-2"
+      className="flex h-8 items-center gap-1.5 bg-slate-950/95"
       style={{
-        background: `linear-gradient(${side === "home" ? "90deg" : "270deg"}, ${club?.primaryColor ?? (side === "home" ? "#4c9aff" : "#ff9f43")}cc, #0b1118ee 70%)`,
+        [side === "home" ? "borderLeft" : "borderRight"]:
+          "4px solid " + (club?.primaryColor ?? (side === "home" ? "#4c9aff" : "#ff9f43")),
+        [side === "home" ? "paddingLeft" : "paddingRight"]: compact ? 4 : 8,
       }}
     >
       {side === "away" && (
-        <b className="w-5 text-center font-display text-lg tabular-nums">
+        <b className="grid h-full min-w-7 place-items-center bg-slate-100 px-1 text-center font-display text-lg text-slate-950 tabular-nums">
           <ChangeHighlight value={goals}>{goals}</ChangeHighlight>
         </b>
       )}
       {club && <MatchdayBadge club={club} size="sm" />}
-      <span className="font-display text-sm font-bold tracking-wide">
+      <span className="max-w-16 truncate font-display text-sm font-bold tracking-wide">
         {club?.shortName ?? name.slice(0, 3).toUpperCase()}
       </span>
       {side === "home" && (
-        <b className="w-5 text-center font-display text-lg tabular-nums">
+        <b className="grid h-full min-w-7 place-items-center bg-slate-100 px-1 text-center font-display text-lg text-slate-950 tabular-nums">
           <ChangeHighlight value={goals}>{goals}</ChangeHighlight>
         </b>
       )}
@@ -57,14 +59,20 @@ export function ScoreBug({
     <div
       aria-live="polite"
       aria-label={`${homeName} ${score.home}, ${awayName} ${score.away}, ${minute}`}
-      className="pointer-events-none absolute top-2 left-2 z-10 flex items-stretch overflow-hidden rounded-lg text-white shadow-lg ring-1 ring-white/15"
+      className="live-strip pointer-events-none absolute top-2 left-2 z-10 flex items-stretch overflow-hidden max-w-[calc(100%-1rem)] rounded-md text-white shadow-lg ring-1 ring-white/15"
     >
       {!compact && (
-        <span className="flex items-center bg-white px-1.5 font-display text-[11px] font-black tracking-tight text-slate-900">
+        <span className="flex items-center bg-emerald-300 px-1.5 font-display text-[11px] font-black tracking-tight text-slate-900">
           KAGZ
         </span>
       )}
       {team(home, homeName, score.home, "home")}
+      <span
+        aria-hidden="true"
+        className="grid place-items-center bg-slate-100 font-bold text-slate-500"
+      >
+        –
+      </span>
       {team(away, awayName, score.away, "away")}
       <span className="flex items-center gap-1 bg-slate-950/90 px-2 font-display text-sm font-bold text-emerald-300 tabular-nums">
         {compact

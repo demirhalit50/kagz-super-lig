@@ -4,7 +4,7 @@ export function fieldScale(width: number, height: number, dpr: number, low: bool
   const px = Math.max(1, width * height);
   const best = low
     ? Math.min(dpr, 2, Math.sqrt(1300000 / px))
-    : Math.min(Math.max(1.5, dpr), 1.8, Math.sqrt(2400000 / px));
+    : Math.min(Math.max(1.5, dpr), 2, Math.sqrt(3200000 / px));
   return Math.max(floor, Math.round(best * 0.8 ** step * 100) / 100);
 }
 

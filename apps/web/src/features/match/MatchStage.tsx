@@ -78,6 +78,7 @@ import { lineupNames } from "./report";
 import { GoalOverlay, MomentBanner } from "./StageMoments";
 import { useStageLayout } from "./useStageLayout";
 import { ScoreBug } from "./ScoreBug";
+import { RoundTicker } from "./RoundTicker";
 import { useStageMoment } from "./useStageMoment";
 import { ReportBug } from "./ReportBug";
 import { ShotStrip } from "./ShotStrip";
@@ -402,6 +403,13 @@ export function MatchStage({
         />
       ) : (
         field2D
+      )}
+      {show3D && fixtureId && extraPanel && (
+        <RoundTicker
+          key={fixtureId}
+          fixtureId={fixtureId}
+          hidden={!!(overlay || halfTimeBanner || goal || pickedSlot)}
+        />
       )}
       <ScoreBug
         homeClubId={homeClubId}

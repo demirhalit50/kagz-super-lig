@@ -194,6 +194,10 @@ vec3 portraitColor(){
  float lower=(1.-smoothstep(.022,.052,y))*front*smoothstep(-.02,-.004,y);
  c*=mix(vec3(1.),vec3(.93,.955,.985),lower*(1.-.5*dark)*paint);
  // Kan rengi: yanak, burun ucu, kulak. Çene ve alın daha soluk.
+ float socket=oval(vec2(x-.031,y-.101),vec2(.025,.015))*front;
+ c*=1.-.14*socket;
+ float ridge=oval(vec2(x-.042,y-.081),vec2(.025,.008))*front;
+ c*=1.+ridge*vec3(.12,.085,.06);
  float cheek=oval(vec2(x-.044,y-.070),vec2(.021,.017))*front;
  float tip=oval(vec2(x,y-.063),vec2(.014,.011))*smoothstep(.09,.105,z);
  float earness=smoothstep(.0745,.080,x)*smoothstep(.05,.062,y)*(1.-smoothstep(.116,.126,y));
@@ -225,7 +229,7 @@ vec3 portraitColor(){
  float rim=1.-smoothstep(1.045,1.115+upper*(.045+2.2*max(eye.x,0.))+.4*px/.0147*.3,ball);
  c=mix(c,mix(c*vec3(.85,.60,.56),vec3(.016,.011,.010),upper),rim*mix(.55,.9,upper));
  // Göz altı: yaşla belirginleşen torba ve morluk.
- c*=mix(vec3(1.),vec3(.84,.76,.80),(.30*paint+.55*age)*oval(vec2(eye.x+.003,eye.y+.0105),vec2(.014,.0048)));
+ c*=mix(vec3(1.),vec3(.84,.76,.80),(.37*paint+.58*age)*oval(vec2(eye.x+.003,eye.y+.0105),vec2(.014,.0048)));
  relief-=.00022*age*bell(eye.y+.0165-3.5*eye.x*eye.x,.0014)*(1.-smoothstep(.010,.017,abs(eye.x)));
 
  // Kaş: içte yukarı, dışa doğru yatan kıllar; kenarı seyrelir.
@@ -237,7 +241,7 @@ vec3 portraitColor(){
  float thick=(.0050-.0030*t*t)*uDetail.y*(.55+.45*smoothstep(0.,.22,t));
  float body=1.-smoothstep(thick*.30,thick*1.22,abs(y-arch)+(strand-.5)*.0016*close);
  body*=smoothstep(.0070,.0165,x+(strand-.5)*.004)*(1.-smoothstep(.044,.057,x));
- float hairs=mix(.80,.60+.42*smoothstep(.2,.75,strand),close);
+ float hairs=mix(.86,.68+.45*smoothstep(.2,.75,strand),close);
  c=mix(c,mix(uHair*.62,uSkin*.10,.18),clamp(body*hairs,0.,.94));
  relief+=.0004*body*strand*close;
 
@@ -290,11 +294,11 @@ vec3 portraitColor(){
  float kil=soft(vec3((x+y*.25)*1500.,y*430.,z*900.));
  float amount=uBeard<.5?.10:uBeard<1.5?.34:uBeard<2.5?.93:uBeard<3.5?.80:.62;
  float grown=smoothstep(.5,.9,amount);
- float cov=mask*mix(amount,clamp(amount*(.80+.38*kil),0.,1.),close);
+ float cov=mask*mix(amount,clamp(amount*(.62+.76*kil),0.,1.),close);
  // Kısa sakalda kıl dibi deriden mavi-gri görünür.
  vec3 beardInk=mix(uSkin*vec3(.40,.42,.46)+uHair*.25,uHair*(.52+.34*kil)+uSkin*.03,grown);
  c=mix(c,beardInk,clamp(cov,0.,.96));
- relief+=mask*grown*kil*.0007*close;
+ relief+=mask*grown*kil*.0011*close;
  relief+=(pore*.00008+(soft(p*820.)-.5)*.00009)*close*(1.-lip);
  return c;
 }
@@ -386,7 +390,7 @@ export function faceMaterial(
       float wet=clamp(sheen*(.55+.8*uEffort),0.,1.)*smoothstep(.032,.066,vRest.z);
       float damp=soft(vRest*620.),grain=soft(vRest*1900.);
       roughnessFactor=vSurface.x>.16?(vSurface.x>.5?.35:.10)
-        :mix(.62,.34,wet*(.55+.65*damp))+.16*(grain-.5)-.20*lipMask;
+        :mix(.69,.42,wet*(.55+.65*damp))+.16*(grain-.5)-.20*lipMask;
       `,
         )
         .replace("#include <lights_physical_pars_fragment>", SKIN_LIGHT)
@@ -400,9 +404,13 @@ export function faceMaterial(
       if(vSurface.x<.16){
         // Yüksek projektör yüzü alnın gölgesinde bırakır; aydınlık çimden dönen ışık onu doldurur.
         // Işığa karşı kulak ve burun kanadı içinden kızarır; kenarda ince tüyün ışığı.
+        // Yayın kamerasında arkadan ışık alan yüzler için yumuşak gökyüzü dolgusu.
+        float shade=1.-smoothstep(.03,.38,dot(outgoingLight,vec3(.27,.65,.08)));
+        float facing=clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+        outgoingLight+=diffuseColor.rgb*shade*(.10+.22*facing)*vec3(.96,.99,1.);
         float thin=smoothstep(.074,.082,abs(vRest.x))*smoothstep(.05,.062,vRest.y);
         float graze=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),4.);
-        outgoingLight+=diffuseColor.rgb*(vec3(.105,.078,.064)+thin*vec3(.16,.035,.02)+graze*(1.-seamShade)*vec3(.16,.15,.15));
+        outgoingLight+=diffuseColor.rgb*(vec3(.106,.091,.078)+thin*vec3(.16,.035,.02)+graze*(1.-seamShade)*vec3(.16,.15,.15));
       }
       // Dişler dudağın gölgesinde gri kalmasın.
       if(vSurface.x>.5)outgoingLight=outgoingLight*1.15+diffuseColor.rgb*.16;

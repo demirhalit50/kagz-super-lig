@@ -3,6 +3,7 @@ import { PlayerKit } from "@/components/Kit";
 import { MatchdayFace } from "./MatchdayFace";
 import type { Club, Fixture, FormResult, StandingRow } from "@kagz/shared";
 import {
+  Search,
   Award,
   Contact,
   Star,
@@ -408,6 +409,13 @@ function PendingDot({ className }: { className?: string }) {
  * Diğer): telefonda grup düğmeleriyle biri gösterilir (ızgara iki satırı geçmez), geniş ekranda
  * dört grup birden görünür. Bekleyen işi olan sayfanın kutusunda ve grubunda kırmızı nokta durur.
  */
+const searchKey = (s: string) =>
+  s
+    .toLocaleLowerCase("tr-TR")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replaceAll("ı", "i")
+    .trim();
 export function QuickLinks({
   hasClub,
   userId,
@@ -425,6 +433,13 @@ export function QuickLinks({
   // Misafirde "Kulüp" grubunda tek kısayol kalır: lig grubu açık başlar.
   // Seçim yapılmadıysa varsayılan: kulüp bilgisi sonradan geldiğinde de doğru grup açılır.
   const [choice, setActive] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const key = searchKey(query);
+  const visible = key
+    ? groups
+        .map((g) => ({ ...g, links: g.links.filter((l) => searchKey(l.label).includes(key)) }))
+        .filter((g) => g.links.length > 0)
+    : groups;
   const active = choice ?? (hasClub ? "club" : "league");
   const shown = groups.some((g) => g.id === active) ? active : groups[0]?.id;
   return (
@@ -436,36 +451,64 @@ export function QuickLinks({
           .flatMap((g) => g.links)
           .filter((l) => !l.feature || isFeatureReady(l.feature))}
       />
-      <div
-        role="group"
-        aria-label="Kısayol grubu"
-        className="mb-2 flex rounded-lg border border-border bg-surface p-1 md:hidden"
-      >
-        {groups.map((g) => (
-          <button
-            key={g.id}
-            type="button"
-            aria-pressed={g.id === shown}
-            onClick={() => setActive(g.id)}
-            className={cn(
-              "relative flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-md px-1 text-sm font-semibold",
-              g.id === shown ? "bg-surface-2 text-foreground" : "text-muted",
-            )}
-          >
-            {g.label}
-            {g.links.some((l) => pending?.has(l.to)) && <PendingDot />}
-          </button>
-        ))}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-display text-lg font-bold">Hızlı erişim</h2>
+        <label className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-border bg-surface px-3 text-muted focus-within:border-home sm:w-64">
+          <Search size={17} aria-hidden="true" />
+          <input
+            type="search"
+            aria-label="Kısayol ara"
+            placeholder="Kısayol ara"
+            className="min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted sm:text-sm"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") setQuery("");
+            }}
+          />
+        </label>
       </div>
+      {key && (
+        <p role="status" className="mb-2 text-sm text-muted">
+          {visible.length
+            ? visible.reduce((n, g) => n + g.links.length, 0) + " kısayol bulundu"
+            : "Kısayol bulunamadı."}
+        </p>
+      )}
+      {!key && (
+        <div
+          role="group"
+          aria-label="Kısayol grubu"
+          className="mb-2 flex rounded-lg border border-border bg-surface p-1 md:hidden"
+        >
+          {groups.map((g) => (
+            <button
+              key={g.id}
+              type="button"
+              aria-pressed={g.id === shown}
+              onClick={() => setActive(g.id)}
+              className={cn(
+                "relative flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-md px-1 text-sm font-semibold",
+                g.id === shown ? "bg-surface-2 text-foreground" : "text-muted",
+              )}
+            >
+              {g.label}
+              {g.links.some((l) => pending?.has(l.to)) && <PendingDot />}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="grid gap-4 md:grid-cols-2">
-        {groups.map((g) => (
+        {visible.map((g) => (
           <section
             key={g.id}
             aria-label={g.label}
-            className={cn(g.id !== shown && "hidden md:block")}
+            className={cn(!key && g.id !== shown && "hidden md:block")}
           >
-            <h3 className="mb-2 hidden text-sm font-semibold text-muted md:block">{g.label}</h3>
-            <ul className="grid grid-cols-4 gap-2">
+            <h3 className={cn("mb-2 text-sm font-semibold text-muted", !key && "hidden md:block")}>
+              {g.label}
+            </h3>
+            <ul className="grid grid-cols-3 gap-2 min-[390px]:grid-cols-4">
               {g.links.map((l) => {
                 const soon = l.feature && !isFeatureReady(l.feature);
                 return (

@@ -52,6 +52,8 @@ export function AuctionPage() {
   const state = useAuction();
   const now = useServerNow(state.data?.serverTime, state.dataUpdatedAt);
   const [filter, setFilter] = useState<Filter>("all");
+  const [search, setSearch] = useState("");
+  const [order, setOrder] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   /** Bu oturumda teklif verilen oyuncular ("Teklifin geçildi" için). */
   const [myBids, setMyBids] = useState<ReadonlySet<string>>(new Set());
@@ -91,17 +93,49 @@ export function AuctionPage() {
   // Bitmiş dalgaların oyuncuları (satılan ya da satılmayan) listede kalmaz: yalnızca teklif
   // verilebilen oyuncular (ve kulübün sıradaki dalgaya koyduğu oyuncular) görünür.
   const live = lots.filter((l) => l.status === "open" && Date.parse(l.endsAt) > now);
-  const visible = live.filter((l) => matches(l, filter, myBids));
+  const term = search.trim().toLocaleLowerCase("tr");
+  const visible = live.filter(
+    (l) =>
+      matches(l, filter, myBids) &&
+      (l.player.firstName + " " + l.player.lastName).toLocaleLowerCase("tr").includes(term),
+  );
+  if (order === "ability")
+    visible.sort((a, b) => b.player.currentAbility - a.player.currentAbility);
+  if (order === "price")
+    visible.sort((a, b) => (a.highestBid ?? a.basePrice) - (b.highestBid ?? b.basePrice));
+  if (order === "age") visible.sort((a, b) => a.player.age - b.player.age);
+  if (order === "time") visible.sort((a, b) => Date.parse(a.endsAt) - Date.parse(b.endsAt));
   // Teklif verdiklerimde geçilenler üstte: gözden kaçmasın, hemen yeniden teklif verilsin.
   if (filter === "mine") {
     visible.sort((a, b) => Number(isOutbid(b, myBids)) - Number(isOutbid(a, myBids)));
   }
   const outbidCount = live.filter((l) => isOutbid(l, myBids)).length;
-  const selected = live.find((l) => l.id === selectedId) ?? null;
+  const selected = visible.find((l) => l.id === selectedId) ?? null;
 
   return (
-    <div className="flex flex-col gap-4">
-      <PageTitle>Açık artırma</PageTitle>
+    <div className="manager-market flex flex-col gap-4">
+      <div className="manager-head">
+        <div>
+          <small>TRANSFER MERKEZİ</small>
+          <PageTitle>Açık artırma</PageTitle>
+        </div>
+        <span>
+          <b>{live.length}</b> oyuncu
+        </span>
+        {outbidCount > 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              setFilter("mine");
+              setSearch("");
+              setSelectedId(null);
+            }}
+          >
+            {outbidCount} teklif geçildi
+          </button>
+        )}
+      </div>
+      {/* Dönem bilgisi */}
       <p className="-mt-2 text-sm text-muted">
         {AUCTION_KIND_LABELS[auction.kind]} dönemi · {auction.season}. sezon ·{" "}
         {auction.status === "scheduled" ? (
@@ -155,7 +189,10 @@ export function AuctionPage() {
             key={f.key}
             type="button"
             aria-pressed={filter === f.key}
-            onClick={() => setFilter(f.key)}
+            onClick={() => {
+              setFilter(f.key);
+              setSelectedId(null);
+            }}
             className={cn(
               "min-h-11 shrink-0 rounded-full border px-4 text-sm",
               filter === f.key
@@ -174,6 +211,30 @@ export function AuctionPage() {
         ))}
       </div>
 
+      <div className="manager-filters">
+        <input
+          type="search"
+          value={search}
+          placeholder="Futbolcu ara"
+          aria-label="Futbolcu ara"
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setSelectedId(null);
+          }}
+        />
+        <select
+          aria-label="Oyuncuları sırala"
+          value={order}
+          onChange={(e) => setOrder(e.target.value)}
+        >
+          <option value="">Varsayılan sıra</option>
+          <option value="ability">En yüksek MY</option>
+          <option value="age">En genç</option>
+          <option value="price">En düşük fiyat</option>
+          <option value="time">Yakında bitecek</option>
+        </select>
+        <span aria-live="polite">{visible.length} sonuç</span>
+      </div>
       {visible.length === 0 ? (
         <p className="py-6 text-center text-sm text-muted">
           {live.length === 0 ? "Şu an açık artırmada oyuncu yok." : "Bu süzgeçte oyuncu yok."}

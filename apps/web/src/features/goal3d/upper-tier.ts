@@ -118,9 +118,10 @@ function terraceMap(kit: Kit, name: string | undefined, low: boolean, painted: b
         ctx.fillRect(x + sign * 225 - 16 + (i % 2) * 16, 452 + i * 14, 16, 14);
       }
     }
-    ctx.font = "italic 900 39px sans-serif";
+
     ctx.fillStyle = x === 256 ? "#fff" : "#0c1626";
-    ctx.fillText(x === 256 ? title : name ? "HAYDİ " + title : "TEK YÜREK", x, 494, 391);
+    ctx.font = "italic 900 29px sans-serif";
+    ctx.fillText(x === 256 ? title : name ? "HAYDİ " + title : "TEK YÜREK", x, 499, 391);
     for (let fold = -246; fold < 246; fold++) {
       const shade = Math.sin(fold * 0.094) + 0.5 * Math.sin(fold * 0.22);
       ctx.fillStyle = shade < 0 ? "rgba(0,0,0,.13)" : "rgba(255,255,255,.075)";
@@ -129,6 +130,32 @@ function terraceMap(kit: Kit, name: string | undefined, low: boolean, painted: b
     }
     ctx.globalAlpha = 1;
   }
+  // Panoların üstünde koridor aydınlatması ve camlı loca cephesi.
+  // Mevcut atlasın alt kenarını kullanarak fazladan çizimden kaçın.
+  const glass = ctx.createLinearGradient(0, 444, 0, 469);
+  glass.addColorStop(0, "#060f1b");
+  glass.addColorStop(0.35, "#39536b");
+  glass.addColorStop(1, "#0b1a29");
+  ctx.fillStyle = glass;
+  ctx.fillRect(0, 444, 1024, 25);
+  for (let x = 0; x < 1024; x += 32) {
+    ctx.fillStyle = "#091421";
+    ctx.fillRect(x, 444, 3, 25);
+    ctx.fillStyle = random() < 0.25 ? "#879bab" : "#ffe3b1";
+    ctx.fillRect(x + 6, 448, 20, 2);
+    ctx.fillStyle = "rgba(180,213,240,.15)";
+    ctx.fillRect(x + 4, 450, 3, 16);
+    ctx.fillStyle = "#0d1824";
+    for (let i = 0; i < 3; i++) {
+      const a = x + 6 + i * 9;
+      oval(a, 459 + random() * 3, 2, 2.5);
+      oval(a, 467, 4, 5);
+    }
+  }
+  ctx.fillStyle = "#071321";
+  ctx.fillRect(0, 468, 1024, 3);
+  ctx.fillStyle = "#84919b";
+  ctx.fillRect(0, 466, 1024, 1);
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.wrapS = THREE.RepeatWrapping;
@@ -199,7 +226,11 @@ export function upperTier(
     const team = side === 1 ? 1 : 0;
     // Alt tribünün arka duvarı: son sıranın üstünden dışarısı görünmesin.
     strip(start, 0, start, base + 1.02, 2);
-    strip(start, base + 1.02, start, base + 2.67, team, 0, 0.137);
+    // Çıkmalı balkon, alt gölge ve geri çekilmiş cam yüzey.
+    strip(start, base + 1.02, start - 0.44, base + 1.04, 2);
+    strip(start - 0.44, base + 1.04, start - 0.44, base + 1.94, team, 0, 41 / 512);
+    strip(start - 0.44, base + 1.94, start, base + 1.96, 2);
+    strip(start, base + 1.96, start, base + 2.67, team, 41 / 512, 0.137);
     strip(start, base + 2.67, start + 16, base + 13, team, 0.137, 1);
     strip(start + 16, base + 13, start + 16, base + 15, 2);
     strip(start + 16, base + 15, start + 3, base + 16, 2);
