@@ -1,3 +1,5 @@
+import { applyLane, planLanes, type Lane } from "./shooting-lane";
+import { keeperCut, showCut, type CutInside } from "./finishing";
 import { GATHER, planCorner, stageCorner, type CornerScene } from "./corner-scene";
 import { planThrows, stageThrow, type ThrowScene } from "./throw-in";
 import {
@@ -75,6 +77,8 @@ interface SetPiece {
   corner?: CornerScene;
 }
 export interface Track {
+  cuts?: CutInside[];
+  lanes?: Lane[];
   /** Her kayıtta topu ayağında tutan oyuncu (0–21), yoksa −1. */
   holder: Int8Array;
   /** `i`–`i+1` aralığındaki uçuş (`legs` sırası); topu taşıyan varsa −1. */
@@ -265,6 +269,61 @@ export function trackOf(frames: PositionFrame[], interval: number): Track {
   const n = frames.length;
   const holder = new Int8Array(n);
   for (let i = 0; i < n; i++) holder[i] = holderAt(frames[i]!);
+  const {
+    events,
+    lineups,
+    live = false,
+  }: Partial<Play> & { events: Play["events"]; lineups: Play["lineups"] } = plays.get(frames) ?? {
+    events: [],
+    lineups: null,
+  };
+  // Tek dokunuşta "top ayaktan 60 cm önde" karesi hiç oluşmayabilir.
+  // Taç ve devam pası aynı alıcıyı doğruluyorsa en yakın örnekte uçuşu böl.
+  if (lineups)
+    events.forEach((pass, i) => {
+      if (
+        pass.type !== "pass" ||
+        events[i - 1]?.type !== "throwIn" ||
+        !pass.side ||
+        !pass.targetPlayerId
+      )
+        return;
+      const next = events[i + 1];
+      if (
+        !next ||
+        next.side !== pass.side ||
+        next.playerId !== pass.targetPlayerId ||
+        next.t <= pass.t ||
+        next.t > (n - 1) * interval
+      )
+        return;
+      const slot = lineupsAt(lineups, events as MatchEvent[], i)?.[pass.side].find(
+        (p) => p.playerId === next.playerId,
+      )?.slot;
+      if (slot === undefined) return;
+      const k = slot + (pass.side === "home" ? 0 : 11);
+      // Son yarım karede top hâlâ havadaysa, ancak olay konumu da
+      // buluşmayı doğruluyorsa kalan uçuş mesafesini hesaba kat.
+      const [ex, ey] = spot(next.snapshot, k);
+      const endGap = Math.hypot(next.snapshot.ball[0] - ex, next.snapshot.ball[1] - ey);
+      const tail = Math.max(0, next.t - Math.floor(next.t / interval + 1e-6) * interval);
+      let best = endGap <= 30 ? Math.max(40, Math.min(60, endGap + 120 * tail)) : 40,
+        contact = -1;
+      for (
+        let h = Math.ceil((pass.t + 0.5) / interval);
+        h <= Math.floor(next.t / interval + 1e-6);
+        h++
+      ) {
+        const f = frames[h]!;
+        const [x, y] = spot(f, k);
+        const gap = Math.hypot(f.ball[0] - x, f.ball[1] - y);
+        if (gap < best) {
+          best = gap;
+          contact = h;
+        }
+      }
+      if (contact >= 0) holder[contact] = k;
+    });
   const track: Track = {
     holder,
     legOf: new Int32Array(n).fill(-1),
@@ -301,14 +360,6 @@ export function trackOf(frames: PositionFrame[], interval: number): Track {
     i = end;
   }
   track.lunges.sort((a, b) => a.t - b.t);
-  const {
-    events,
-    lineups,
-    live = false,
-  }: Partial<Play> & { events: Play["events"]; lineups: Play["lineups"] } = plays.get(frames) ?? {
-    events: [],
-    lineups: null,
-  };
   keepBall(track, frames, interval, events, lineups);
   setPieces(track, frames, interval, events);
   track.throws = planThrows(frames, interval, events, lineups, track.legs);
@@ -365,6 +416,26 @@ export function trackOf(frames: PositionFrame[], interval: number): Track {
       (k, side, id) =>
         lineupsAt(lineups, events as MatchEvent[], k)?.[side].find((p) => p.playerId === id)?.slot,
     );
+  if (lineups)
+    track.cuts = events.flatMap((e, i) => {
+      const p = events[i - 1];
+      if (
+        !e.side ||
+        e.type !== "shot" ||
+        e.shotKind !== "foot" ||
+        p?.side !== e.side ||
+        p.type !== "pass" ||
+        p.targetPlayerId !== e.playerId ||
+        e.t - p.t < 3.6
+      )
+        return [];
+      const slot = lineupsAt(lineups, events as MatchEvent[], i)?.[e.side].find(
+        (a) => a.playerId === e.playerId,
+      )?.slot;
+      const cut = slot ? keeperCut(frames, interval, e.side, slot, e.t) : undefined;
+      return cut ? [cut] : [];
+    });
+  if (lineups) track.lanes = planLanes(events, lineups, frames, interval);
   tracks.set(frames, track);
   // İkililer, öteki sahneler yerleştikten sonra o karelerin üstüne kurulur.
   track.encounters = planEncounters(track, frames, interval, events, lineups, (t) =>
@@ -379,6 +450,8 @@ export function trackOf(frames: PositionFrame[], interval: number): Track {
  * hesaplanmaz: aynı iki kayıt arasındaki sonuç saklanır.
  */
 interface Part extends Pick<Track, "legs" | "lunges"> {
+  firstOwner: number;
+  lastOwner: number;
   end: PositionFrame;
   legOf: Int32Array;
 }
@@ -386,7 +459,13 @@ const parts = new WeakMap<PositionFrame, Part>();
 function append(track: Track, frames: PositionFrame[], interval: number, from: number, to: number) {
   const key = frames[from]!;
   let part = parts.get(key);
-  if (!part || part.end !== frames[to] || part.legOf.length !== to - from) {
+  if (
+    !part ||
+    part.firstOwner !== track.holder[from] ||
+    part.lastOwner !== track.holder[to] ||
+    part.end !== frames[to] ||
+    part.legOf.length !== to - from
+  ) {
     const own: Track = {
       ...track,
       legs: [],
@@ -410,6 +489,8 @@ function append(track: Track, frames: PositionFrame[], interval: number, from: n
     };
     flights(own, frames, interval, from, to);
     part = {
+      firstOwner: track.holder[from]!,
+      lastOwner: track.holder[to]!,
       end: frames[to]!,
       legs: own.legs,
       lunges: own.lunges,
@@ -879,18 +960,24 @@ export function playFrame(frames: PositionFrame[], t: number, interval = 0.5): P
     const w = 1 - smooth(grip.t + 0.35 * (grip.until - grip.t), grip.until, t);
     out.ball = [out.ball[0] + w * grip.dx, out.ball[1] + w * grip.dy];
   }
+  if (track.cuts) for (const c of track.cuts) if (t > c.start && t < c.end) showCut(c, out, t);
   applySpills(track.spills, out, t, f);
   const holds = active(track.holds, clock);
   // Düdükte saha hareketlerini dondur, maç sonu sahnesini onların üstünde oynat.
   const finished = track.finale && clock > track.finale.t;
-  if (!finished) applyHolds(holds, out, clock, f);
   applyEncounters(ongoing(track.encounters, t), out, t);
   applyShades(track.shades, out, t);
+  // Önceki mücadelenin toparlanma adımı yeni faul temasını yerinden oynatmasın.
+  if (!finished) applyHolds(holds, out, clock, f);
   out.t = clock;
   if (piece && !piece.corner) stageSetPiece(piece, out, t, holds, frames, interval);
   const corner = track.corners.find((c) => t > c.from - GATHER && t < c.land + 1.6);
   if (corner) stageCorner(corner, out, t, holds);
   for (const s of track.throws) if (t > s.start && t < s.end) stageThrow(s, out, t, holds);
+  if (!finished && track.lanes)
+    for (const l of track.lanes)
+      if (t > l.start && t < l.hit + 1.65)
+        applyLane(l, out, t, interpolateFrame(frames, t, interval)!);
   if (finished) applyHolds(holds, out, clock, f);
   return out;
 }

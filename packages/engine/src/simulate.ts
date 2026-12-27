@@ -19,9 +19,10 @@ import {
 } from "./context";
 import { beginDecision, endDecision } from "./decision-log";
 import { LiveOrderQueue } from "./live-orders";
+import { beyond, type Review } from "./tactical-lab";
 import { MODEL } from "./model";
 import { penaltyShootout } from "./shootout";
-import { simulateMovement } from "./movement";
+import { movementSteps, simulateMovement } from "./movement";
 import { computeRatings, findAssists } from "./ratings";
 import { cyrb128 } from "./rng";
 import { noteTactic } from "./tactic-log";
@@ -66,6 +67,81 @@ export function simulateMatch(
   configOverrides: Partial<EngineConfig> = {},
   orders: readonly LiveTacticOrder[] = [],
 ): MatchResult {
+  if (configOverrides.tacticalMovement)
+    return simulateTacticalMatch(homeInput, awayInput, seed, configOverrides, orders);
+  return run(homeInput, awayInput, seed, configOverrides, orders);
+}
+
+// Pas anındaki ara değer kararı değiştirirse o
+// pasın sonrasını aynı tohumla yeniden oynat. Sonraki kararları asla taşıma.
+export function simulateTacticalMatch(
+  home: EngineTeam,
+  away: EngineTeam,
+  seed: string,
+  config: Partial<EngineConfig> = {},
+  orders: readonly LiveTacticOrder[] = [],
+): MatchResult {
+  const calls = new Set<number>(),
+    skipped = new Set<number>(),
+    recycle = new Set<number>();
+  for (let attempt = 0; attempt < 160; attempt++) {
+    const review: Review = { calls, recycle, probes: [], skipped };
+    let reset = false;
+    let seq = -1;
+    const restart = Symbol("new offside decision");
+    let ptr = 0;
+    const inspect = (n: number, f: PositionFrame) => {
+      const p = review.probes[ptr];
+      if (!p || p.seq !== n) return;
+      ptr++;
+      if (!skipped.has(n) && calls.has(n) !== beyond(f, p.side, p.slot, p.absent)) {
+        // Açıkça erken çıkmış koşucuya topu göndermek yerine bağlantı kur.
+        reset = !calls.has(n) && !recycle.has(n) && beyond(f, p.side, p.slot, p.absent, p.margin);
+        seq = n;
+        throw restart;
+      }
+    };
+    try {
+      const match = run(
+        home,
+        away,
+        seed,
+        { ...config, recordFrames: true, frameIntervalSeconds: 0.5 },
+        orders,
+        review,
+        inspect,
+      );
+      for (; ptr < review.probes.length;) {
+        const n = review.probes[ptr]!.seq;
+        inspect(n, match.events[n]!.snapshot);
+      }
+
+      if (config.recordFrames === false) match.frames = [];
+      return match;
+    } catch (error) {
+      if (error !== restart) throw error;
+    }
+    for (const group of [calls, skipped, recycle])
+      for (const old of group) if (old > seq) group.delete(old);
+    // Hareketin ileri bakışı düdükle değişebiliyor. Çelişkili karede oyuna devam.
+    if (reset) recycle.add(seq);
+    else if (calls.delete(seq)) {
+      if (!recycle.has(seq)) recycle.add(seq);
+      else skipped.add(seq);
+    } else calls.add(seq);
+  }
+  throw new Error("Ofsayt konumu doğrulanamadı");
+}
+
+function run(
+  homeInput: EngineTeam,
+  awayInput: EngineTeam,
+  seed: string,
+  configOverrides: Partial<EngineConfig>,
+  orders: readonly LiveTacticOrder[],
+  review?: Review,
+  inspect?: (seq: number, f: PositionFrame) => void,
+): MatchResult {
   const cfg: EngineConfig = {
     ...DEFAULT_ENGINE_CONFIG,
     ...configOverrides,
@@ -91,12 +167,44 @@ export function simulateMatch(
   setMatchLevel(teams.home, teams.away);
   resolveMarking(teams.home, teams.away);
   const c = createContext(cfg, seed, teams);
+  if (review) c.lab = review;
   noteTactic(c, teams.home);
   noteTactic(c, teams.away);
   const halfLength = cfg.matchLengthSeconds / 2;
   const live = new LiveOrderQueue(orders);
 
+  const releases = review ? new Map<number, PositionFrame>() : undefined;
+  const input = {
+    ...(releases ? { releases } : {}),
+    lab: !!review,
+    ...(inspect ? { inspect } : {}),
+    keyframes: c.keyframes,
+    teams,
+    insChanges: c.insChanges,
+    subs: c.subs,
+    shapeChanges: c.shapeChanges,
+    personalChanges: c.personalChanges,
+    boxWeights: c.boxWeights,
+    condition: c.condition,
+    brawls: c.brawls,
+    duels: c.duels,
+    seedHash: cyrb128(seed)[0],
+    end: Infinity,
+    half: Infinity,
+    dt: cfg.frameIntervalSeconds,
+  };
+  const times: number[] = [];
+  const syncTimes = () => {
+    while (times.length < c.pending.length) times.push(c.pending[times.length]!.t);
+  };
+  const stream = review ? movementSteps(input, times, true, 0) : null;
   const play = () => {
+    if (stream && review) {
+      syncTimes();
+      const snap = stream.next(c.t);
+      if (snap.done) throw new Error("Early movement end");
+      review.frame = snap.value;
+    }
     const before = c.minute;
     tickMinutes(c, refreshTeam);
     if (c.minute !== before) {
@@ -149,6 +257,7 @@ export function simulateMatch(
   if (cfg.substitutions) manageSubstitutions(c);
   recordBoxWeights(c);
   const half = c.limit;
+  input.half = half;
   emit(c, "halfTime", null, null, { at: half });
   c.periods.push({
     start: half,
@@ -190,27 +299,20 @@ export function simulateMatch(
   stats.possession.home = Math.round((100 * c.possessionTime.home) / totalPos);
   stats.possession.away = 100 - stats.possession.home;
 
-  // --- Konumlar (yalnızca görsel): topun izinden ataletli oyuncu hareketi ---
-  const movement = simulateMovement(
-    {
-      keyframes: c.keyframes,
-      teams,
-      insChanges: c.insChanges,
-      subs: c.subs,
-      shapeChanges: c.shapeChanges,
-      personalChanges: c.personalChanges,
-      boxWeights: c.boxWeights,
-      condition: c.condition,
-      brawls: c.brawls,
-      duels: c.duels,
-      seedHash: cyrb128(seed)[0],
-      end: c.end,
-      half,
-      dt: cfg.frameIntervalSeconds,
-    },
-    c.pending.map((e) => e.t),
-    cfg.recordFrames,
-  );
+  const movement = (() => {
+    input.end = c.end;
+    input.half = half;
+    if (!stream)
+      return simulateMovement(
+        input,
+        c.pending.map((e) => e.t),
+        cfg.recordFrames,
+      );
+    syncTimes();
+    const result = stream.next(Infinity);
+    if (!result.done) throw new Error("Incomplete movement");
+    return result.value;
+  })();
   const frames: PositionFrame[] = movement.frames;
 
   const raw: MatchEvent[] = c.pending.map((e, seq) => {
@@ -230,7 +332,11 @@ export function simulateMatch(
       ...(e.difficulty !== undefined ? { difficulty: e.difficulty } : {}),
       ...(e.shotKind !== undefined ? { shotKind: e.shotKind } : {}),
       ...(e.woodwork !== undefined ? { woodwork: e.woodwork } : {}),
-      snapshot: movement.snapshots[seq]!,
+      // Şut anında iki kareyi karıştırmak uçuşun ilk metrelerini şuta ekler.
+      // Maç saatini değiştirmeden vuruş başlangıcını kullan.
+      snapshot:
+        (e.type === "shot" && e.shotKind === "foot" ? releases?.get(e.t) : undefined) ??
+        movement.snapshots[seq]!,
     };
   });
   // Asist: gol olayının ikinci oyuncusu (maç sonu, olaylardan).
@@ -268,7 +374,10 @@ export function simulateMatch(
       home: homeInput.meta ?? null,
       away: awayInput.meta ?? null,
       seed,
-      engineVersion: ENGINE_VERSION,
+      engineVersion:
+        review && !configOverrides.tacticalMovement
+          ? ENGINE_VERSION + "-tactical-lab-v2.7"
+          : ENGINE_VERSION,
     },
     score: c.score,
     stats,

@@ -1,3 +1,4 @@
+import { driveHeight, drivePosition } from "./strike";
 import { PITCH_LENGTH, PITCH_WIDTH, type PositionFrame, type Side } from "@kagz/shared";
 import { ACTION_LEAD, toWorld, type ClipAction } from "./clip";
 import type { DuelCue, planDuels } from "./duels";
@@ -24,6 +25,7 @@ export interface GuardCue {
   low: number;
   /** Siperde bacağın açılması (0–1). */
   reach?: number;
+  shield?: "foot" | "body" | "jump";
   /** Siper için şut çizgisine atılan adım (dünya, m). */
   dx?: number;
   dz?: number;
@@ -57,6 +59,7 @@ interface Block {
   dx: number;
   dz: number;
   reach: number;
+  shield: NonNullable<GuardCue["shield"]>;
 }
 
 /**
@@ -81,18 +84,45 @@ export function shotBlocks(
   const frame = playFrame(frames, kick, interval);
   if (!frame) return [];
   const side = other(a.side);
-  const found: { slot: number; along: number; off: number; score: number }[] = [];
+  const found: {
+    slot: number;
+    along: number;
+    off: number;
+    score: number;
+    arrive: number;
+    height: number;
+  }[] = [];
   for (let slot = 1; 2 * slot + 1 < frame[side].length; slot++) {
     const id = lineups?.[side].find((p) => p.slot === slot)?.playerId;
     if (id && sentOff?.has(id)) continue;
     const [px, pz] = toWorld(frame[side][2 * slot]!, frame[side][2 * slot + 1]!);
     const along = (px - x) * ux + (pz - z) * uz;
-    const off = (px - x) * -uz + (pz - z) * ux;
-    if (along < 0.7 || along > 9 || Math.abs(off) > (a.target.block ? 3.2 : 2.3)) continue;
-    found.push({ slot, along, off, score: Math.abs(off) + 0.18 * along });
+    let off = (px - x) * -uz + (pz - z) * ux;
+    if (along < 0.7 || along > 10.5) continue;
+    let arrive = kick + along / speed,
+      height = 0;
+    // Savunmacının hizasına gelen topun yüksekliği ve falsosu.
+    const path = a.drive;
+    if (path && path.end > path.release) {
+      if (along > path.dx * ux + path.dz * uz + 0.65) continue;
+      let lo = path.release,
+        hi = path.end;
+      for (let i = 0; i < 9; i++) {
+        const mid = (lo + hi) / 2;
+        const [bx, bz] = drivePosition(path, mid, 1);
+        if ((bx - x) * ux + (bz - z) * uz < along) lo = mid;
+        else hi = mid;
+      }
+      arrive = (lo + hi) / 2;
+      height = driveHeight(path, arrive);
+      const [bx, bz] = drivePosition(path, arrive, 1);
+      off = (px - bx) * -uz + (pz - bz) * ux;
+    }
+    if (height > 2.3 || Math.abs(off) > (a.target.block ? 3.2 : 2.3)) continue;
+    found.push({ slot, along, off, arrive, height, score: Math.abs(off) + 0.18 * along });
   }
   found.sort((p, q) => p.score - q.score);
-  return found.slice(0, 3).map(({ slot, along, off }, i) => {
+  return found.slice(0, 3).map(({ slot, along, off, arrive, height }, i) => {
     const full = !!a.target?.block && i === 0;
     // Şuta bakan oyuncu çizginin solundaysa (`off` > 0) sağ ayağını uzatır.
     const foot = off > 0 ? -1 : 1;
@@ -103,7 +133,8 @@ export function shotBlocks(
       side,
       slot,
       kick,
-      arrive: kick + along / speed,
+      arrive,
+      shield: height > 1.52 ? "jump" : height > 0.56 ? "body" : "foot",
       foot,
       yaw: Math.atan2(-ux, -uz),
       dx: Math.sign(off) * uz * step,
@@ -217,7 +248,11 @@ export function defenceGuards() {
           yaw: b.yaw + (swapped ? Math.PI : 0),
           side: b.foot,
           low: 0.8,
-          reach: b.reach * ease(b.kick - 0.06, b.arrive, t),
+          shield: b.shield,
+          reach:
+            b.reach *
+            ease(b.kick - 0.12, b.arrive, t) *
+            (1 - ease(b.arrive + 0.04, b.arrive + 0.38, t)),
           dx: mirror * b.dx * slip,
           dz: mirror * b.dz * slip,
         };

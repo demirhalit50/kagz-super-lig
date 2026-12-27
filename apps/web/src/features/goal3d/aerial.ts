@@ -15,6 +15,7 @@ export interface Delivery {
   miss: boolean;
   preserveFlight: boolean;
   cross: boolean;
+  longThrow?: boolean;
   markers: { slot: number; position: string }[];
 }
 
@@ -257,8 +258,17 @@ export function planAir(
   // ortak ucunu alıcıya yakın tut. Varış noktası kayıttan gelir.
   const d = dist(player, ball);
   const fraction = delivery.recoverAtBall ? 1 : Math.min(1, 0.82 / Math.max(0.01, d));
-  const x = player.x + (ball.x - player.x) * fraction,
-    z = player.z + (ball.z - player.z) * fraction;
+  const contact = player.x + (ball.x - player.x) * fraction;
+  const z = player.z + (ball.z - player.z) * fraction;
+  // Uzun taçta topu çizgiye kadar bekleme. Gelen yay, kafa, markaj ve
+  // çıkan uçuş aynı buluşma noktasını kullanır. Koşu erişimi aşağıda sınanır.
+  const dir = a.side === "home" ? 1 : -1;
+  const depth = PITCH_LENGTH / 20 - dir * contact;
+  const retreat =
+    delivery.longThrow && !delivery.cross && Math.hypot(depth, z) < 6
+      ? Math.min(1.8, 6.3 - depth)
+      : 0;
+  const x = contact - dir * retreat;
   const length = dist({ x, z }, target);
   if (!(length > 0.4) || length / (end - release) > 52) return;
   const yaw = Math.atan2(target.x - x, target.z - z);

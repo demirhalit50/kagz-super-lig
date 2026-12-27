@@ -1,3 +1,13 @@
+import { approachDepth, finishSide } from "./finish-plan";
+import { decide } from "./pitch-reading";
+import {
+  adaptChoices,
+  adjustLanes,
+  supportBand,
+  targetBand,
+  timedReceiver,
+  reviewRun,
+} from "./tactical-lab";
 import { repeatLink } from "./pass-context";
 import { openPlayReceiver } from "./pass-options";
 import type { Side, Woodwork } from "@kagz/shared";
@@ -512,15 +522,25 @@ function caughtOffside(c: MatchContext, type: "pass" | "longBall"): boolean {
  * Ofsayt: atak biter, savunan takım topu serbest vuruşla kullanır. `offside` olayı topa koşan
  * (ofsayta düşen) oyuncuyu taşır.
  */
-function offside(c: MatchContext, to: Zone, type: "pass" | "longBall", duration: number): void {
+function offside(
+  c: MatchContext,
+  to: Zone,
+  type: "pass" | "longBall",
+  duration: number,
+  runner?: number,
+): void {
   const A = attacking(c);
   const D = defending(c);
   const from = c.zone;
   emit(c, type, c.pos, c.holder);
   advance(c, duration);
   c.zone = to;
+  if (runner !== undefined) {
+    c.holder = runner;
+    arrive(c);
+  }
   c.stats.offsides[c.pos]++;
-  emit(c, "offside", c.pos, pickReceiver(A, to, c.rng, c.holder));
+  emit(c, "offside", c.pos, runner ?? pickReceiver(A, to, c.rng, c.holder));
   const taker = pickInterceptor(D, mirrorZone(to), c.rng, mirrorZone(from));
   turnover(c, taker, mirrorZone(to), { phase: "freeKick", place: true, dead: true });
   // Duran toptan kontra çıkmaz.
@@ -622,6 +642,14 @@ function wasteTime(c: MatchContext): void {
 
 /** Topun kale ağzında yana sapması (şut noktasına göre; görsel). */
 const netOffset = (c: MatchContext) => {
+  const f = c.lab?.frame;
+  if (
+    f &&
+    c.pending.slice(-3).some((e) => e.type === "shot" && e.shotKind === "foot" && c.t - e.t <= 1.01)
+  ) {
+    const y = ((f.ball[1] - 340) * (c.pos === "home" ? 1 : -1)) / 10;
+    return finishSide(y, Math.abs((c.pos === "home" ? 1050 : 0) - f.ball[0]) / 10, c.shotAt) / 68;
+  }
   const y = c.lastShot ? (c.lastShot.y - 0.5) * 0.3 : 0;
   return y < -0.04 ? -0.04 : y > 0.04 ? 0.04 : y;
 };
@@ -647,6 +675,7 @@ function pickLane(c: MatchContext, current: Lane, short = false): Lane {
     for (const lane of [0, 1, 2] as const)
       w[lane] = w[lane]! * forceLaneWeight(press, lane, strength(c));
   }
+  if (c.lab) adjustLanes(c, w);
   if (short && isWide(current)) {
     // Uzak kanat listeden çıkar (ağırlığı 0 yapmak kayan nokta yuvarlamasında son öğeye düşebilir).
     const near: readonly Lane[] = current === 0 ? [0, 1] : [1, 2];
@@ -706,14 +735,19 @@ export function step(c: MatchContext): void {
   });
   // Ceza sahasında aksiyonu topun yeri seçer: sıra pas, …, şut olduğundan kaleyi iyi gören yerdeki
   // oyuncu vurur, yanda kalan pas verir. Sıra tekdüze çekildiği için oranlar çekimle aynıdır.
+  if (c.lab) {
+    adaptChoices(c, weights);
+    decide(c, weights);
+  }
   const spot = takeSpot(c);
   const roll = spot ? spot.rank : c.rng.next();
-  const action = pickAction(weights, roll);
+  const recycle = c.lab?.recycle.has(c.pending.length);
+  const action = recycle ? "pass" : pickAction(weights, roll);
   // Ölçüm (`cli/audit.ts`): kayıt kapalıyken hiçbir şey yapmaz, rastgele sayı tüketmez.
   noteChoice(weights, action);
   switch (action) {
     case "pass":
-      return pass(c);
+      return pass(c, recycle);
     case "longBall":
       return longBall(c);
     case "dribble":
@@ -742,7 +776,25 @@ function arrive(c: MatchContext, carried = false): void {
       : attackSpot(attacking(c), c.holder, box || !from ? zoneCenter(c.zone)[0] : from[0]);
   // Son üçte birde pas alıcının önüne atılır: yoksa geriden gelen oyuncu topu hep bölgenin başında
   // alır ve uzaktan şutlar hep aynı çizgiden (~33 m) çıkar.
-  keyframe(c, box ? boxArrival(c, near) : footSpot(c, near, !carried && c.zone.band === 3));
+  const aim = box ? boxArrival(c, near) : footSpot(c, near, !carried && c.zone.band === 3);
+  if (c.lab?.frame && box) {
+    const f = c.lab.frame,
+      home = c.pos === "home",
+      gx = home ? 1050 : 0;
+    const opp = f[home ? "away" : "home"];
+    let room = 12;
+    for (let j = 1; j <= 10; j++) {
+      if (defending(c).sentOffAt[j]! <= c.t) continue;
+      room = Math.min(room, Math.hypot(opp[2 * j]! - aim[0], opp[2 * j + 1]! - aim[1]) / 10);
+    }
+    const depth = approachDepth(Math.abs(gx - aim[0]) / 10, (aim[1] - 340) / 10, room, carried);
+    aim[0] = Math.round(gx + (home ? -1 : 1) * depth * 10);
+    if (carried && from) {
+      const start = (home ? from[1] : 1 - from[1]) * 680;
+      aim[1] = Math.round(start + clamp(aim[1] - start, -48, 48));
+    }
+  }
+  keyframe(c, aim);
 }
 
 /**
@@ -801,12 +853,15 @@ function takeSpot(c: MatchContext): MatchContext["spot"] {
 
 // --- Pas ---
 
-function pass(c: MatchContext): void {
+function pass(c: MatchContext, recycle = false): void {
   const A = attacking(c);
   const D = defending(c);
   const from = c.zone;
   let to: Zone;
-  if (from.band === 4) {
+  if (recycle) {
+    // Başarı ve araya girme hesabı yeni hedef için normal yoldan yapılır.
+    to = { band: from.band === 0 ? 1 : from.band, lane: pickLane(c, from.lane, true) };
+  } else if (from.band === 4) {
     // Son bantta pas: ceza sahasına geri çevrim / yan pas ya da hücum bandına geri.
     const intoBox =
       MODEL.direction.intoBox[isWide(from.lane) ? 1 : 0] + finalThirdIntoBox(A.opt.finalThird);
@@ -826,7 +881,10 @@ function pass(c: MatchContext): void {
     const r = c.rng.next();
     const band =
       r < dir.forward ? from.band + 1 : r < dir.forward + dir.back ? from.band - 1 : from.band;
-    to = { band: band as Band, lane: pickLane(c, from.lane, true) };
+    to = {
+      band: c.lab ? supportBand(c, band as Band) : (band as Band),
+      lane: pickLane(c, from.lane, true),
+    };
   }
 
   const pressing = pressingOn(c);
@@ -897,7 +955,7 @@ function pass(c: MatchContext): void {
   const duration = actionDuration(c);
   kickTo(c, BALL_SPEED.pass, c.t);
   // Arkaya atılan pas (son banda dışarıdan): ofsayt tuzağı.
-  const trap = to.band === 4 && from.band < 4 ? offsideTrap(c) : null;
+  const trap = !c.lab && to.band === 4 && from.band < 4 ? offsideTrap(c) : null;
   if (trap === "offside") return offside(c, to, "pass", duration * 0.6);
 
   if (c.rng.chance(p)) {
@@ -914,7 +972,7 @@ function pass(c: MatchContext): void {
         ? last.holder
         : -1;
     const live = incoming?.phase === "open" && !incoming.place;
-    const receiver = openPlayReceiver(
+    const planned = openPlayReceiver(
       A,
       D,
       from,
@@ -926,7 +984,10 @@ function pass(c: MatchContext): void {
       live ? duration : undefined,
       live && previous > 0 && repeatLink(c.pending, from, to),
       live && c.onCounter,
+      c.lab ? c : undefined,
     );
+    const receiver = c.lab ? timedReceiver(c, planned) : planned;
+    if (reviewRun(c, receiver)) return offside(c, to, "pass", duration, receiver);
     const passerSlot = c.holder;
     emit(c, "pass", c.pos, c.holder, { target: receiver });
     advance(c, duration);
@@ -972,7 +1033,7 @@ function pass(c: MatchContext): void {
     return;
   }
   // Tutmayan arkaya pas: koşan oyuncu ofsayta düşmüş olabilir.
-  if (to.band === 4 && from.band < 4 && caughtOffside(c, "pass")) {
+  if (!c.lab && to.band === 4 && from.band < 4 && caughtOffside(c, "pass")) {
     return offside(c, to, "pass", duration * 0.6);
   }
   emit(c, "pass", c.pos, c.holder);
@@ -1003,7 +1064,18 @@ function longBall(c: MatchContext): void {
   ) {
     band = (band + 1) as Band;
   }
+  if (c.lab) band = targetBand(c, band);
   const to: Zone = { band, lane: pickLane(c, c.zone.lane) };
+  // Baskıyı geçen kanat topu çizgiye taşıyabilir, bekler merkeze kapanır.
+  if (
+    c.lab &&
+    from <= 1 &&
+    band === 3 &&
+    to.lane === 1 &&
+    D.ins.defensiveLine >= 4 &&
+    c.rng.chance(0.68)
+  )
+    to.lane = c.rng.chance(0.5) ? 0 : 2;
   // Hedef forvet (paket 3): uzun top ona atılır; sonucu onun kafa gücü belirler.
   const target = A.ps.targetForward ? targetSlot(A) : -1;
   const toTarget = target >= 0 && target !== c.holder;
@@ -1059,14 +1131,16 @@ function longBall(c: MatchContext): void {
   const duration = actionDuration(c) + MODEL.duration.longBallExtra;
   kickTo(c, BALL_SPEED.longBall, c.t);
   // Hattın arkasına atılan uzun top: ofsayt tuzağı.
-  const trap = band === 4 ? offsideTrap(c) : null;
+  const trap = !c.lab && band === 4 ? offsideTrap(c) : null;
   if (trap === "offside") return offside(c, to, "longBall", duration);
 
   if (c.rng.chance(p)) {
-    const receiver =
+    const planned =
       toTarget && targetShare(strength(c)) > 0 && c.rng.chance(targetShare(strength(c)))
         ? target
         : pickReceiver(A, to, c.rng, c.holder);
+    const receiver = c.lab ? timedReceiver(c, planned) : planned;
+    if (reviewRun(c, receiver)) return offside(c, to, "longBall", duration, receiver);
     emit(c, "longBall", c.pos, c.holder, { target: receiver });
     advance(c, duration);
     c.holder = receiver;
@@ -1078,7 +1152,8 @@ function longBall(c: MatchContext): void {
     receiveUnderPressure(c, true);
     return;
   }
-  if (band === 4 && caughtOffside(c, "longBall")) return offside(c, to, "longBall", duration);
+  if (!c.lab && band === 4 && caughtOffside(c, "longBall"))
+    return offside(c, to, "longBall", duration);
   emit(c, "longBall", c.pos, c.holder);
   if (c.rng.chance(outChance(MODEL.throwIn.longBallOut, to))) {
     advance(c, duration);

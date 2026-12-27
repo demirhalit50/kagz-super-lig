@@ -4,6 +4,7 @@
  *   pnpm --filter @kagz/engine sim --matches 10000 [--sets 4] [--teams 12] [--seed denge] [--json]
  *   pnpm --filter @kagz/engine sim --league mixed --matches 10000   farklı güçte takımlar (botlar gibi)
  *   pnpm --filter @kagz/engine sim --archetypes --matches 12000 [--strength 1]   taktik tipleri tablosu
+ *   --decision-lab: çevrimdışı deney. Ofsayt için tam konum hesabı yapar, daha yavaştır.
  *   --no-subs: oyuncu değişikliği kapalı (varsayılan açık; sunucu gerçek maçlarda açar)
  *
  * Dengeli lig (`--league balanced`, varsayılan): maçlar `--sets` kadar farklı başlangıç ligine
@@ -13,7 +14,7 @@
 import { parseArgs } from "node:util";
 import type { TeamInstructions } from "@kagz/shared";
 import { startingElevenStrength } from "../generator";
-import { simulateMatch } from "../simulate";
+import { simulateMatch as standard, simulateTacticalMatch } from "../simulate";
 import {
   makeBalancedTeams,
   makeStartingTeams,
@@ -31,6 +32,7 @@ const { values } = parseArgs({
     seed: { type: "string", default: "kagz-sim" },
     json: { type: "boolean", default: false },
     archetypes: { type: "boolean", default: false },
+    "decision-lab": { type: "boolean", default: false },
     strength: { type: "string", default: "1" },
     subs: { type: "boolean", default: true },
     sets: { type: "string", default: "4" },
@@ -40,6 +42,7 @@ const { values } = parseArgs({
   allowNegative: true,
 });
 
+const simulateMatch = values["decision-lab"] ? simulateTacticalMatch : standard;
 const matchCount = Number(values.matches);
 const teamCount = values.league === "mixed" ? 12 : Number(values.teams);
 if (!Number.isInteger(matchCount) || matchCount < 1)

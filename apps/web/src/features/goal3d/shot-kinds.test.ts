@@ -196,3 +196,12 @@ it("panenka yalnızca kaleci yatınca ve yavaş penaltıda; top ortadan yükseli
   expect(chooseKind(penalty, 0)).not.toBe("panenka");
   expect(flightLift("dip", 1, 0.6)).toBeGreaterThan(flightLift("instep", 1, 0.6));
 });
+
+it("altıpasta boş kaleye dokunuş ile baskıdaki bitirişi ayırır", () => {
+  const near = { ...open, distance: 5.7, range: 5.2, seed: 0.45 };
+  expect(chooseKind({ ...near, range: 1.8 }, 0)).toBe("tap");
+  expect(chooseKind({ ...near, height: 1.8 }, 0.6)).toBe("instep");
+  expect(chooseKind({ ...near, height: 0.3 }, 0.5)).toBe("low");
+  expect(chooseKind(near, 0.1)).toBe("placed");
+  expect(chooseKind({ ...near, angle: 0.45, lateral: 2, offset: 0.15 }, 0.3)).toBe("outside");
+});

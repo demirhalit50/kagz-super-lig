@@ -1,3 +1,5 @@
+import { diagonalTarget, receptionX } from "./finish-plan";
+import { coverInstead, supportPoint, guardRunner } from "./unit-shape";
 import { meetingPoint } from "./meeting";
 import { deliverySkill, runSkill, staysBack } from "./pass-options";
 import { openLane, supportDistance, throughDistance } from "./space-run";
@@ -377,6 +379,10 @@ const WANDER_CLEAR_KICKOFF = 3;
 const SWAY_HZ = 0.17;
 
 export interface MovementInput {
+  lab?: boolean;
+  /** Şutun ilk fizik noktasını oyuncularla birlikte, uçuş başlamadan kaydet. */
+  releases?: Map<number, PositionFrame>;
+  inspect?: (seq: number, frame: PositionFrame) => void;
   keyframes: readonly Keyframe[];
   teams: Record<Side, TeamState>;
   insChanges: readonly { t: number; side: Side; ins: TeamInstructions }[];
@@ -510,7 +516,19 @@ export function simulateMovement(
   eventTimes: readonly number[],
   recordFrames: boolean,
 ): MovementResult {
-  const { keyframes, teams, seedHash, end, half, dt } = input;
+  const done = movementSteps(input, eventTimes, recordFrames).next();
+  if (!done.done) throw new Error("Unexpected movement pause");
+  return done.value;
+}
+
+// Duraklatılabilir tek hareket akışı. Henüz verilmemiş kararları okuyamaz.
+export function* movementSteps(
+  input: MovementInput,
+  eventTimes: readonly number[],
+  recordFrames: boolean,
+  until = Infinity,
+): Generator<PositionFrame, MovementResult, number> {
+  const { keyframes, teams, seedHash, end, dt } = input;
   const N = 22;
   const px = new Float64Array(N);
   const py = new Float64Array(N);
@@ -520,6 +538,7 @@ export function simulateMovement(
   const prevY = new Float64Array(N);
   const tx = new Float64Array(N);
   const ty = new Float64Array(N);
+  const burst = new Float64Array(N);
   const speed = new Float64Array(N);
   const accel = new Float64Array(N);
   const carry = new Float64Array(N);
@@ -528,6 +547,7 @@ export function simulateMovement(
   const combinationSkill = new Float64Array(N);
 
   const setPlayer = (idx: number, p: EnginePlayer) => {
+    burst[idx] = 0;
     const a = p.attributes;
     running[idx] = runSkill(a);
     delivery[idx] = deliverySkill(a);
@@ -810,6 +830,12 @@ export function simulateMovement(
         // vuruşsuz uçmasın. Sonraki uçuş, varış anına yetişmek için kısalır.
         // Şut, sonu taç / aut / gol olsa da (faz "open" değil) gelen topu bekler: önceden duran
         // toptan ortada kafa vuruşu top havadayken, kafacıya ulaşmadan çıkıyordu.
+        const restartThrow =
+          stepping &&
+          phase === "throwIn" &&
+          k.speed === BALL_SPEED.throwIn &&
+          target >= 0 &&
+          !k.stray;
         const kicks = k.phase === "open" || k.speed >= BALL_SPEED.shot;
         // Kaçan pas taca çıkarken (`stray`): top önce pasın gittiği yere varır, oradan çizgiye
         // gider; pas gecikmiş olsa da top havadayken yön değiştirmez.
@@ -837,7 +863,7 @@ export function simulateMovement(
           k.speed < BALL_SPEED.shot &&
           loftApex(k.speed, len(kx - bx, ky - by)) > 0 &&
           shotFollows(kIdx);
-        if (stepping && holder >= 0 && kicks) {
+        if (stepping && holder >= 0 && kicks && !restartThrow) {
           // Bekleme payı: top varışa normal hızın en fazla 1,3 katıyla yetişebilmeli. Şut da
           // (sonu aut / gol olsa da) vuran topa yetişince çıkar.
           const distance = len(kx - bx, ky - by);
@@ -865,6 +891,7 @@ export function simulateMovement(
         // hemen çıkıyor, alıcıya doğru kayıyor ve ekranda motorun noktasından uzakta kalıyordu.
         if (
           stepping &&
+          !restartThrow &&
           k.phase === "open" &&
           holder >= 0 &&
           target >= 0 &&
@@ -1020,6 +1047,48 @@ export function simulateMovement(
           // Ayağa pas: alıcı topun düşeceği yere yetişemiyorsa top, alıcının topun gerçek uçuş
           // süresinde (hızlanarak) koşabileceği en uzak noktaya iner (en fazla RECEIVE_SHIFT kadar
           // kayar; yalnızca görsel). İniş noktası uçuş süresini değiştirdiği için birkaç kez.
+          if (
+            input.lab &&
+            !k.stray &&
+            (kspeed === BALL_SPEED.pass || kspeed === BALL_SPEED.longBall) &&
+            Math.abs(ky - W / 2) < 12
+          ) {
+            const depth = 11.5 + Math.min(2, Math.abs(vx[target]!) * 0.28);
+            // Savunmacı kendi altıpasında kaleciye dönük pas beklemesin.
+            kx = receptionX(kx, L, depth, target, holder);
+          }
+          if (
+            input.lab &&
+            !cut &&
+            !k.stray &&
+            holder >= 0 &&
+            holder < 11 === target < 11 &&
+            target % 11 !== 0 &&
+            Math.abs(by - W / 2) < 17 &&
+            (target < 11 ? L - kx : kx) < 29 &&
+            (kspeed === BALL_SPEED.pass || kspeed === BALL_SPEED.longBall)
+          ) {
+            const forward = (target < 11 ? 1 : -1) * (kx - px[target]!);
+            const diagonal = diagonalTarget(
+              py[target]!,
+              ky,
+              forward,
+              k.t - t0,
+              speed[target]! * fatigue[target]!,
+            );
+            if (diagonal !== null && Math.abs(diagonal - W / 2) < 14) {
+              const base = target < 11 ? 11 : 0;
+              let open = 6,
+                straight = 6;
+              for (let i = base + 1; i <= base + 10; i++) {
+                if (now >= offAt[i]!) continue;
+                const dx = kx - px[i]!;
+                open = Math.min(open, len(dx, diagonal - py[i]!));
+                straight = Math.min(straight, len(dx, ky - py[i]!));
+              }
+              if (open >= 2 && open >= straight - 0.4) ky = diagonal;
+            }
+          }
           const ox = kx;
           const oy = ky;
           // Kaçan pas (taca çıkacak) hedefinden kaymaz: alıcı yetişemezse top önünden geçer.
@@ -1074,8 +1143,42 @@ export function simulateMovement(
               ky = clamp(my + (ky - my) * keep, 0.3, W - 0.3);
             }
           }
+          // Merkezde ayağa servis: hızını koşucunun buluşma noktasında söndür.
+          if (
+            input.lab &&
+            !k.stray &&
+            (kspeed === BALL_SPEED.pass || kspeed === BALL_SPEED.longBall) &&
+            Math.abs(ky - W / 2) < 13
+          ) {
+            const depth = 10 + Math.min(2, Math.abs(vx[target]!) * 0.36);
+            // Savunmacı kendi altıpasında kaleciye dönük pas beklemesin.
+            kx = receptionX(kx, L, depth, target, holder);
+          }
           // Top alıcıya doğru kaydıysa alıcı onu motorun noktasına taşır (bkz. `carryTarget`).
           if (!k.stray) spot = [ox, oy];
+        }
+        // Kısa taçta sabit olay saati ile alıcının koşusu aynı noktada bitsin.
+        // Sonraki pasın vuruş hazırlığına küçük bir kontrol aralığı bırak.
+        if (restartThrow && k.t > t0) {
+          const window = k.t - t0;
+          const run = Math.max(0, window - dt * 0.55);
+          const [mx, my] = meetingPoint(
+            px[target]!,
+            py[target]!,
+            vx[target]!,
+            vy[target]!,
+            speed[target]! * fatigue[target]!,
+            accel[target]!,
+            kx,
+            ky,
+            run,
+            dt,
+            ARRIVE,
+          );
+          kx = clamp(mx, 0.5, L - 0.5);
+          ky = clamp(my, 0.4, W - 0.4);
+          const span = len(kx - bx, ky - by);
+          linkAt = t0 + Math.min(window, Math.max(span / (MAX_STRETCH * kspeed), run));
         }
         // Direğe çarpan şut: top önce direğe gider, oradan asıl yerine seker (`land`).
         // Direğe ya da bloğa çarpan top: önce çarptığı yere (`via`), oradan `bounceTo`'ya seker.
@@ -1109,6 +1212,7 @@ export function simulateMovement(
         // Varış noktasını alıcının koşusuna göre kaydırdıktan sonra
         // tek pas için gereken ortalama hızı tekrar sınırla (m/s).
         if (
+          !restartThrow &&
           linkAt !== undefined &&
           (linkAt <= t0 || d < 9 * (linkAt - t0) || d > 20 * (linkAt - t0))
         )
@@ -1116,6 +1220,15 @@ export function simulateMovement(
         const t1 = linkAt ?? arrival(d);
         const avg = t1 > t0 ? d / (t1 - t0) : 0;
         const shot = kspeed >= BALL_SPEED.shot;
+        if (
+          shot &&
+          input.releases &&
+          k.kickAt !== undefined &&
+          !k.stray &&
+          !input.releases.has(k.kickAt)
+        ) {
+          input.releases.set(k.kickAt, snapshot(k.kickAt, px, py, bx, by, bz));
+        }
         const ease = cappedEase(easeFor(kspeed), avg, shot ? MAX_LAUNCH_SHOT : MAX_LAUNCH);
         // Duran toptan yapılan ortada (uzun taç dahil) top havadayken diziliş korunur (ceza sahası
         // dolu kalır).
@@ -1163,6 +1276,13 @@ export function simulateMovement(
           ...(via && bounceTo ? { z1: via.z, bounce: bounceTo } : {}),
           touch,
           ...(oneTouch ||
+          (input.lab &&
+            !k.stray &&
+            k.phase === "open" &&
+            target >= 0 &&
+            (kspeed === BALL_SPEED.pass || kspeed === BALL_SPEED.longBall) &&
+            Math.abs(ky - W / 2) < 13 &&
+            Math.min(kx, L - kx) < 18) ||
           linkAt !== undefined ||
           (kspeed === BALL_SPEED.pass &&
             !k.stray &&
@@ -1466,7 +1586,7 @@ export function simulateMovement(
   // Mücadeleden sonra savunmacı topun yanında kalır: en az `DUEL_HOLD`, top kazandıysa top ona
   // geçene kadar (mücadeleden sonraki ilk kayıt; en çok `DUEL_HOLD_MAX`). Önceden yarım saniye
   // sonra yerine dönüyor, topu kazanınca geri koşuyordu.
-  const duelEnd = duels.map((d) => {
+  const duelHoldEnd = (d: DuelSpot) => {
     let lo = 0;
     let hi = keyframes.length;
     while (lo < hi) {
@@ -1476,7 +1596,8 @@ export function simulateMovement(
     }
     const next = keyframes[lo]?.t ?? d.t;
     return d.t + Math.min(DUEL_HOLD_MAX, Math.max(DUEL_HOLD, next - d.t));
-  });
+  };
+  const duelEnd = duels.map(duelHoldEnd);
   /** Oyuncu başına şu an süren mücadele (aynı anda birden çok mücadele olabilir). */
   const duelOf: (DuelSpot | null)[] = Array.from({ length: N }, () => null);
   const activeDuels = (now: number): void => {
@@ -1631,6 +1752,8 @@ export function simulateMovement(
    */
   const rush = new Uint8Array(N);
   /** Adam adama markajda her oyuncunun tuttuğu rakip (−1: alanında); eşleşmede kullanılanlar. */
+  const follow = new Int32Array(N).fill(-1),
+    nextFollow = new Int32Array(N).fill(-1);
   const markOf = new Int32Array(N).fill(-1);
   const marked = new Uint8Array(N);
   const zoneX = new Float64Array(11);
@@ -1760,8 +1883,24 @@ export function simulateMovement(
     ) {
       return [home ? giveGoX / L : 1 - giveGoX / L, home ? giveGoY / W : 1 - giveGoY / W];
     }
-    // Bindirme ve derinlemesine koşu: takım topa sahipken (top ayakta ya da paslaşmada).
     const flank = rby - 0.5;
+    // Ters taraftaki oyuncu stoper-bek arasına çapraz girer. Yakın
+    // oyuncu topa destek verdiği için iki koşucu tek noktaya yığılmaz.
+    if (
+      input.lab &&
+      slot.x > 0.59 &&
+      rbx > 0.57 &&
+      rbx < 0.85 &&
+      (slot.y - 0.5) * flank < 0 &&
+      Math.abs(flank) > 0.085
+    ) {
+      const sign = slot.y < 0.5 ? -1 : 1;
+      return [
+        Math.min(0.895, rbx + 0.135 + running[idx]! * 0.044),
+        0.5 + sign * (0.076 + 0.05 * (1 - running[idx]!)),
+      ];
+    }
+    // Bindirme ve derinlemesine koşu: takım topa sahipken (top ayakta ya da paslaşmada).
     const mode = ins[side].fullBackRuns ?? "balanced";
     if (
       mode !== "stay" &&
@@ -1873,6 +2012,21 @@ export function simulateMovement(
       takerX = next.x / 10;
       takerY = next.y / 10;
     }
+    // Top dışarıdayken ve atan çizgide beklerken koşu kesilmesin.
+    // Başarısız taçta da kayıtlı rakip aynı fizik sınırlarına tabidir.
+    const throwIndex = next?.phase === "throwIn" && next.place ? kIdx + 1 : kIdx;
+    const delivery = keyframes[throwIndex];
+    const throwing =
+      stepping &&
+      !brawl &&
+      delivery?.speed === BALL_SPEED.throwIn &&
+      keyframes[throwIndex - 1]?.phase === "throwIn" &&
+      delivery.t > now &&
+      (throwIndex === kIdx || fetching || flight?.receiver === -1);
+    if (throwing && delivery.holder >= 0) {
+      setReceiver = holderIdx(delivery.side, delivery.holder);
+      [setRX, setRY] = landingOf(throwIndex);
+    }
     // Kavgaya koşarak gidilir.
     tPhase = brawl ? "open" : ph;
     paceOf.fill(0);
@@ -1912,9 +2066,42 @@ export function simulateMovement(
       const team = teams[side];
       const home = side === "home";
       const base = home ? 0 : 11;
-      const rbx = home ? sbx / L : 1 - sbx / L;
-      const rby = home ? sby / W : 1 - sby / W;
       const inPos = side === ps;
+      // Top havadayken pasörü kovalamayı bırak. Yalnız çıkmış pası oku,
+      // rakibin sonraki kararını veya sonucun gol olup olmadığını kullanma.
+      const incoming =
+        input.lab &&
+        !inPos &&
+        ph === "open" &&
+        flight &&
+        !flight.fetch &&
+        flight.receiver >= 0 &&
+        flight.receiverSide === ps
+          ? flight
+          : null;
+      const lead = incoming ? clamp(1.1 - (incoming.t1 - now) * 0.27, 0.45, 1) : 0;
+      // Tehlikeli taşımanın yarım adım önünü kapat. Sadece mevcut hızı kullan.
+      const chase =
+        input.lab &&
+        !inPos &&
+        ph === "open" &&
+        !flight &&
+        holder >= 0 &&
+        (home ? bx : L - bx) < 26 &&
+        Math.abs(by - W * 0.5) < 18 &&
+        (home ? -1 : 1) * vx[holder]! > 3.5;
+      const focusX = incoming
+        ? sbx + (incoming.ex - sbx) * lead
+        : chase
+          ? clamp(bx + 0.32 * vx[holder]!, 0, L)
+          : sbx;
+      const focusY = incoming
+        ? sby + (incoming.ey - sby) * lead
+        : chase
+          ? clamp(by + 0.34 * vy[holder]!, 0, W)
+          : sby;
+      const rbx = home ? (chase ? bx : focusX) / L : 1 - (chase ? bx : focusX) / L;
+      const rby = home ? (chase ? by : focusY) / W : 1 - (chase ? by : focusY) / W;
       const oppLine = home ? 1 - lineAway / L : lineHome / L;
       const tIns = ins[side];
 
@@ -1929,9 +2116,12 @@ export function simulateMovement(
         for (let slot = 1; slot < 11; slot++) {
           const idx = base + slot;
           if (now >= offAt[idx]!) continue;
-          const dx = px[idx]! - bx;
-          const dy = py[idx]! - by;
-          const d = dx * dx + dy * dy;
+          const dx = px[idx]! - (incoming || chase ? focusX : bx);
+          const dy = py[idx]! - (incoming || chase ? focusY : by);
+          // Ceza alanında arkadan yetişmeye çalışmak yerine kaleyle
+          // top arasında kalabilecek oyuncuyu öne çıkar.
+          const behind = input.lab && rbx < 0.34 ? Math.max(0, (home ? dx : -dx) + 0.8) : 0;
+          const d = dx * dx + dy * dy + 2.4 * behind * behind;
           if (d < d1) {
             d2 = d1;
             press2 = press1;
@@ -1946,12 +2136,115 @@ export function simulateMovement(
         if (d1 > reach * reach) {
           press1 = -1;
           press2 = -1;
-        } else if (tIns.pressing < 4) {
+        } else if (input.lab ? coverInstead(tIns.pressing, rbx, rby, d2) : tIns.pressing < 4) {
           if (rbx < COVER_MAX_X) cover = press2;
           press2 = -1;
         }
       }
       if (!inPos) defendBlock(side, rbx, rby, now);
+      // Alan markajı: koşu yönüne göre iki tehlikeyi paylaş. Presçi ve
+      // kademeci görevlerini korur. Bir savunmacı merkezde serbest kalır.
+      // Pasör baskı altında değilse savunma hattı körlemesine öne çıkmaz.
+      // Dengesiz hatta veya pas çıktıktan sonra derinliği koru.
+      const lineDepth = home ? lineHome : L - lineAway;
+      const coordinated =
+        input.lab &&
+        !inPos &&
+        tIns.offsideTrap &&
+        tIns.defensiveLine >= 4 &&
+        !flight &&
+        ph === "open" &&
+        holder >= 0 &&
+        press1 >= 0 &&
+        rbx > 0.33 &&
+        rbx < 0.67 &&
+        len(px[press1]! - bx, py[press1]! - by) < 3.8 &&
+        Math.abs(lineDepth - rbx * L) < 25 &&
+        (home ? -1 : 1) * vx[holder]! < 1.2;
+      const trap =
+        coordinated ||
+        (tIns.offsideTrap &&
+          tIns.defensiveLine >= 4 &&
+          !flight &&
+          ph === "open" &&
+          press1 >= 0 &&
+          holder >= 0 &&
+          rbx > 0.32 &&
+          rbx < 0.64 &&
+          len(px[press1]! - bx, py[press1]! - by) < 3.6 &&
+          Math.abs((home ? lineHome / L : 1 - lineAway / L) - rbx) < 0.24);
+      const sign = home ? 1 : -1;
+      if (
+        input.lab &&
+        !inPos &&
+        ph === "open" &&
+        !trap &&
+        !brawl &&
+        rbx < 0.65 &&
+        tIns.marking !== "man"
+      ) {
+        let available = 0;
+        for (let j = base + 1; j < base + 11; j++) {
+          if (
+            j !== press1 &&
+            j !== press2 &&
+            j !== cover &&
+            now < offAt[j]! &&
+            shapes[side].slots[j - base]!.x <= 0.34
+          )
+            available++;
+        }
+        let used = -1,
+          first = -1;
+        for (let rank = 0; rank < Math.min(2, available - 1); rank++) {
+          let target = -1,
+            threat = 0.65,
+            rx = 0,
+            ry = 0;
+          for (let j = 12 - base; j < 22 - base; j++) {
+            if (j === holder || j === incoming?.receiver || j === first || now >= offAt[j]!)
+              continue;
+            const u = (home ? px[j]! / L : 1 - px[j]! / L) + (sign * vx[j]! * 0.55) / L;
+            const v = (home ? py[j]! / W : 1 - py[j]! / W) + (sign * vy[j]! * 0.4) / W;
+            const cost = u + 0.52 * Math.abs(v - 0.5);
+            if (cost < threat && u < rbx + 0.12) {
+              target = j;
+              threat = cost;
+              rx = u;
+              ry = v;
+            }
+          }
+          if (target < 0) break;
+          first = target;
+          let pick = -1,
+            best = 18;
+          for (let j = base + 1; j < base + 11; j++) {
+            if (
+              j === used ||
+              j === press1 ||
+              j === press2 ||
+              j === cover ||
+              now >= offAt[j]! ||
+              shapes[side].slots[j - base]!.x > 0.34
+            )
+              continue;
+            const gap = len(px[j]! - (home ? rx : 1 - rx) * L, py[j]! - (home ? ry : 1 - ry) * W);
+            const cost = gap + Math.abs(blockY[j]! - ry) * 9 - (follow[j] === target ? 3.4 : 0);
+            if (cost < best) {
+              best = cost;
+              pick = j;
+            }
+          }
+          if (pick < 0) continue;
+          used = pick;
+          nextFollow[pick] = target;
+        }
+      }
+      if (input.lab)
+        for (let j = base; j < base + 11; j++) {
+          follow[j] = nextFollow[j]!;
+          nextFollow[j] = -1;
+        }
       for (let slot = 0; slot < 11; slot++) markOf[base + slot] = -1;
       if (!inPos && ph === "open" && !brawl && tIns.marking === "man") assignMarks(side, now);
       // Kontra: top kendi yarımızda ya da orta sahada yeni kazanıldıysa öndekiler ileri koşar.
@@ -1980,33 +2273,85 @@ export function simulateMovement(
         const [ex, ey] = landingOf(kIdx);
         const depth = home ? ex / L : 1 - ex / L,
           width = home ? ey / W : 1 - ey / W;
-        if (depth > 0.33 && depth < 0.88 && Math.abs(width - 0.5) > 0.21) {
-          wingX = depth;
-          wingY = width;
-          thirdX = depth + (counterRun > 0 ? 0.055 : -0.04);
-          thirdY =
-            width + (width > 0.5 ? -1 : 1) * (tIns.fullBackRuns === "underlap" ? 0.25 : 0.17);
-          let best = 19;
-          for (let z = base + 1; z < base + 11; z++) {
-            if (
-              z === holder ||
-              z === receiverNext ||
-              z === giveGo ||
-              now >= offAt[z]! ||
-              runTo[z]! >= 0 ||
-              duelOf[z] ||
-              !freeToRun(z, side) ||
-              shapes[side].slots[z - base]!.x < 0.34
-            )
-              continue;
-            const gap = len(
-              (home ? thirdX : 1 - thirdX) * L - px[z]!,
-              (home ? thirdY : 1 - thirdY) * W - py[z]!,
-            );
-            if (gap < best) {
-              third = z;
-              best = gap;
+        // Kanatta iç destek, merkezde baskının tersine çapraz koşu.
+        // Önce iki pas açısında da rakibin kapatabileceği alanı karşılaştır.
+        if (depth > 0.25 && depth < 0.9) {
+          const flank = Math.abs(width - 0.5) > 0.21;
+          if (flank) {
+            wingX = depth;
+            wingY = width;
+          }
+          const direct = counterRun > 0 || tIns.transition === "direct";
+          let best = 0;
+          for (const sign of [-1, 1]) {
+            const laneY = width + sign * (flank && tIns.fullBackRuns === "underlap" ? 0.23 : 0.155);
+            if (laneY < 0.06 || laneY > 0.94) continue;
+            const laneX = depth + (direct ? 0.082 : flank ? -0.045 : 0.038);
+            const gx = (home ? laneX : 1 - laneX) * L,
+              gy = (home ? laneY : 1 - laneY) * W;
+            let room = 8;
+            for (let z = 1 + 11 - base; z < 22 - base; z++) {
+              if (now >= offAt[z]!) continue;
+              const dx = gx - ex,
+                dy = gy - ey;
+              const u = clamp(
+                ((px[z]! - ex) * dx + (py[z]! - ey) * dy) / (dx * dx + dy * dy),
+                0.3,
+                1,
+              );
+              room = Math.min(room, len(px[z]! - ex - u * dx, py[z]! - ey - u * dy));
             }
+            if (room < 1.4) continue;
+            for (let z = base + 1; z < base + 11; z++) {
+              if (
+                z === holder ||
+                z === receiverNext ||
+                z === giveGo ||
+                now >= offAt[z]! ||
+                runTo[z]! >= 0 ||
+                duelOf[z] ||
+                !freeToRun(z, side) ||
+                shapes[side].slots[z - base]!.x < 0.34
+              )
+                continue;
+              const gap = len(gx - px[z]!, gy - py[z]!);
+              if (gap > 18) continue;
+              const value = room + 4 * running[z]! - 0.34 * gap;
+              if (value > best) {
+                third = z;
+                thirdX = laneX;
+                thirdY = laneY;
+                best = value;
+              }
+            }
+          }
+        }
+      }
+      // Taçta pası alacak oyuncu çizgiye yaklaşınca biri içeri açılır,
+      // rakip en yakın saha oyuncusuyla dönüş yolunu kapatır.
+      let outlet = -1,
+        outletX = 0,
+        outletY = 0;
+      if (throwing && setReceiver >= 0 && delivery.side === ps) {
+        const near = setRY < W / 2;
+        outletX = clamp(setRX + (inPos ? (home ? 1 : -1) * 6 : (home ? -1 : 1) * 2.1), 2, L - 2);
+        outletY = clamp(setRY + (near ? 1 : -1) * (inPos ? 8 : 2.2), 2, W - 2);
+        let best = 16;
+        for (let z = base + 1; z < base + 11; z++) {
+          if (
+            z === taker ||
+            z === holder ||
+            z === setReceiver ||
+            now >= offAt[z]! ||
+            duelOf[z] ||
+            runTo[z]! >= 0 ||
+            (inPos && !freeToRun(z, side))
+          )
+            continue;
+          const gap = len(outletX - px[z]!, outletY - py[z]!);
+          if (gap < best) {
+            best = gap;
+            outlet = z;
           }
         }
       }
@@ -2076,7 +2421,18 @@ export function simulateMovement(
           ty[idx] = clamp(takerY, 0.3, W - 0.3);
           continue;
         }
+        if (idx === outlet) {
+          tx[idx] = outletX;
+          ty[idx] = outletY;
+          paceOf[idx] = 0.85;
+          continue;
+        }
         if (idx === setReceiver) {
+          if (throwing) {
+            const due = Math.max(dt, delivery.t - now - 0.8);
+            const gap = len(setRX - px[idx]!, setRY - py[idx]!);
+            paceOf[idx] = clamp(gap / (due * speed[idx]! * fatigue[idx]!), JOG, 1);
+          }
           tx[idx] = clamp(setRX, 0.5, L - 0.5);
           ty[idx] = clamp(setRY, 0.3, W - 0.3);
           continue;
@@ -2131,6 +2487,20 @@ export function simulateMovement(
           const [ax, ay] =
             ct ?? stay ?? lead ?? (holder < 0 && flight ? [flight.ex, flight.ey] : [bx, by]);
           tx[idx] = clamp(ax, 0.5, L - 0.5);
+          // Top sürerken kapalı merkezi zorlamadan önce kalçayı çevir.
+          if (
+            input.lab &&
+            controls &&
+            ct &&
+            ph === "open" &&
+            Math.abs(ay - W / 2) < 13 &&
+            (home ? L - ax : ax) < 11.5
+          ) {
+            const depth = 11.5 + Math.min(2, Math.abs(vx[idx]!) * 0.27);
+            tx[idx] = home
+              ? Math.min(ax, Math.max(px[idx]!, L - depth))
+              : Math.max(ax, Math.min(px[idx]!, depth));
+          }
           ty[idx] = clamp(ay, 0.3, W - 0.3);
           continue;
         }
@@ -2236,14 +2606,16 @@ export function simulateMovement(
           rx = lookX(attackX(s, styled[side][slot]!, rbx), tIns, s.x, true, rbx);
           if (s.x >= FORWARD_X) rx += counterRun;
           ry = attackY(s, styled[side][slot]!, tIns, rbx);
+          if (input.lab && ph === "open" && Math.abs(s.y - 0.5) > 0.21)
+            ry = clamp(ry + Math.sign(s.y - 0.5) * (tIns.width - 3) * 0.033, 0.045, 0.955);
         } else if (mark >= 0) {
           // Adam adama: adamının kale tarafında, yapışık.
           const gx = home ? 0 : L;
           const dx = gx - px[mark]!;
           const dy = W / 2 - py[mark]!;
           const d = Math.max(len(dx, dy), 1e-6);
-          const mx = px[mark]! + (dx / d) * MARK_GAP;
-          const my = py[mark]! + (dy / d) * MARK_GAP;
+          const mx = px[mark]! + (dx / d) * MARK_GAP + (input.lab ? vx[mark]! * 0.32 : 0);
+          const my = py[mark]! + (dy / d) * MARK_GAP + (input.lab ? vy[mark]! * 0.32 : 0);
           rx = home ? mx / L : 1 - mx / L;
           ry = home ? my / W : 1 - my / W;
         } else {
@@ -2298,22 +2670,103 @@ export function simulateMovement(
           rx = inPos ? Math.min(rx, 0.82) : Math.max(rx, 0.18);
         } else if (inPos) {
           // Ofsayt: son savunmacının gerisinde (top daha ilerideyse topun hizasına kadar).
-          const line = Math.max(1 - oppLine, rbx);
+          if (
+            input.lab &&
+            ph === "open" &&
+            !run &&
+            idx !== third &&
+            idx !== outlet &&
+            freeToRun(idx, side)
+          )
+            [rx, ry] = supportPoint(rx, ry, rbx, rby, s.x, s.y, tIns.passingStyle <= 2);
+          // İki yüksek hat arasında saha daralır. Top henüz çıkmadıysa
+          // koşuya çizginin gerisinden başla, pas çıktıktan sonra serbest bırak.
+          const highOverlap =
+            input.lab && ph === "open" && !flight
+              ? Math.max(
+                  0,
+                  Math.min(tIns.defensiveLine, ins[home ? "away" : "home"].defensiveLine) - 3,
+                )
+              : 0;
+          const reserve = (highOverlap * (0.85 + 0.55 * running[idx]!)) / L;
+          const line = highOverlap
+            ? Math.max(0.5, 1 - oppLine - reserve, rbx)
+            : Math.max(1 - oppLine, rbx);
           if (rx > line) rx = line;
+          if (input.lab && ph === "open" && Math.abs(ry - 0.5) < 0.21 && !flight)
+            rx = Math.min(rx, 1 - (10.8 + Math.min(2, Math.abs(vx[idx]!) * 0.33)) / L);
         }
         if (idx === press1) {
-          rx = rbx - 0.012;
-          ry = rby;
+          if (input.lab && (incoming || chase || rbx < 0.32)) rush[idx] = 1;
+          const closeLane = input.lab && rbx < 0.36 && Math.abs(rby - 0.5) < 0.24;
+          const advance = holder >= 0 ? (home ? -1 : 1) * vx[holder]! : 0;
+          rx = rbx - (closeLane ? 0.018 + clamp(advance, 0, 7) * 0.004 : input.lab ? 0.022 : 0.012);
+          ry = input.lab ? rby + clamp((0.5 - rby) * 0.24, -0.038, 0.038) : rby;
         } else if (idx === press2) {
-          rx = rbx - 0.04;
+          // İkinci presçi dikine çıkış yolunu gölgeler, birinciyle aynı çizgiye yüklenmez.
+          rx = rbx - (input.lab ? 0.067 + 0.015 * Math.abs(2 * rby - 1) : 0.04);
           ry = rby + (ry > rby ? 0.05 : -0.05);
         } else if (idx === cover) {
           // Topla kendi kalesinin ortası arasında, topun gerisinde.
           const gx = -rbx * L;
           const gy = (0.5 - rby) * W;
           const d = Math.max(len(gx, gy), 1e-6);
-          rx = rbx + (gx / d) * (COVER_DIST / L);
-          ry = rby + (gy / d) * (COVER_DIST / W);
+          const depth = input.lab
+            ? Math.min(
+                d * 0.58,
+                (rbx < 0.3 ? 3.7 : COVER_DIST) + (3 - tIns.pressing) * 0.45 + (incoming ? 0.6 : 0),
+              )
+            : COVER_DIST;
+          if (input.lab && rbx < 0.34) rush[idx] = 1;
+          rx = rbx + (gx / d) * (depth / L);
+          ry = rby + (gy / d) * (depth / W);
+          // İlk baskının arkasında en yakın iç koşucuya giden pas açısını daralt.
+          if (markOf[idx] === -1) {
+            let best = 16;
+            let screenY = ry;
+            for (let z = 12 - base; z < 22 - base; z++) {
+              if (z === holder || now >= offAt[z]!) continue;
+              const x = home ? px[z]! / L : 1 - px[z]! / L;
+              const y = home ? py[z]! / W : 1 - py[z]! / W;
+              const gap = len((rbx - x) * L, (rby - y) * W);
+              if (x < rbx - 0.025 && gap < best && gap > 3) {
+                best = gap;
+                screenY = rby + (y - rby) * Math.min(0.75, depth / gap);
+              }
+            }
+            const spread = input.lab && rbx < 0.3 ? 0.028 : 0.064;
+            ry += clamp(screenY - ry, -spread, spread);
+          }
+        }
+        if (
+          input.lab &&
+          !inPos &&
+          ph === "open" &&
+          slot > 0 &&
+          shapes[side].slots[slot]!.x < 0.34 &&
+          idx !== press1 &&
+          idx !== press2
+        ) {
+          // Baskıya çıkmayan hat geniş hücumda top tarafına kayar. Tuzak
+          // için öne çıkan hat, pas çıktıktan sonra boşluğu geri kapatır.
+          const runner = follow[idx]!;
+          const runnerX =
+            runner < 0
+              ? Infinity
+              : (home ? px[runner]! / L : 1 - px[runner]! / L) + (sign * vx[runner]! * 0.55) / L;
+          const runnerY =
+            runner < 0
+              ? 0.5
+              : (home ? py[runner]! / W : 1 - py[runner]! / W) + (sign * vy[runner]! * 0.4) / W;
+          const drop = ins[home ? "away" : "home"].passingStyle >= 4;
+          rx = coordinated
+            ? clamp(Math.max(rx, (lineDepth + 2.8) / L), 0.035, Math.min(0.5, rbx - 0.045))
+            : clamp(rx + (trap ? 0.022 : drop ? -0.021 : -0.008), 0.035, 0.55);
+          if (coordinated) rush[idx] = 1;
+          ry = clamp(ry + clamp((rby - 0.5) * 0.13, -0.045, 0.045), 0.04, 0.96);
+          if (runner >= 0 && runnerX < rbx) rush[idx] = 1;
+          if (mark < 0 && idx !== cover && !trap)
+            [rx, ry] = guardRunner(rx, ry, rbx, rby, s.y, runnerX, runnerY);
         }
         setTarget(idx, home, rx, ry);
         if (ph === "freeKick" && !inPos) {
@@ -2359,6 +2812,7 @@ export function simulateMovement(
   const move = (now: number) => {
     updateFatigue(now);
     const open = tPhase === "open";
+    const preparing = input.lab && open && !flight ? nextReceiver() : -1;
     const pace = tPhase === "goal" || tPhase === "kickoff" ? WALK : open ? 1 : JOG;
     for (let idx = 0; idx < N; idx++) {
       const dx = tx[idx]! - px[idx]!;
@@ -2400,9 +2854,50 @@ export function simulateMovement(
       }
       let vmax = speed[idx]! * fatigue[idx]! * p;
       if (idx === holder) vmax *= carry[idx]!;
+      if (input.lab && idx % 11 !== 0) {
+        // Top çıkana dek zamanlaması iyi koşucu çizgide kalır. Ofsayt
+        // tuzağındaki savunmanın öne adımı ve koşucunun ataleti korunur.
+        if (
+          open &&
+          !flight &&
+          (idx === preparing || runTo[idx]! >= 0) &&
+          (idx < 11 ? "home" : "away") === possSide
+        ) {
+          const home = idx < 11;
+          let limit = home ? Math.max(52.5, bx) : Math.min(52.5, bx);
+          for (let j = home ? 12 : 1; j < (home ? 22 : 11); j++) {
+            if (now >= offAt[j]!) continue;
+            limit = home ? Math.max(limit, px[j]!) : Math.min(limit, px[j]!);
+          }
+          const gap = home ? limit - px[idx]! : px[idx]! - limit;
+          if ((home ? dx : -dx) > 0 && gap < 6 && gap >= 0)
+            vmax *= clamp(0.98 - running[idx]! * (1 - gap / 6), 0.32, 1);
+        }
+        // Mesafe bütçesi yalnız kesintisiz yüksek hızda tükenir. İkinci
+        // depar için düşük hızda toparlanma gerekir. Kondisyonu değiştirme.
+        const v = Math.sqrt(cvx * cvx + cvy * cvy);
+        const effort = burst[idx]!;
+        const threshold = 19 + 8 * running[idx]!;
+        if (open && effort > threshold)
+          vmax = Math.min(vmax, speed[idx]! * clamp(1 - (effort - threshold) * 0.055, 0.64, 1));
+        burst[idx] = !open ? 0 : clamp(effort + dt * (v >= 6 ? v : v < 4 ? -5 : -1.5), 0, 43);
+      }
       // Temas noktasına son adımda tam hızla dalıp topu geçme.
       // Bir sonraki hız değişiminde durabilecek mesafeyi bırak.
       let approach = vmax;
+      // Topsuz keskin dönüşte önce basan bacağa yüklen. Çevik oyuncu daha az hız kaybeder.
+      if (
+        open &&
+        !rush[idx] &&
+        idx !== holder &&
+        idx !== flight?.receiver &&
+        d2 > 1 &&
+        cvx * cvx + cvy * cvy > 9
+      ) {
+        const cosine = (dx * cvx + dy * cvy) / Math.sqrt(d2 * (cvx * cvx + cvy * cvy));
+        const agility = clamp((accel[idx]! - ACCEL_MIN) / ACCEL_RANGE, 0, 1);
+        approach *= 1 - clamp(0.7 - cosine, 0, 1) * (0.5 - 0.32 * agility);
+      }
       if (
         open &&
         flight?.receiver === idx &&
@@ -2426,7 +2921,18 @@ export function simulateMovement(
         ax += dx * desired;
         ay += dy * desired;
       }
-      const amax = accel[idx]! * dt;
+      let amax = accel[idx]! * dt;
+      if (input.lab && open && idx === holder && controlledBy === holder && d2 > 0.01) {
+        const pace = Math.sqrt(cvx * cvx + cvy * cvy);
+        const alignment = pace > 0.2 ? (dx * cvx + dy * cvy) / (pace * Math.sqrt(d2)) : 1;
+        // Ters yöne kırarken önce frenle. Uzun dokunuştan sonra yeniden hızlan.
+        const skill = running[idx]!;
+        if (alignment < 0.2 && pace > 3) {
+          ax = -cvx + 0.21 * (ax + cvx);
+          ay = -cvy + 0.21 * (ay + cvy);
+        }
+        amax *= pace < 3 ? 0.84 + skill * 0.26 : 0.92 + 0.08 * skill;
+      }
       const da2 = ax * ax + ay * ay;
       if (da2 > amax * amax) {
         const k = amax / Math.sqrt(da2);
@@ -2638,7 +3144,7 @@ export function simulateMovement(
       last = now;
       applyTimeline(now);
       processKeyframes(now);
-      if (!halfDone && now >= half) {
+      if (!halfDone && now >= input.half) {
         halfDone = true;
         resetToKickoff(holder);
       }
@@ -2651,10 +3157,15 @@ export function simulateMovement(
     return { frames, snapshots };
   }
 
-  const steps = Math.floor(end / dt);
-
-  for (let i = 0; i <= steps; i++) {
+  for (let i = 0; i * dt <= input.end; i++) {
     const now = i * dt;
+    while (now > until && now <= input.end) {
+      until = yield frames[frames.length - 1]!;
+      for (let idx = 0; idx < N; idx++)
+        offAt[idx] = (idx < 11 ? teams.home : teams.away).sentOffAt[idx % 11]!;
+      while (duelEnd.length < duels.length) duelEnd.push(duelHoldEnd(duels[duelEnd.length]!));
+    }
+    if (now > input.end) break;
     if (i > 0) {
       prevX.set(px);
       prevY.set(py);
@@ -2663,7 +3174,7 @@ export function simulateMovement(
       prevBZ = bz;
       applyTimeline(now);
       processKeyframes(now);
-      if (!halfDone && now >= half) {
+      if (!halfDone && now >= input.half) {
         halfDone = true;
         resetToKickoff(holder);
       }
@@ -2695,6 +3206,7 @@ export function simulateMovement(
           prevBZ + (bz - prevBZ) * f,
         ),
       );
+      input.inspect?.(eIdx, snapshots[eIdx]!);
       eIdx++;
     }
     if (recordFrames) frames.push(snapshot(now, px, py, bx, by, bz));

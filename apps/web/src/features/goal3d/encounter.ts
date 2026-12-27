@@ -101,7 +101,9 @@ function hold(e: Encounter, t: number) {
 function knocked(e: Encounter, t: number) {
   const u = t - e.t;
   const room = Math.max(0.3, e.release - e.t);
-  const far = e.style === "slide" ? 13 : 9;
+  const pace = smooth(12, 65, e.speed);
+  const far =
+    e.style === "slide" ? 9 + 5 * pace : e.style === "stand" ? 4.6 + 3 * pace : 6 + 3 * pace;
   return u <= 0
     ? 0
     : far * (1 - (1 - clamp(u / 0.3, 0, 1)) ** 2) * (1 - smooth(0.3 * room, 0.8 * room, u));
@@ -111,9 +113,15 @@ function knocked(e: Encounter, t: number) {
 function attackerShift(e: Encounter, t: number): Point {
   const u = t - e.t;
   if (e.kind === "tackle") {
-    const w = 10 * smooth(-0.02, 0.5, u) * (1 - smooth(e.release + 0.1, e.settle, t));
+    const momentum = smooth(14, 65, e.speed);
+    const travel = (e.style === "slide" ? 10 : e.style === "shoulder" ? 8 : 7) + 5 * momentum;
+    const w =
+      travel *
+      smooth(-0.02, 0.38 + 0.18 * momentum, u) *
+      (1 - smooth(e.release + 0.1, e.settle, t));
     // Kapanın geldiği yanın tersine savrulur.
-    return [e.dirX * w, e.dirY * w];
+    const lateral = e.style === "shoulder" ? e.side * w * 0.52 : 0;
+    return [e.dirX * w - e.dirY * lateral, e.dirY * w + e.dirX * lateral];
   }
   if (e.style !== "stop") return [0, 0];
   const w = -6 * smooth(-0.5, -0.02, u) * (1 - smooth(0.12, 0.85, u));
@@ -133,7 +141,10 @@ function ballShift(e: Encounter, t: number): Point {
   }
   if (e.style !== "knock") return [0, 0];
   // Topu savunmacının yanından öne atar, kendisi koşup yetişir.
-  const w = 11 * (1 - (1 - clamp(u / 0.34, 0, 1)) ** 2) * (1 - smooth(0.36, 0.95, u));
+  const w =
+    (6 + 6 * smooth(16, 64, e.speed)) *
+    (1 - (1 - clamp(u / 0.34, 0, 1)) ** 2) *
+    (1 - smooth(0.36, 0.95, u));
   const across = 3 * e.side * smooth(0, 0.2, u) * (1 - smooth(0.3, 0.9, u));
   return u <= 0 ? [0, 0] : [e.dirX * w + e.dirY * across, e.dirY * w - e.dirX * across];
 }
@@ -365,7 +376,7 @@ export function planEncounters(
             speed > 20 &&
             (vx * (x1 - x0) + vy * (y1 - y0)) / (0.8 * pace * speed) > 0.5;
           const style: DuelStyle =
-            n > 14 && release - t > 0.85 && roll > 0.35
+            !beside && front > 0.15 && n > 12 && pace > 17 && release - t > 0.85 && roll > 0.24
               ? "slide"
               : beside || front < 0.25
                 ? "shoulder"

@@ -111,3 +111,22 @@ describe("Krampondan krampona pas", () => {
     expect(passLane(a, frames, 0.5, 1.5, reception)).toBeUndefined();
   });
 });
+it("kontrollü pasın başında önceki temas kaybolunca top sıçramaz", () => {
+  const { a, frames } = fixture();
+  a.passLane = passLane(a, frames, 0.5, 1.5, reception)!;
+  a.preparation = {
+    runUp: false,
+    start: 0.26,
+    ready: 0.46,
+    release: 0.5,
+    fromX: -7.2,
+    fromZ: 0,
+    x: -7,
+    z: 0,
+  };
+  const at = (t: number) => shotPosition([a], t, -6.4, 0);
+  expect(at(0.26)).toEqual([-6.4, 0]);
+  expect(Math.abs(at(0.26 + 1 / 60)[0] - at(0.26)[0])).toBeLessThan(0.08);
+  expect(at(0.46)).toEqual([-7, 0]);
+  expect(at(0.5)).toEqual([-7, 0]);
+});

@@ -201,6 +201,9 @@ export function chooseCross(c: CrossContext): CrossKind {
     return across > 24 && across > Math.abs(c.depth - c.targetDepth) * 0.9 ? "switch" : "long";
   const back = c.targetDepth - c.depth;
   if (!c.aerial && c.depth < 13 && back > 0.5 && c.distance < 25 && c.seed < 0.8) return "cutback";
+  // Ön direğe koşan alıcıya kısa, hızlı servis. Havada buluşmayı bozma.
+  if (!c.aerial && back <= 0 && c.targetWide > 1.5 && c.depth < 19 && c.distance < 20)
+    return "driven";
   if (c.depth > 23) return c.seed > 0.93 ? "trivela" : "early";
   if (c.targetWide > 0.5 && c.distance < 24 && c.seed < 0.6) return "driven";
   if (c.targetWide < -3.5 && c.seed < 0.6) return "float";
@@ -346,7 +349,8 @@ function plan(
     const to = air || met;
     const from = recorded(a.t);
     const free = (G / 8) * seconds ** 2;
-    const top = clamp(f.lift * free, f.low, f.high);
+    const top =
+      !to && k === "driven" ? clamp(0.33 * free, 0.24, 1.04) : clamp(f.lift * free, f.low, f.high);
     const rise = Math.min(Math.max(0.35, top - 0.55 * (to + from)), 1.35 * free + 0.1);
     const hops: number[] = [];
     // Top sekerek gelir: her sekme öncekinin yarısı kadar sürer, sonuncusu alıcının önünde biter.

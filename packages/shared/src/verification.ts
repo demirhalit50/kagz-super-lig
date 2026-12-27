@@ -150,6 +150,7 @@ export const MatchInputConfigSchema = z
     xgMultiplier: z.number(),
     tacticStrength: z.number(),
     substitutions: z.boolean(),
+    tacticalMovement: z.boolean(),
     matchLengthSeconds: z.number(),
     frameIntervalSeconds: z.number(),
     recordFrames: z.boolean(),

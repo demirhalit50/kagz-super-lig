@@ -384,7 +384,25 @@ export function chooseKind(s: StrikeContext, hurry: number): StrikeKind {
     (s.duration ?? 0) > 0.6
   )
     return "chip";
-  if (!s.penalty && range < 7.2) return "tap";
+  // Altıpas tek bir teknik değil. Yetişme hamlesiyle ayarlanmış bitirişi ayır.
+  if (!s.penalty && range < 7.2) {
+    // Kaleyi karşıdan gören sakin oyuncu yanından gelen topun yönünü değiştirir.
+    if (
+      s.angle < 0.12 &&
+      Math.abs(s.lateral) > 0.6 &&
+      s.speed < 2.6 &&
+      s.nearest > 2 &&
+      s.height < 1.2
+    )
+      return "tap";
+    if (range < 2.4 || s.distance < 1.8 || (s.speed < 2.5 && seed > 0.84 && s.height < 1.2))
+      return "tap";
+    if (s.height > 1.32 && s.power > 0.72) return "instep";
+    if (s.height < 0.44) return "low";
+    if (s.lateral > 1.15 && s.offset > 0.04 && s.angle > 0.24) return "outside";
+    if (s.nearest < 1.05 && hurry > 0.72 && seed > 0.78) return "toe";
+    return s.power > 0.82 && (s.speed > 3.8 || seed < 0.32) ? "instep" : "placed";
+  }
   if (!s.penalty && range < 15 && hurry > 0.6 && s.nearest < 1.5 && s.height < 1.2 && seed > 0.8)
     return "toe";
   // Top vuruş bacağının önünde ya da dışındayken uzaktan dış ayak falsosu.
@@ -532,11 +550,11 @@ export function flightRise(
     case "whip":
       return Math.min(2.6, distance * 0.1);
     case "curl":
-      return Math.min(4.2, distance * 0.17);
+      return Math.min(4.2, distance * 0.17, 1.85 * duration ** 2);
     case "finesse":
-      return Math.min(3.2, distance * 0.13);
+      return Math.min(3.2, distance * 0.13, 1.72 * duration ** 2);
     case "dip":
-      return Math.min(3.4, distance * 0.13);
+      return Math.min(3.4, distance * 0.13, 2.2 * duration ** 2);
     case "rocket":
       return Math.min(0.9, distance * 0.045);
     case "panenka":

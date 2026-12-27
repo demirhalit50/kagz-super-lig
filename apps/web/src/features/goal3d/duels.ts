@@ -287,7 +287,8 @@ export function planDuels(
         }
       }
       const stride = length(minus(position(after, player), pos));
-      let distance = 4.2 * ease(5, 23, stride) * ease(12, 34, space);
+      // Koşuda ilk dokunuş uzar, rakip yaklaşınca top ayağa yakın tutulur.
+      let distance = (3.8 + 2.6 * ease(16, 34, stride)) * ease(5, 23, stride) * ease(12, 34, space);
       let direction = run;
       if (
         link?.kick &&
@@ -800,9 +801,14 @@ export function groundPlay(
     frame.ball[1] >= 0 &&
     frame.ball[1] <= PITCH_WIDTH
   ) {
+    // Sabit nokta hassasiyetiyle ters kamera da tam aynı teması gösterir.
+    const pin = (x: number) => Math.round(x * 65536) / 65536;
+    // İki farklı ayağın aynı karede topu uzak bir konuma çekmesini engelle.
+    // Yakın temasta düzeltme aynen kalsın, uzakta vücudu topa yaklaştır.
+    const norm = Math.max(1, total, Math.hypot(dx, dz) / 8.5);
     mutable().ball = [
-      Math.max(0, Math.min(PITCH_LENGTH, frame.ball[0] + dx / Math.max(1, total))),
-      Math.max(0, Math.min(PITCH_WIDTH, frame.ball[1] + dz / Math.max(1, total))),
+      pin(Math.max(0, Math.min(PITCH_LENGTH, frame.ball[0] + dx / norm))),
+      pin(Math.max(0, Math.min(PITCH_WIDTH, frame.ball[1] + dz / norm))),
     ];
   }
   // Pas çıkar çıkmaz taşıyıcı alıcıya geçebilir. Topun oyuncuyla birlikte

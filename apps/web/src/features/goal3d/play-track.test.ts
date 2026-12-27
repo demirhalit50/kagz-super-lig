@@ -125,3 +125,51 @@ describe("topun gerçek izi", () => {
     expect(playFrame(other, 7.3, 0.5)).not.toEqual(interpolateFrame(other, 7.3, 0.5));
   });
 });
+
+it("tek dokunuşla devam eden taç, alıcıya uğramadan sonraki pasa bağlanmaz", () => {
+  const players = Array.from({ length: 11 }, (_, slot) => ({
+    slot,
+    playerId: "h" + slot,
+    name: "h" + slot,
+    shirtNumber: slot + 1,
+    position: "MF",
+  }));
+  const lineup = { home: players, away: players.map((p) => ({ ...p, playerId: "a" + p.slot })) };
+  const data = [3, 3, 3, 3, 3, 40, 81, 120, 155, 190, 230, 270].map((y, i) => {
+    const home = Array(22).fill(450);
+    home[2] = 500;
+    home[3] = 5;
+    home[4] = 500;
+    home[5] = 120;
+    return { t: i / 2, home, away: Array(22).fill(700), ball: [500, y] as [number, number] };
+  });
+  const act = (
+    type: MatchEvent["type"],
+    t: number,
+    playerId: string,
+    targetPlayerId: string | null,
+  ): MatchEvent => ({
+    type,
+    t,
+    playerId,
+    targetPlayerId,
+    side: "home",
+    minute: 1,
+    seq: Math.floor(2 * t),
+    zone: 4,
+    xg: null,
+    snapshot: data[Math.floor(t * 2)]!,
+  });
+  const actions = [
+    act("throwIn", 0.5, "h1", null),
+    act("pass", 2, "h1", "h2"),
+    act("pass", 3.6, "h2", "h3"),
+  ];
+  describePlay(data, actions, lineup, true);
+  const view = trackOf(data, 0.5);
+  expect(view.throws[0]?.receiver?.slot).toBe(2);
+  expect(view.throws[0]?.land).toBeLessThanOrEqual(3.6);
+  const f = playFrame(data, 3.5)!;
+  expect(Math.hypot(f.ball[0] - f.home[4]!, f.ball[1] - f.home[5]!)).toBeLessThan(13);
+  expect(data[7]?.ball).toEqual([500, 120]);
+});

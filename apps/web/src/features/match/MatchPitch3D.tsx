@@ -1,3 +1,4 @@
+import { GoalMap } from "./AttackBoard";
 import {
   matchPeriods,
   PITCH_LENGTH,
@@ -310,6 +311,11 @@ export function MatchPitch3D({
           </div>
         </div>
       )}
+      {replaying?.kind === "goal" &&
+        replaying.angle === "behind" &&
+        replaying.goalTime !== undefined && (
+          <GoalMap events={events} goalTime={replaying.goalTime} />
+        )}
       {again && (
         <div
           role="status"

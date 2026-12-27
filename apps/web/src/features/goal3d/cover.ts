@@ -26,6 +26,7 @@ function targets(
   lineup: MatchLineups,
   removed: ReadonlySet<string>,
   recovery: number,
+  openSide: number,
 ) {
   const defend = attack === "home" ? "away" : "home";
   const sign = defend === "home" ? 1 : -1;
@@ -146,6 +147,47 @@ function targets(
     reserved.push([targetX, lane]);
     shift(attack, p, targetX, lane, Math.min(70, Math.max(0, (p.gap - 38) * 0.76)));
   }
+  // Sabit bir pas zincirinde aynı tarafı kullan. Merkezde seyrek olarak
+  // daha boş kenarı aç, top çizgiye gidince üç ayrı pas açısı oluştur.
+  const flank = Math.abs(by - MID) > 122;
+  const switchOut = !flank && bx > 205 && bx < 550 && openSide !== 0;
+  if ((flank && bx < 420) || switchOut) {
+    const wing = flank ? Math.sign(by - MID) : openSide;
+    const available = attackers.filter(
+      (p) =>
+        !defenders.some((d) => Math.hypot(d.x - p.x, d.y - p.y) < 32) &&
+        p.gap > 42 &&
+        p.x < bx + 260 &&
+        p.x > 42 &&
+        p.role !== "CB",
+    );
+    const take = (roles: string[], x: number, y: number, limit: number, half = 0) => {
+      let best: Runner | undefined,
+        cost = Infinity;
+      for (const p of available) {
+        if (!roles.includes(p.role) || half * (p.y - MID) < 0) continue;
+        const d = Math.hypot(p.x - x, p.y - y);
+        if (d < cost) {
+          cost = d;
+          best = p;
+        }
+      }
+      if (!best) return;
+      const ahead = Math.max(Math.min(onside, best.x), x);
+      shift(attack, best, ahead, clamp(y, 23, W - 23), Math.min(limit, (best.gap - 36) * 0.75));
+      available.splice(available.indexOf(best), 1);
+    };
+    const wide = ["LM", "RM", "LW", "RW", "LWB", "RWB", "LB", "RB"];
+    if (switchOut) {
+      take(wide, bx - 55, MID + wing * 260, 78, wing);
+      take(["CM", "AM", "DM"], bx + 35, MID + wing * 107, 45);
+    } else {
+      take(wide, bx - 32, by + wing * 48, 68, wing);
+      take(["ST", "CF", "AM"], Math.max(72, bx - 74), MID + wing * 42, 73);
+      take(["LW", "RW", "LM", "RM", "ST", "CF"], Math.max(94, bx - 46), MID - wing * 61, 74, -wing);
+      take(["CM", "DM", "AM"], Math.max(173, bx + 52), MID + wing * 54, 56);
+    }
+  }
   const anchor = line[Math.floor((line.length - 1) / 2)];
   const press = defenders.sort((a, b) => a.gap - b.gap)[0]!;
   // Presçi topa giderken diğerleri aynı hat üzerinde kayar. Son çizgiyi
@@ -184,14 +226,14 @@ function targets(
   // önündeki en yakın bek/stoper karşılar. Son adamı tek başına öne çekme.
   const goalSide = candidates.filter((p) => p.x < bx && back(p));
   const step =
-    goalSide.length >= 2 && (press.x > bx + 12 || press.gap > 90)
+    goalSide.length >= 2 && (press.x > bx + 12 || press.gap > 64)
       ? goalSide
           .filter((p) => p.gap < 210 && Math.abs(p.y - by) < 95)
           .sort((a, b) => a.gap - b.gap)[0]
       : undefined;
   if (step) {
     const support = clamp((press.gap - 18) / 42, 0, 1);
-    shift(defend, step, Math.max(24, bx - 40), by + (MID - by) * 0.08, weight * support * 68);
+    shift(defend, step, Math.max(24, bx - 28), by + (MID - by) * 0.08, weight * support * 81);
   }
   const cover = candidates.filter((p) => p !== step).sort((a, b) => cost(a) - cost(b))[0];
   if (!cover) return delta;
@@ -302,6 +344,79 @@ function curveRuns(
   }
 }
 const sides = ["home", "away"] as const;
+// Pas çıkınca ceza sahasındaki alıcıya kale tarafından yaklaş. Topun
+// o anki en yakın oyuncusu değişse bile aynı markajcı omuzda kalır.
+function closeDown(
+  events: MatchEvent[],
+  initial: MatchLineups,
+  frames: PositionFrame[],
+  second: number,
+) {
+  const plans = [];
+  for (let i = Math.max(0, eventCountAt(events, second) - 1); i < events.length; i++) {
+    const pass = events[i]!,
+      next = events[i + 1];
+    if (pass.t > second + 1) break;
+    if (
+      !next ||
+      next.t <= second ||
+      !pass.side ||
+      next.side !== pass.side ||
+      !(
+        (next.type === "shot" && next.shotKind === "foot") ||
+        next.type === "dribble" ||
+        next.type === "pass"
+      )
+    )
+      continue;
+    const attacker =
+      pass.type === "pass" ? pass.targetPlayerId : pass.type === "dribble" ? pass.playerId : null;
+    if (!attacker || attacker !== next.playerId || next.t - pass.t < 1.6 || next.t - pass.t > 9)
+      continue;
+    const restart = events[i - 1]?.type;
+    if (
+      restart === "throwIn" ||
+      restart === "corner" ||
+      restart === "freeKick" ||
+      restart === "kickoff"
+    )
+      continue;
+    const team = pass.side,
+      side: Side = team === "home" ? "away" : "home",
+      dir = team === "home" ? 1 : -1;
+    const lineup = lineupsAt(initial, events, i)!;
+    const slot = lineup[team].find((p) => p.playerId === attacker)?.slot;
+    const f = frames[Math.floor(pass.t * 2)];
+    if (!slot || !f) continue;
+    const a = slot * 2,
+      x = f[team][a]!,
+      y = f[team][a + 1]!;
+    const depth = dir === 1 ? L - x : x;
+    if (depth < 30 || depth > 340 || Math.abs(y - MID) > 195) continue;
+    const off = sentOffIds(events, i);
+    let best = 157,
+      marker = 0;
+    for (const p of lineup[side]) {
+      if (!p.slot || off.has(p.playerId)) continue;
+      const j = p.slot * 2;
+      const front = dir * (f[side][j]! - x);
+      const score =
+        Math.hypot(front, f[side][j + 1]! - y) +
+        Math.max(0, -front) * 0.6 +
+        (p.position === "CB" ? 0 : 9);
+      if (score < best) {
+        marker = j;
+        best = score;
+      }
+    }
+    if (!marker) continue;
+    // Pası kovalayan ilk oyuncudan bağımsız olarak savunma hattı iç omzu kapatır.
+    const shoulder = Math.sign(f[side][marker + 1]! - y) || dir;
+    plans.push({ team, side, dir, a, marker, shoulder, start: pass.t, end: next.t });
+  }
+  return plans;
+}
+
 // Aynı saniye penceresi geri sarıldığında ve kameralar değiştiğinde aynı yolu verir.
 // 0,5 saniyelik örneklere yayılmış geçiş, rol değişince ani yön değişimini bastırır.
 export function planCover(
@@ -350,9 +465,18 @@ export function planCover(
         break;
       }
     }
-    const shape = targets(f, event.side, players, removed, recovery);
+    let openSide = 0;
+    if (event.type === "pass" && event.seq % 9 === 0) {
+      const rivals = f[event.side === "home" ? "away" : "home"];
+      let balance = 0;
+      for (let j = 2; j < 22; j += 2)
+        if (Math.abs(rivals[j]! - f.ball[0]) < 245) balance += Math.sign(rivals[j + 1]! - MID);
+      openSide = balance === 0 ? (event.seq % 2 ? 1 : -1) : -Math.sign(balance);
+    }
+    const shape = targets(f, event.side, players, removed, recovery, openSide);
     const next = frames[i + 1],
       prior = frames[i - 1];
+    if (prior) supportRuns(f, prior, players, event, events[count - 2], shape);
     if (prior && next) curveRuns(prior, f, next, event.side, shape);
     // Çizgiye inen kanadın arkasında bek tek başına boşluğa çıkar.
     // Sadece bindirmeye başlamış oyuncuyu destekle, yeni koşu başlatma.
@@ -488,6 +612,7 @@ export function planCover(
     return out;
   });
   const { encounters } = trackOf(frames, interval);
+  const marks = closeDown(events, initial, frames, second);
   return (f: PositionFrame, t: number, swapped: boolean) => {
     const scenes = ongoing(encounters, t);
     const u = clamp((t - second) * 2, 0, 2),
@@ -509,6 +634,37 @@ export function planCover(
         view[side][j] = clamp(x + shift(j), 0, L);
         view[side][j + 1] = clamp(y + shift(j + 1), 0, W);
       }
+    for (const { team, side, dir, a, marker: j, shoulder, start, end } of marks) {
+      if (t <= start || t >= end) continue;
+      const sign = swapped ? -1 : 1;
+      const x = view[team][a]!,
+        y = view[team][a + 1]!;
+      const depth = sign * dir === 1 ? L - x : x;
+      const front = clamp((depth - 65) / 140, 0, 1);
+      const dx = x + sign * dir * (8 + 9 * front) - view[side][j]!;
+      const dy = y + sign * shoulder * (9 + 4 * front) - view[side][j + 1]!;
+      const gap = Math.hypot(dx, dy);
+      // Tempo sınırlı. Şut ve blok öncesi kayda kesintisiz dön.
+      const u = clamp((t - start) / 1.04, 0, 1),
+        v = clamp((end - t - 0.08) / 1.1, 0, 1);
+      const free = 1 - staged(scenes, side, j / 2, t);
+      const w =
+        Math.min(u * u * (3 - 2 * u), v * v * (3 - 2 * v)) *
+        free *
+        Math.min(1, 63 / Math.max(gap, 1));
+      // Temasta omuzdan diğer yana geçme ve takım arkadaşının üstüne basma.
+      let room = 1;
+      for (let m = 0; m < 22; m += 2) {
+        if (m === j) continue;
+        const near = Math.hypot(
+          view[side][m]! - view[side][j]! - dx * w,
+          view[side][m + 1]! - view[side][j + 1]! - dy * w,
+        );
+        room = Math.min(room, clamp((near - 4) / 10, 0, 1));
+      }
+      view[side][j] = clamp(view[side][j]! + dx * w * room, 1, L - 1);
+      view[side][j + 1] = clamp(view[side][j + 1]! + dy * w * room, 1, W - 1);
+    }
     return view;
   };
 }
@@ -555,3 +711,93 @@ function separate(
     }
   }
 }
+
+// Uzun çıkışta ikinci koşu, kısa pas serisinde çapraz destek.
+// Kayıttaki hareket yönünü koru. Ofsayt kararını veya alıcıyı değiştirme.
+export function supportRuns(
+  f: PositionFrame,
+  prior: PositionFrame,
+  players: MatchLineups,
+  event: MatchEvent,
+  previous: MatchEvent | undefined,
+  shape: ReturnType<typeof targets>,
+) {
+  const side = event.side;
+  if (!side || f.t <= event.t || f.t - event.t > 5 || f.t <= prior.t) return;
+  const direct = event.type === "longBall";
+  if (
+    !direct &&
+    !(
+      event.type === "pass" &&
+      previous?.type === "pass" &&
+      previous.side === side &&
+      previous.targetPlayerId &&
+      previous.targetPlayerId === event.playerId
+    )
+  )
+    return;
+  const rival = side === "home" ? "away" : "home",
+    dir = side === "home" ? 1 : -1;
+  const depth = (x: number) => (dir === 1 ? L - x : x);
+  let line = Infinity,
+    coverSlot = -1,
+    runner = -1,
+    best = 0;
+  for (const p of players[rival]) {
+    const j = p.slot * 2;
+    if (!(shape.active[rival] & (1 << j)) || !p.slot) continue;
+    const x = depth(f[rival][j]!);
+    if (x < line) {
+      line = x;
+      coverSlot = j;
+    }
+  }
+  if (coverSlot < 0 || (direct && line < 200)) return;
+  const elapsed = f.t - event.t;
+  const w = clamp(elapsed / 1.1, 0, 1) * clamp((5 - elapsed) / 1.4, 0, 1);
+  for (const p of players[side]) {
+    const j = p.slot * 2;
+    if (
+      !p.slot ||
+      !(shape.active[side] & (1 << j)) ||
+      p.playerId === event.playerId ||
+      p.playerId === event.targetPlayerId ||
+      backRole(p.position)
+    )
+      continue;
+    const x = depth(f[side][j]!),
+      width = f[side][j + 1]! - f.ball[1];
+    const gap = x - depth(f.ball[0]);
+    const speed = (dir * (f[side][j]! - prior[side][j]!)) / (f.t - prior.t);
+    if (
+      direct
+        ? x < line + 12 || x > line + 210 || speed < 18 || Math.abs(width) < 45
+        : gap < 25 || gap > 150 || Math.abs(width) > 95
+    )
+      continue;
+    const score = direct ? speed / (50 + x - line) : 1 / (1 + Math.abs(gap - 80) + Math.abs(width));
+    if (score > best) {
+      runner = j;
+      best = score;
+    }
+  }
+  if (runner < 0) return;
+  const lateral = f[side][runner + 1]! - f.ball[1];
+  const lane = Math.sign(lateral || MID - f.ball[1]);
+  if (direct) {
+    // Ne pas anında çizgiyi geç ne de öne adım atan defansı geriye çek.
+    shape[side][runner]! += dir * w * Math.min(24, depth(f[side][runner]!) - line - 10);
+    if (dir * (f[rival][coverSlot]! - prior[rival][coverSlot]!) > 0)
+      shape[rival][coverSlot]! += dir * w * 16;
+  } else {
+    shape[side][runner + 1]! +=
+      lane *
+      w *
+      Math.min(
+        28,
+        100 - Math.abs(lateral),
+        Math.max(0, Math.min(f[side][runner + 1]!, W - f[side][runner + 1]!) - 18),
+      );
+  }
+}
+const backRole = (role: string) => ["CB", "LB", "RB", "LWB", "RWB"].includes(role);

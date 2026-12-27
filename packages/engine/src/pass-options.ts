@@ -1,3 +1,5 @@
+import { rankOutlets } from "./pitch-reading";
+import { thirdMan } from "./tactical-lab";
 import { breakAdvantage } from "./pass-context";
 import type { Attributes, TeamInstructions } from "@kagz/shared";
 import type { PersonalStyle } from "./play-style";
@@ -130,6 +132,7 @@ export function openPlayReceiver(
   seconds?: number,
   repeated = false,
   counter = false,
+  lab?: import("./context").MatchContext,
 ) {
   const ins = A.ins;
   const weights = A.attackWeights[zoneKey(to)]!;
@@ -172,6 +175,10 @@ export function openPlayReceiver(
           advantage,
           from.band === to.band && from.lane === to.lane ? previous : -1,
         );
+  if (lab) {
+    thirdMan(lab, to, previous, sensible);
+    if (seconds !== undefined) rankOutlets(lab, to, sensible, previous, seconds);
+  }
   if (!wall && !split) return pickSlot(sensible, rng, holder);
   const passer = A.attrs[holder]!;
   const vision = deliverySkill(passer);

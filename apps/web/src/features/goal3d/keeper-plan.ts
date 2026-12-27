@@ -46,6 +46,11 @@ export function planIntervention(
       style = close && width > 0.52 ? "split" : "reflex";
       height = style === "split" ? 0.09 : 0.68 + 0.75 * seed;
     }
+  } else if (!penalty && reach.height < 0.38 && width < 1.05) {
+    // Yakın yer topuna yukarı refleks sıçraması yapma.
+    style = close && width > 0.54 && speed > 13 ? "split" : "smother";
+    height = Math.max(0.055, reach.height);
+    reachShare = style === "split" ? Math.min(width, 0.85) : 0;
   } else if (
     (close && distance < 5.7 && seed > 0.48 && width < 0.95) ||
     (penalty && width >= 0.6 && seed > 0.5)
