@@ -78,8 +78,10 @@ describe("maç ekranında canlı taktik ve iddia düğmeleri (mock)", () => {
     expect(within(side).getByRole("region", { name: "Yedekler" })).toBeInTheDocument();
     fireEvent.click(bench);
     expect(side).not.toBeVisible();
-    const subButton = await screen.findByRole("button", { name: "Oyuncu değişikliği" });
-    expect(subButton.closest(".landscape-stage-back")).not.toBeNull();
+    const subButtons = await screen.findAllByRole("button", { name: "Oyuncu değişikliği" });
+    expect(subButtons).toHaveLength(2);
+    expect(subButtons.some((b) => b.closest(".landscape-stage-wide"))).toBe(true);
+    const subButton = subButtons.find((b) => b.closest(".landscape-stage-back"))!;
     fireEvent.click(subButton);
     const drawer = screen.getByRole("dialog", { name: "Oyuncu değişikliği" });
     expect(within(drawer).getByRole("region", { name: "Sahadakiler" })).toBeInTheDocument();

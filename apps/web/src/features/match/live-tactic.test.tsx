@@ -6,7 +6,7 @@ import {
   type PlayerPublic,
 } from "@kagz/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -389,7 +389,6 @@ describe("canlı taktik (mock)", () => {
     const pick = () => {
       fireEvent.click(within(pitch).getByRole("button", { name: new RegExp(full(out)) }));
       fireEvent.click(within(bench).getByRole("button", { name: new RegExp(full(incoming)) }));
-      fireEvent.click(screen.getByRole("button", { name: "Değiştir" }));
     };
     pick();
     // Giren oyuncu sahada çıkanın yerinde, yedeklerden düştü; sıra iki yerde de görünür.
@@ -413,6 +412,57 @@ describe("canlı taktik (mock)", () => {
     ]);
     // Bekleyen değişiklik varken seçim kapalı.
     expect(within(bench).getAllByRole("button")[0]).toBeDisabled();
+  });
+
+  it("diziliş aynı panodan tek dokunuşla değişir; araya kırmızı kart girince hazırlık silinmez", async () => {
+    const s = await status();
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <LiveTacticProvider fixtureId={LIVE_FIXTURE_ID} players={players}>
+          <LiveSubBoard arrangement="column" />
+        </LiveTacticProvider>
+      </QueryClientProvider>,
+    );
+    const strip = await screen.findByRole("group", { name: "Diziliş" });
+    const target = s.formation === "4-3-3" ? "4-4-2" : "4-3-3";
+    expect(within(strip).getByRole("button", { name: s.formation })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    const full = (id: string) => {
+      const p = players.find((x) => x.id === id)!;
+      return `${p.firstName} ${p.lastName}`;
+    };
+    const pitch = screen.getByRole("region", { name: "Sahadakiler" });
+    const bench = screen.getByRole("region", { name: "Yedekler" });
+    const out = s.lineup.find((x) => x.slot === 9)!.playerId;
+    const incoming = s.bench[0]!;
+    // Önce yedek, sonra çıkacak oyuncu: sıra önemli değil.
+    fireEvent.click(within(bench).getByRole("button", { name: new RegExp(full(incoming)) }));
+    fireEvent.click(within(pitch).getByRole("button", { name: new RegExp(full(out)) }));
+    fireEvent.click(within(strip).getByRole("button", { name: target }));
+    expect(within(pitch).getByText(target)).toBeInTheDocument();
+
+    const sent = s.lineup.find((x) => x.slot === 4)!.playerId;
+    server.use(
+      http.get(`/api/matches/${LIVE_FIXTURE_ID}/live/tactic`, () =>
+        HttpResponse.json({
+          ...s,
+          lineup: s.lineup.filter((x) => x.playerId !== sent),
+          sentOff: [sent],
+        }),
+      ),
+    );
+    await act(() => qc.invalidateQueries());
+    expect(await within(pitch).findByRole("button", { name: /yuvası: boş/ })).toBeInTheDocument();
+    expect(within(strip).getByRole("button", { name: target })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(
+      within(pitch).getByRole("button", { name: new RegExp(`${full(incoming)}, oyuna girecek`) }),
+    ).toBeInTheDocument();
   });
 
   it("sol pano: kırmızı kartla boşalan yuvaya ve başka oyuncunun yerine taşınır (hak harcamadan)", async () => {
