@@ -224,7 +224,7 @@ describe.runIf(HAS_TEST_DB)("canlı maç yayını (gerçek veritabanı)", () => 
     expect(home.states().at(-1)!.connected).toEqual({ home: true, away: true });
     expect(watcher.states().at(-1)!.role).toBe("spectator");
 
-    // 1x: gerçek 1 saniye = 3 maç saniyesi. 5 dakika sonra maçın 15. dakikası.
+    // 1x: gerçek 1 saniye = 2,7 maç saniyesi. 5 dakika sonra maçın 13–14. dakikası.
     at(5 * MINUTE);
     app.liveRooms.tick();
     const state = home.states().at(-1)!;
@@ -232,8 +232,8 @@ describe.runIf(HAS_TEST_DB)("canlı maç yayını (gerçek veritabanı)", () => 
     const all = await allEvents(match);
     const goals = all.filter((e) => e.type === "goal").map((e) => e.t);
     const time = liveMatchTime(state.clock, 5 * MINUTE, goals);
-    expect(time.matchSeconds).toBeGreaterThan(850);
-    expect(time.matchSeconds).toBeLessThanOrEqual(900);
+    expect(time.matchSeconds).toBeGreaterThan(760);
+    expect(time.matchSeconds).toBeLessThanOrEqual(811);
     const horizon = time.matchSeconds + LIVE_LOOKAHEAD_MATCH_SECONDS;
     for (const seen of [home, away, watcher]) {
       const sent = seen.events();

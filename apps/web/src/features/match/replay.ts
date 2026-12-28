@@ -13,7 +13,7 @@ import {
 } from "@kagz/shared";
 
 // Süre ve gol duraklaması canlı yayınla ortak; tek kaynak shared (GAME_DESIGN > Maç izleme kuralları).
-export { BASE_PLAYBACK_RATE, GOAL_PAUSE_MS, MATCH_WATCH_MINUTES } from "@kagz/shared";
+export { GOAL_PAUSE_MS, playbackRate } from "@kagz/shared";
 
 export const SPEEDS = [1, 2] as const;
 export type Speed = (typeof SPEEDS)[number];

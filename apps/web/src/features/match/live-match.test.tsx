@@ -49,7 +49,7 @@ describe("canlı depo", () => {
     // Cihaz saati sunucudan 5 sn geride.
     const s = applyLiveMessage(emptyLiveStore, { type: "state", state: state() }, START + 55_000);
     expect(s.offsetMs).toBe(5_000);
-    expect(liveTimeNow(s, START + 55_000)?.matchSeconds).toBeCloseTo(180);
+    expect(liveTimeNow(s, START + 55_000)?.matchSeconds).toBeCloseTo(162);
   });
 
   it("saat farkı geciken mesajla geri gitmez; büyük düşüşte yenilenir", () => {
@@ -79,10 +79,10 @@ describe("canlı depo", () => {
   });
 
   it("açılmış gol saati duraklatır", () => {
-    // serverNow = START+60 sn, cihaz START → fark 60 sn; gol (30. maç sn) = 10. gerçek sn.
+    // serverNow = START+60 sn, cihaz START → fark 60 sn; gol (27. maç sn) = 10. gerçek sn.
     let s = applyLiveMessage(emptyLiveStore, { type: "state", state: state() }, START);
-    s = applyLiveMessage(s, { type: "events", events: [ev(0, 30, "goal")] }, START);
-    expect(liveTimeNow(s, START - 50_000)).toMatchObject({ goalPause: true });
+    s = applyLiveMessage(s, { type: "events", events: [ev(0, 27, "goal")] }, START);
+    expect(liveTimeNow(s, START - 49_999)).toMatchObject({ goalPause: true });
     expect(liveTimeNow(s, START - 50_000 + GOAL_PAUSE_MS + 1)?.goalPause).toBe(false);
   });
 

@@ -1,4 +1,4 @@
-import { MATCH_WATCH_MINUTES, type LiveSpeed, type MatchdaySpeed } from "@kagz/shared";
+import { watchMinutes, type LiveSpeed, type MatchdaySpeed } from "@kagz/shared";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,7 +20,7 @@ export const formatMatchday = (day: string) =>
 
 /** Seçilen hızda bir maçın gerçek süresi, gol duraklamaları hariç: "30 dk", "2 dk", "30 sn". */
 export function watchTime(speed: LiveSpeed): string {
-  const minutes = MATCH_WATCH_MINUTES / speed;
+  const minutes = watchMinutes(speed);
   return minutes >= 1 ? `${Math.round(minutes)} dk` : `${Math.round(minutes * 60)} sn`;
 }
 

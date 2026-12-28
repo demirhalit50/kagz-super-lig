@@ -471,6 +471,15 @@
 .landscape-stage-wide {
   display: flex;
 }
+/* Bilgisayarda tam ekran: sahne pencereyi doldurur (useStageFullscreen). */
+.stage-full .landscape-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  height: auto;
+  padding: 0.5rem;
+  background: var(--color-background);
+}
 @media (max-width: 767px), (max-height: 500px) {
   .landscape-stage {
     position: fixed;

@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { GOAL_PAUSE_MS, BASE_PLAYBACK_RATE } from "./live";
+import { GOAL_PAUSE_MS, playbackRate } from "./live";
 import { LiveRoundSchema, liveRoundState, liveStandingRows } from "./live-round";
 import type { StandingRow } from "./standings";
 
 const START = 1_000_000;
 /** 1x'te maç saniyesi `s`'ye varılan gerçek an (gol duraklamaları hariç). */
-const realAt = (s: number) => START + (s / BASE_PLAYBACK_RATE) * 1000;
+const realAt = (s: number) => START + (s / playbackRate(1)) * 1000;
 
 const events = [
   { type: "goal" as const, t: 600, side: "home" as const },

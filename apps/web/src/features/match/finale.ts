@@ -1,4 +1,4 @@
-import { BASE_PLAYBACK_RATE } from "@kagz/shared";
+import { playbackRate } from "@kagz/shared";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 /**
@@ -45,7 +45,7 @@ export function useFinaleClock(t: number, end: number | null, length: number): n
       // Sekme arkadayken biriken süre bir anda geçmesin.
       const dt = last === null ? 0 : Math.min(0.1, (now - last) / 1000);
       last = now;
-      value.current = Math.min(length, value.current + dt * BASE_PLAYBACK_RATE);
+      value.current = Math.min(length, value.current + dt * playbackRate(1));
       setExtra(value.current);
       if (value.current < length) raf = requestAnimationFrame(tick);
       else setPlaying(false);

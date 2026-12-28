@@ -6,6 +6,8 @@ import {
   type LiveFixtureOdds,
   type MatchLineups,
   type PlaceLiveBetBody,
+  GOAL_PAUSE_MS,
+  playbackRate,
 } from "@kagz/shared";
 import { eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
@@ -28,6 +30,10 @@ let D: TestClub;
 let E: TestClub;
 let f1: string;
 let f2: string;
+/** 1x yayında maçın bu saniyesine kadar geçen gerçek süre (gol duraklamalarıyla). */
+const realMs = (matchSeconds: number, goals: number) =>
+  Math.ceil((matchSeconds / playbackRate(1)) * 1000) + goals * GOAL_PAUSE_MS;
+
 let clock = new Date();
 let startedAt: Date;
 const cookies: Record<"A" | "D", string> = { A: "", D: "" };
@@ -42,8 +48,8 @@ const lineup = (ids: string[]) =>
   }));
 
 /**
- * Canlı maç: goller `[t, side]`. 1x hızda maç saniyesi = gerçek saniye × 3, her gol 2 sn durur.
- * Saat 20. dakikada: gerçekte 400 sn + 1 gol duraklaması.
+ * Canlı maç: goller `[t, side]`. 1x hızda maç saniyesi = gerçek saniye × 2,7 (`playbackRate`), her gol 2 sn durur.
+ * Saat 20. dakikanın sonunda, bir gol duraklamasıyla.
  */
 async function liveMatch(home: TestClub, away: TestClub, goals: [number, "home" | "away"][]) {
   const id = await addFixture(db, home.id, away.id, -10, "live");
@@ -92,7 +98,7 @@ describe.runIf(HAS_TEST_DB)("canlı iddia (gerçek veritabanı)", () => {
       TestClub,
       TestClub,
     ];
-    startedAt = new Date(clock.getTime() - 402_000);
+    startedAt = new Date(clock.getTime() - realMs(20 * 60 - 1, 1));
     // A 5'te ve 20:50'de (ekranın 50 sn ilerisinde) atar; B 33'te atar. Sonuç 2-1.
     f1 = await liveMatch(A, B, [
       [300, "home"],
@@ -211,8 +217,8 @@ describe.runIf(HAS_TEST_DB)("canlı iddia (gerçek veritabanı)", () => {
 
   it("80. dakikadan sonra kapanır", async () => {
     const saved = clock;
-    // 81. dakika: 81 × 60 / 3 sn + üç gol duraklaması.
-    clock = new Date(startedAt.getTime() + 1_626_000);
+    // 81. dakika, üç gol duraklamasıyla.
+    clock = new Date(startedAt.getTime() + realMs(81 * 60, 3));
     const f = fixtureOf(await board("D"), f1);
     expect(f.minute).toBeGreaterThanOrEqual(80);
     expect(f.open).toBe(false);

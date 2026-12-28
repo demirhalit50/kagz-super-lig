@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { formatMinute } from "@/lib/format";
 import { describeEvent } from "./commentary";
 import {
-  BASE_PLAYBACK_RATE,
+  playbackRate,
   SPEEDS,
   ballCarrier,
   computeLiveStats,
@@ -44,8 +44,8 @@ const ev = (p: Partial<MatchEvent>): MatchEvent => ({
 });
 
 describe("oynatma hızı", () => {
-  it("1x'te 90 dakikalık maç 30 dakikada biter, hızlar 1x ve 2x", () => {
-    expect((90 * 60) / BASE_PLAYBACK_RATE / 60).toBe(30);
+  it("1x'te 90 dakikalık maç yaklaşık 33 dakikada biter, hızlar 1x ve 2x", () => {
+    expect((90 * 60) / playbackRate(1) / 60).toBeCloseTo(33.33, 1);
     expect([...SPEEDS]).toEqual([1, 2]);
   });
 });
