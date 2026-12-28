@@ -99,10 +99,10 @@ describe.runIf(HAS_TEST_DB)("canlı iddia (gerçek veritabanı)", () => {
       TestClub,
     ];
     startedAt = new Date(clock.getTime() - realMs(20 * 60 - 1, 1));
-    // A 5'te ve 20:50'de (ekranın 50 sn ilerisinde) atar; B 33'te atar. Sonuç 2-1.
+    // A 5'te ve 20:20'de (ekranın 21 sn ilerisinde) atar; B 33'te atar. Sonuç 2-1.
     f1 = await liveMatch(A, B, [
       [300, "home"],
-      [1250, "home"],
+      [1220, "home"],
       [2000, "away"],
     ]);
     f2 = await liveMatch(C, E, []);
@@ -245,7 +245,7 @@ describe.runIf(HAS_TEST_DB)("canlı iddia (gerçek veritabanı)", () => {
       list.filter((b) => b.fixtureId === f1).map((b) => [`${b.market}:${b.pick}`, b]),
     );
     expect(byPick.get("result:1")).toMatchObject({ status: "won" });
-    // 20:50'deki gol fiyattaydı; sıradaki gol B'nin 33'teki golü.
+    // 20:20'deki gol fiyattaydı; sıradaki gol B'nin 33'teki golü.
     expect(byPick.get("nextGoal:away")).toMatchObject({ status: "won" });
     expect(byPick.get("totalGoals:under")).toMatchObject({ status: "lost", payout: 0 });
     expect(byPick.get("result:X")).toMatchObject({ status: "lost" });

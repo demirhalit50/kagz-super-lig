@@ -99,7 +99,7 @@ describe("canlı iddia (mock)", () => {
   });
 
   it("80. dakikadan sonra kapanır", async () => {
-    vi.useFakeTimers({ toFake: ["Date"], now: Date.parse(live.scheduledAt) + 28.5 * 60_000 });
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.parse(live.scheduledAt) + 31.5 * 60_000 });
     const f = await board();
     expect(f.minute).toBeGreaterThanOrEqual(80);
     expect(f.open).toBe(false);
