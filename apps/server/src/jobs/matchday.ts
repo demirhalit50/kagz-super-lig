@@ -399,7 +399,8 @@ async function engineConfig(db: Db, bigMatch: boolean): Promise<Partial<EngineCo
     moraleEffect: await getSetting(db, "morale.effect"),
     // Oyuncu değişikliği gerçek maçlarda açık.
     substitutions: true,
-    tacticalMovement: true,
+    // `tacticalMovement` bilerek kapalı: açıkken maç başına gol 2,77'den 1,85'e düşüyordu (600'er
+    // maç, 2026-12-28). Gol dengesi testleri bu yolu da ölçmeden açılmaz.
   };
 }
 
