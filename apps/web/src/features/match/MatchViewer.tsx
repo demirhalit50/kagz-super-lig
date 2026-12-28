@@ -5,7 +5,7 @@ import {
   type MatchEvent,
   type MatchReplay,
 } from "@kagz/shared";
-import { FastForward, Maximize, Pause, Play } from "lucide-react";
+import { FastForward, Maximize, Minimize, Pause, Play } from "lucide-react";
 import { MatchOpening, type OpeningData } from "./MatchOpening";
 import { useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,7 @@ import { formatMinute } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { enterLandscape } from "./landscape";
 import { MatchStage } from "./MatchStage";
+import { useStageFullscreen } from "./useStageFullscreen";
 import { SPEEDS, goalTimes } from "./replay";
 import { useReplayClock } from "./useReplayClock";
 
@@ -55,6 +56,7 @@ export function MatchViewer({
     [commentary],
   );
   const rootRef = useRef<HTMLDivElement>(null);
+  const fullscreen = useStageFullscreen(rootRef);
   // Kadrolar ve Diziliş panellerinde güç: iki kulübün herkese açık kadrosundan (bugünkü güç).
   const home = useClub(match.fixture.homeClubId);
   const away = useClub(match.fixture.awayClubId);
@@ -172,12 +174,10 @@ export function MatchViewer({
               <Button
                 variant="outline"
                 size="icon"
-                aria-label="Tam ekran"
-                onClick={() =>
-                  void enterLandscape(rootRef.current?.closest(".landscape-stage") ?? null)
-                }
+                aria-label={fullscreen.full ? "Tam ekrandan çık" : "Tam ekran"}
+                onClick={() => void fullscreen.toggle()}
               >
-                <Maximize />
+                {fullscreen.full ? <Minimize /> : <Maximize />}
               </Button>
             </div>
             <Timeline {...timeline} className="match-wide:hidden" />

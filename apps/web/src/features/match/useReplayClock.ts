@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BASE_PLAYBACK_RATE, GOAL_PAUSE_MS, type Speed } from "./replay";
+import { GOAL_PAUSE_MS, playbackRate, type Speed } from "./replay";
 
 /**
  * t anından `next`e ilerlerken aradan geçilen ilk gol saati (cur < g <= next). Yoksa null.
@@ -70,7 +70,7 @@ export function useReplayClock(duration: number, goals: number[] = [], startAt =
         setGoalHold(false);
       }
       const cur = tRef.current;
-      let next = Math.min(duration, cur + dt * BASE_PLAYBACK_RATE * speed);
+      let next = Math.min(duration, cur + dt * playbackRate(speed));
       const goal = firstGoalCrossed(goalsRef.current, cur, next);
       if (goal !== null) {
         next = goal;

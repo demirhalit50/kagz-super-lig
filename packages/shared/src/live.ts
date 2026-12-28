@@ -21,10 +21,21 @@ import {
  * Seyirci (maçın menajeri olmayan lig üyesi) izler ama hızı değiştiremez (Halit kararı).
  */
 
-/** 1x hızda maçın gerçek süresi (dakika). Bir yarı 15 dakika. */
-export const MATCH_WATCH_MINUTES = 30;
-/** 1x'te gerçek saniye başına maç saniyesi (90 dk / 30 dk = 3). */
-export const BASE_PLAYBACK_RATE = 90 / MATCH_WATCH_MINUTES;
+/** Hız birimi: 2x ve üstünde gerçek saniye başına maç saniyesi = bu × hız. */
+export const BASE_PLAYBACK_RATE = 3;
+/**
+ * 1x'in gerçek payı: hareketler daha net görünsün diye 1x yayın 0,9 hızda oynar (Burak isteği,
+ * 2026-12-28); ekranda yine "1x" yazar. Öteki hızlar değişmez.
+ */
+export const NORMAL_SPEED_FACTOR = 0.9;
+/** Bu hızda gerçek saniye başına maç saniyesi: 1x'te 2,7, 2x'te 6. */
+export function playbackRate(speed: number): number {
+  return BASE_PLAYBACK_RATE * (speed === 1 ? NORMAL_SPEED_FACTOR : speed);
+}
+/** Seçilen hızda 90 dakikanın gerçek süresi (dakika): 1x'te yaklaşık 33, 2x'te 15. */
+export function watchMinutes(speed: number): number {
+  return 90 / playbackRate(speed);
+}
 /** Her golde oynatmanın duracağı gerçek süre (ms); GAME_DESIGN: "yaklaşık 2 saniye". */
 export const GOAL_PAUSE_MS = 2000;
 /**
@@ -62,10 +73,7 @@ export type LiveSpeed = z.infer<typeof LiveSpeedSchema>;
  * 1x–5x: 30, 15x: 90, 30x: 180, 60x: 360.
  */
 export function liveLookaheadSeconds(speed: LiveSpeed): number {
-  return Math.max(
-    LIVE_LOOKAHEAD_MATCH_SECONDS,
-    BASE_PLAYBACK_RATE * speed * LIVE_LOOKAHEAD_REAL_SECONDS,
-  );
+  return Math.max(LIVE_LOOKAHEAD_MATCH_SECONDS, playbackRate(speed) * LIVE_LOOKAHEAD_REAL_SECONDS);
 }
 
 /** Hız değişikliği: başlangıçtan `realMs` sonra hız `speed` oldu. */
@@ -211,7 +219,7 @@ export function liveMatchTime(
     while (goal < goals.length && goals[goal]! < match) goal++;
     if (match >= end) return { matchSeconds: end, goalPause: false, finished: true };
 
-    const rate = (BASE_PLAYBACK_RATE * speed) / 1000; // maç saniyesi / gerçek ms
+    const rate = playbackRate(speed) / 1000; // maç saniyesi / gerçek ms
     const nextChange = clock.speedChanges[change]?.realMs ?? Infinity;
     const nextGoal = goals[goal];
     const stopAt = Math.min(nextGoal ?? Infinity, end);

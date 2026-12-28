@@ -35,7 +35,7 @@ const lastAudit = async () => (await api.getAuditLog({ query: { limit: 1 } })).e
 
 it("gün adı İstanbul'a göre, süre hıza göre", () => {
   expect(formatMatchday("2026-12-05")).toBe("5 Aralık Cumartesi");
-  expect(watchTime(1)).toBe("30 dk");
+  expect(watchTime(1)).toBe("33 dk");
   expect(watchTime(15)).toBe("2 dk");
   expect(watchTime(60)).toBe("30 sn");
 });

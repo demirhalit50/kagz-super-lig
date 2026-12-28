@@ -20,48 +20,50 @@ const at = (c: ReturnType<typeof clock>, realMs: number, goals: number[] = []) =
   liveMatchTime(c, realMs, goals);
 
 describe("ortak canlı saat", () => {
-  it("1x'te 90 dakika 30 gerçek dakika sürer", () => {
+  it("1x 0,9 hızda oynar: 90 dakika yaklaşık 33 gerçek dakika sürer; 2x değişmez", () => {
     expect(at(clock(), 0).matchSeconds).toBe(0);
-    expect(at(clock(), 15 * 60_000).matchSeconds).toBeCloseTo(2700);
-    const end = at(clock(), 30 * 60_000);
+    expect(at(clock(), 15 * 60_000).matchSeconds).toBeCloseTo(2430);
+    expect(at(clock(), 30 * 60_000).finished).toBe(false);
+    expect(at(clock([{ realMs: 0, speed: 2 }]), 60_000).matchSeconds).toBeCloseTo(360);
+    const end = at(clock(), 33.34 * 60_000);
     expect(end).toMatchObject({ matchSeconds: 5400, finished: true });
     expect(at(clock(), 60 * 60_000).matchSeconds).toBe(5400);
   });
 
-  it("2x'e geçince iki kat hızlanır, 1x'e dönünce yavaşlar", () => {
+  it("2x'e geçince hızlanır, 1x'e dönünce yavaşlar", () => {
     // 1. dakikada (gerçek) 2x, 3. dakikada 1x.
     const c = clock([
       { realMs: 60_000, speed: 2 },
       { realMs: 180_000, speed: 1 },
     ]);
-    expect(at(c, 60_000).matchSeconds).toBeCloseTo(180);
-    expect(at(c, 120_000).matchSeconds).toBeCloseTo(180 + 360);
-    expect(at(c, 180_000).matchSeconds).toBeCloseTo(180 + 720);
-    expect(at(c, 240_000).matchSeconds).toBeCloseTo(900 + 180);
+    expect(at(c, 60_000).matchSeconds).toBeCloseTo(162);
+    expect(at(c, 120_000).matchSeconds).toBeCloseTo(162 + 360);
+    expect(at(c, 180_000).matchSeconds).toBeCloseTo(162 + 720);
+    expect(at(c, 240_000).matchSeconds).toBeCloseTo(882 + 162);
   });
 
   it("her golde GOAL_PAUSE_MS durur, sonra kaldığı yerden devam eder", () => {
-    const goals = [300]; // 300. maç saniyesi = 100. gerçek saniye (1x)
-    expect(at(clock(), 100_000, goals)).toMatchObject({ matchSeconds: 300, goalPause: true });
+    const goals = [270]; // 270. maç saniyesi = 100. gerçek saniye (1x)
+    expect(at(clock(), 100_001, goals)).toMatchObject({ matchSeconds: 270, goalPause: true });
     expect(at(clock(), 100_000 + GOAL_PAUSE_MS - 1, goals)).toMatchObject({
-      matchSeconds: 300,
+      matchSeconds: 270,
       goalPause: true,
     });
     const after = at(clock(), 100_000 + GOAL_PAUSE_MS + 1000, goals);
     expect(after.goalPause).toBe(false);
-    expect(after.matchSeconds).toBeCloseTo(303);
+    expect(after.matchSeconds).toBeCloseTo(272.7);
   });
 
   it("aynı anda iki gol: iki duraklama arka arkaya", () => {
-    const goals = [300, 300];
+    const goals = [270, 270];
     expect(at(clock(), 100_000 + GOAL_PAUSE_MS + 10, goals).goalPause).toBe(true);
-    expect(at(clock(), 100_000 + 2 * GOAL_PAUSE_MS + 1000, goals).matchSeconds).toBeCloseTo(303);
+    expect(at(clock(), 100_000 + 2 * GOAL_PAUSE_MS + 1000, goals).matchSeconds).toBeCloseTo(272.7);
   });
 
   it("duraklama sırasında hız değişirse duraklama bitince yeni hız geçerli", () => {
     const c = clock([{ realMs: 101_000, speed: 2 }]);
-    const r = at(c, 100_000 + GOAL_PAUSE_MS + 1000, [300]);
-    expect(r.matchSeconds).toBeCloseTo(306);
+    const r = at(c, 100_000 + GOAL_PAUSE_MS + 1000, [270]);
+    expect(r.matchSeconds).toBeCloseTo(276);
   });
 
   it("istemci ve sunucu aynı girdiyle aynı sonucu verir (deterministik)", () => {
@@ -106,20 +108,20 @@ describe("hızlı yayın", () => {
 
   it("önden gönderilen an hızla ilerler, hız düşünce geri gelmez", () => {
     // 1x: saat + 30.
-    expect(liveRevealedSeconds(clock(), 60_000, [])).toBeCloseTo(180 + 30);
+    expect(liveRevealedSeconds(clock(), 60_000, [])).toBeCloseTo(162 + 30);
     // Başlamadan önce başlangıçtaki hız geçerli.
     expect(liveRevealedSeconds(clock([{ realMs: 0, speed: 60 }]), -5000, [])).toBe(360);
-    // 10. sn'de 60x (saat 30), 12. sn'de 1x'e dönüş (saat 30 + 360 = 390): 60x'te 390 + 360'a
+    // 10. sn'de 60x (saat 27), 12. sn'de 1x'e dönüş (saat 27 + 360 = 387): 60x'te 387 + 360'a
     // kadar gönderilmişti; 1x'te saat oraya varana kadar bu an kalır.
     const c = clock([
       { realMs: 10_000, speed: 60 },
       { realMs: 12_000, speed: 1 },
     ]);
-    expect(liveRevealedSeconds(c, 11_000, [])).toBeCloseTo(30 + 180 + 360);
-    expect(liveRevealedSeconds(c, 12_000, [])).toBeCloseTo(390 + 360);
-    expect(liveRevealedSeconds(c, 20_000, [])).toBeCloseTo(390 + 360);
-    // 1x'te saat 390'dan 720'yi geçince (110 gerçek sn sonra) yine saat + 30.
-    expect(liveRevealedSeconds(c, 12_000 + 120_000, [])).toBeCloseTo(390 + 360 + 30);
+    expect(liveRevealedSeconds(c, 11_000, [])).toBeCloseTo(27 + 180 + 360);
+    expect(liveRevealedSeconds(c, 12_000, [])).toBeCloseTo(387 + 360);
+    expect(liveRevealedSeconds(c, 20_000, [])).toBeCloseTo(387 + 360);
+    // 1x'te saat 387'den 717'yi geçince (yaklaşık 122 gerçek sn sonra) yine saat + 30.
+    expect(liveRevealedSeconds(c, 12_000 + 140_000, [])).toBeCloseTo(387 + 378 + 30);
   });
 });
 

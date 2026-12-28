@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { PositionFrame } from "@kagz/shared";
@@ -7,6 +8,7 @@ import { fixtures, matchDetail, matchReplay } from "@/mocks/data";
 import { enterLandscape } from "./landscape";
 import { MatchStage } from "./MatchStage";
 import { ballTrail, mirrorTrail } from "./replay";
+import { useStageFullscreen } from "./useStageFullscreen";
 import { dotScale, stageLayout, type StageLayout } from "./stage-layout";
 
 const layout = vi.hoisted(() => ({ current: { mode: "tall" } as StageLayout }));
@@ -194,5 +196,39 @@ describe("yatay kilit tutmazsa", () => {
     const wide = stub(() => Promise.reject(new Error("NotSupportedError")), false);
     await enterLandscape(wide.el);
     expect(wide.exit).not.toHaveBeenCalled();
+  });
+});
+
+describe("bilgisayarda tam ekran", () => {
+  function Stage() {
+    const ref = useRef<HTMLDivElement>(null);
+    const { full, toggle } = useStageFullscreen(ref);
+    return (
+      <div ref={ref}>
+        <button onClick={() => void toggle()}>{full ? "çık" : "gir"}</button>
+      </div>
+    );
+  }
+  const filled = () => document.documentElement.classList.contains("stage-full");
+
+  it("düğme sahneyi pencereye yayar; tekrar basınca, Esc'le ve sayfadan çıkınca eski hâline döner", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    Object.defineProperty(document, "fullscreenElement", { configurable: true, get: () => null });
+    const view = render(<Stage />);
+    fireEvent.click(screen.getByText("gir"));
+    expect(await screen.findByText("çık")).toBeInTheDocument();
+    expect(filled()).toBe(true);
+    fireEvent.click(screen.getByText("çık"));
+    expect(await screen.findByText("gir")).toBeInTheDocument();
+    expect(filled()).toBe(false);
+
+    fireEvent.click(screen.getByText("gir"));
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(await screen.findByText("gir")).toBeInTheDocument();
+    expect(filled()).toBe(false);
+
+    fireEvent.click(screen.getByText("gir"));
+    view.unmount();
+    expect(filled()).toBe(false);
   });
 });

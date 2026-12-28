@@ -177,7 +177,7 @@ export function sendOut(path: DrivenShot, over: boolean) {
   path.over = Math.max(-1.5, Math.min(7, fall));
 }
 
-// 1× yayında bir gerçek saniye üç maç saniyesidir. İki çizim arasında
+// 1× yayında bir gerçek saniye yaklaşık üç (2,7) maç saniyesidir. İki çizim arasında
 // temasın tamamı atlanırsa yalnız 3D görünümde bir kareyi temasa ayır.
 // Gecikme kaleciye/bloka varmadan söner. Geri sarma ve aramada geçmiş
 // kullanılmaz. Zamanında çizilmiş karelerin saatine dokunma.

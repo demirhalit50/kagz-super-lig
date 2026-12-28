@@ -6,16 +6,16 @@ import {
   type ShotPowers,
 } from "@kagz/shared";
 import { useMutation } from "@tanstack/react-query";
-import { Maximize } from "lucide-react";
+import { Maximize, Minimize } from "lucide-react";
 import { MatchOpening, type OpeningData } from "./MatchOpening";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { useClub } from "@/hooks/queries";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { enterLandscape } from "./landscape";
 import { requestSecondsLeft, speedControlView, type LiveStore } from "./live-store";
 import { MatchStage } from "./MatchStage";
+import { useStageFullscreen } from "./useStageFullscreen";
 import { LiveAdvice } from "./LiveAdvice";
 import { LiveInjuryAlert } from "./LiveInjuryAlert";
 import { LiveRoundPanel } from "./LiveRoundPanel";
@@ -52,6 +52,7 @@ export function LiveMatchViewer({
   actions,
 }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
+  const fullscreen = useStageFullscreen(rootRef);
   const { store, reconnecting, applyState } = useLiveMatch(fixtureId);
   const time = useLiveClock(store);
   const state = store.state;
@@ -137,12 +138,10 @@ export function LiveMatchViewer({
               variant="outline"
               size="icon"
               className={actions ? undefined : "ml-auto"}
-              aria-label="Tam ekran"
-              onClick={() =>
-                void enterLandscape(rootRef.current?.closest(".landscape-stage") ?? null)
-              }
+              aria-label={fullscreen.full ? "Tam ekrandan çık" : "Tam ekran"}
+              onClick={() => void fullscreen.toggle()}
             >
-              <Maximize />
+              {fullscreen.full ? <Minimize /> : <Maximize />}
             </Button>
             {state && state.role !== "spectator" && state.phase === "live" && time && (
               <LiveInjuryAlert
