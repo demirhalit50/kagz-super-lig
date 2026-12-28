@@ -196,6 +196,8 @@ describe.runIf(HAS_TEST_DB)("maç günü işi (gerçek veritabanı)", () => {
     expect(replayVerification({ ...packet, seed: `${packet.seed}x` }).ok).toBe(false);
 
     // Vuruş tipi (GAME_DESIGN › Vuruş tipi): oranlar girdiyle dondurulur, her şut olayında tip var.
+    // Gol ortalamasını düşüren deneysel karar yolu gerçek maçlarda kapalıdır.
+    expect(packet.input.config.tacticalMovement).toBeUndefined();
     expect(packet.input.config.aerialShots).toEqual(DEFAULT_ENGINE_CONFIG.aerialShots);
     // Kaptan ve kişilik (GAME_DESIGN › Vurucular ve kaptan, Kişilik maçta): ayarlar ve her
     // oyuncunun kişiliği girdiyle dondurulur; sıradan lig maçı büyük maç değildir (hırslı artısı 0).
