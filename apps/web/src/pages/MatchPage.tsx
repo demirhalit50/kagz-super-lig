@@ -250,11 +250,14 @@ export function MatchPage() {
                                 <LiveBetButton fixtureId={match.data.fixture.id} layout="bar" />
                               )}
                               {manager && myClub.data && (
-                                <LiveTacticButton
-                                  fixtureId={match.data.fixture.id}
-                                  players={myClub.data.players}
-                                  layout="bar"
-                                />
+                                <>
+                                  <LiveSubButton layout="bar" />
+                                  <LiveTacticButton
+                                    fixtureId={match.data.fixture.id}
+                                    players={myClub.data.players}
+                                    layout="bar"
+                                  />
+                                </>
                               )}
                             </>
                           }

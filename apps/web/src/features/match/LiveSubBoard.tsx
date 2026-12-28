@@ -1,7 +1,9 @@
 import {
   CONDITION_WARNING_BELOW,
   FORMATION_LAYOUTS,
+  FORMATIONS,
   POSITION_LABELS,
+  slotAbility,
   type PlayerPublic,
 } from "@kagz/shared";
 import { ArrowLeftRight, X } from "lucide-react";
@@ -9,7 +11,7 @@ import { useState, type DragEvent } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PitchLines } from "@/features/tactic/LineupEditor";
-import { spotOf, swap } from "@/features/tactic/lineup-editor";
+import { changeFormation, spotOf, swap } from "@/features/tactic/lineup-editor";
 import { cn } from "@/lib/utils";
 import { LoadingList } from "@/pages/common";
 import {
@@ -17,9 +19,10 @@ import {
   LiveTacticStatusLine,
   QueuedSubs,
   useLiveTacticDraft,
+  type LiveTacticDraft,
 } from "./LiveTactic";
 import { ratingTone } from "./report";
-import { stageButtonClass } from "./stage-button";
+import { stageButtonClass, type StageButtonLayout } from "./stage-button";
 import { AbilityBadge } from "@/components/AbilityBadge";
 
 const DRAG_TYPE = "application/x-kagz-live-sub";
@@ -27,8 +30,10 @@ type Pick = { kind: "pitch" | "bench"; id: string };
 
 /**
  * Canlı maçta oyuncu değişikliği (Halit isteği, 2026-12-04): iki ayrı pencere, sahadakiler saha
- * görselinde dizilişiyle, yedekler liste olarak. Sahadaki bir oyuncuya ve bir yedeğe dokunup
- * "Değiştir" ile sıraya alınır; masaüstünde biri diğerinin üstüne sürüklenebilir. Sıradakiler
+ * görselinde dizilişiyle, yedekler liste olarak. Sahadaki bir oyuncuya ve bir yedeğe dokununca
+ * değişiklik sıraya girer (onay adımı yok, geri alınabilir); çıkacak oyuncu seçilince yedekler o
+ * yuvaya uygunluğa göre dizilir. Diziliş aynı ekrandaki düğmelerden değişir (Burak isteği,
+ * 2026-12-28). Masaüstünde biri diğerinin üstüne sürüklenebilir. Sıradakiler
  * "Taktik" penceresindeki değişikliklerle birlikte tek seferde gönderilir.
  * Sahadaki iki oyuncuya art arda dokununca yer değiştirirler; seçili oyuncu boş yuvaya (kırmızı
  * kartla boşalan yer) da taşınabilir. Yer değiştirmek değişiklik hakkı harcamaz; kaleci kalede
@@ -73,6 +78,9 @@ export function LiveSubBoard({ arrangement }: { arrangement: "column" | "row" })
     return true;
   };
   const pick = (p: Pick) => {
+    // İkinci dokunuş değişikliği tamamlar.
+    if (canSub && p.kind === "pitch" && inId) return confirm(p.id, inId);
+    if (canSub && p.kind === "bench" && outId) return confirm(outId, p.id);
     if (p.kind === "pitch") {
       if (outId && outId !== p.id && moveTo(outId, draft.slots.indexOf(p.id))) return;
       setOut(outId === p.id ? null : p.id);
@@ -103,22 +111,29 @@ export function LiveSubBoard({ arrangement }: { arrangement: "column" | "row" })
         }
       : {};
 
+  // Çıkacak oyuncu seçiliyken yedekler onun yuvasındaki güce göre dizilir: en uygun en üstte.
+  const slotIndex = outId ? draft.slots.indexOf(outId) : -1;
+  const slotPosition = layout[slotIndex]?.position;
+  const fit = (id: string) => {
+    const p = byId.get(id);
+    return p && slotPosition ? slotAbility(p, slotPosition) : 0;
+  };
+  const benchOrder = slotPosition ? [...draft.bench].sort((a, b) => fit(b) - fit(a)) : draft.bench;
+
   const subsPossible = subsLeft > 0 && draft.bench.length > 0;
   const hint = !status.open
     ? null
-    : outId && inId
-      ? null
-      : outId
-        ? subsPossible
-          ? "Girecek yedeğe, yer değiştireceği oyuncuya ya da boş yuvaya dokun."
-          : "Yer değiştireceği oyuncuya ya da boş yuvaya dokun."
-        : inId
-          ? "Şimdi çıkacak oyuncuya dokun."
-          : subsLeft <= 0
-            ? "Oyuncu değişikliği hakkın kalmadı. Yer değiştirmek için sahada iki oyuncuya dokun."
-            : draft.bench.length === 0
-              ? "Oyuna girebilecek yedek kalmadı. Yer değiştirmek için sahada iki oyuncuya dokun."
-              : "Sahadan çıkacak oyuncuya, sonra girecek yedeğe dokun. Yer değiştirmek için sahada iki oyuncuya dokun.";
+    : outId
+      ? subsPossible
+        ? "Girecek yedeğe dokun. Yer değiştirmek için sahadaki başka oyuncuya dokun."
+        : "Yer değiştireceği oyuncuya ya da boş yuvaya dokun."
+      : inId
+        ? "Çıkacak oyuncuya dokun."
+        : subsLeft <= 0
+          ? "Oyuncu değişikliği hakkın kalmadı. Yer değiştirmek için sahada iki oyuncuya dokun."
+          : draft.bench.length === 0
+            ? "Oyuna girebilecek yedek kalmadı. Yer değiştirmek için sahada iki oyuncuya dokun."
+            : "Önce çıkacak oyuncuya, sonra girecek yedeğe dokun.";
 
   const row = arrangement === "row";
   const pitchWindow = (
@@ -127,7 +142,7 @@ export function LiveSubBoard({ arrangement }: { arrangement: "column" | "row" })
       className={cn(
         "flex flex-col gap-2 rounded-lg border border-border bg-surface p-2",
         // Telefonda (yatay) pencere yüksekliğe sığar, genişliği orandan gelir.
-        row && "aspect-[68/82] h-full shrink-0",
+        row && "aspect-[68/82] h-full max-h-[500px] shrink-0",
       )}
     >
       <h3 className="text-sm font-semibold">
@@ -231,7 +246,7 @@ export function LiveSubBoard({ arrangement }: { arrangement: "column" | "row" })
       aria-label="Yedekler"
       className={cn(
         "flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-surface p-2",
-        row && "min-h-0 flex-1 overflow-y-auto",
+        row && "shrink-0",
       )}
     >
       <h3 className="text-sm font-semibold">
@@ -241,7 +256,7 @@ export function LiveSubBoard({ arrangement }: { arrangement: "column" | "row" })
         <p className="text-xs text-muted">Yedek kalmadı.</p>
       ) : (
         <ul className="flex flex-col gap-1">
-          {draft.bench.map((id) => {
+          {benchOrder.map((id) => {
             const p = byId.get(id);
             if (!p) return null;
             return (
@@ -261,39 +276,26 @@ export function LiveSubBoard({ arrangement }: { arrangement: "column" | "row" })
       )}
     </section>
   );
-  const actions = (
-    <>
-      {hint && (
-        <p className="text-xs text-muted" aria-live="polite">
-          {hint}
-        </p>
-      )}
-      {canSub && outId && inId && (
-        <div className="flex items-center gap-2 rounded-md border border-warning p-2 text-sm">
-          <span className="min-w-0 flex-1">
-            <span className="text-danger">↓ {name(outId)}</span>{" "}
-            <span className="text-success">↑ {name(inId)}</span>
-          </span>
-          <Button variant="ghost" size="icon" aria-label="Seçimi bırak" onClick={clear}>
-            <X />
-          </Button>
-          <Button onClick={() => confirm(outId, inId)}>Değiştir</Button>
-        </div>
-      )}
-      {subs.length > 0 && <QueuedSubs form={form} name={name} />}
-      <LiveTacticSendBar form={form} />
-    </>
+  const hintLine = hint && (
+    <p className="text-sm" aria-live="polite">
+      {hint}
+    </p>
   );
+  const queue = subs.length > 0 && <QueuedSubs form={form} name={name} />;
 
   // Geniş ekranda alt alta; telefonda saha solda tam yükseklikte, gerisi sağ sütunda.
   if (row) {
     return (
       <div className="flex min-h-0 flex-1 gap-3">
         {pitchWindow}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
-          <LiveTacticStatusLine status={status} compact />
+        {/* Sütun bütün olarak kayar; gönder satırı hep altta görünür. */}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-y-auto">
+          {queue}
+          {hintLine}
           {benchWindow}
-          {actions}
+          <LiveTacticStatusLine status={status} compact />
+          <div className="flex-1" aria-hidden />
+          <LiveTacticSendBar form={form} />
         </div>
       </div>
     );
@@ -301,9 +303,45 @@ export function LiveSubBoard({ arrangement }: { arrangement: "column" | "row" })
   return (
     <div className="flex flex-col gap-3">
       <LiveTacticStatusLine status={status} compact />
+      <FormationStrip form={form} />
       {pitchWindow}
+      {hintLine}
+      {queue}
       {benchWindow}
-      {actions}
+      <LiveTacticSendBar form={form} />
+    </div>
+  );
+}
+
+/** Diziliş düğmeleri: dokununca sahadaki yerleşim hemen değişir, gönderene kadar geri alınabilir. */
+function FormationStrip({ form, className }: { form: LiveTacticDraft; className?: string }) {
+  const { draft, status, players } = form;
+  const disabled = !status.open || form.send.isPending;
+  // Sahadaki diziliş hep ilk sırada: listeyi kaydırınca da dönülecek yer bellidir.
+  const list = [status.formation, ...FORMATIONS.filter((f) => f !== status.formation)];
+  return (
+    <div
+      role="group"
+      aria-label="Diziliş"
+      className={cn("flex min-w-0 shrink-0 gap-1.5 overflow-x-auto pb-1", className)}
+    >
+      {list.map((f) => (
+        <button
+          key={f}
+          type="button"
+          disabled={disabled}
+          aria-pressed={draft.formation === f}
+          onClick={() => form.setDraft(changeFormation(draft, f, players))}
+          className={cn(
+            "min-h-11 shrink-0 rounded-md border px-3 font-display text-sm font-bold whitespace-nowrap tabular-nums disabled:opacity-60",
+            draft.formation === f
+              ? "border-home bg-home text-white"
+              : "border-border bg-surface hover:bg-surface-2",
+          )}
+        >
+          {f}
+        </button>
+      ))}
     </div>
   );
 }
@@ -405,7 +443,7 @@ function BenchRow({
  * Telefonda (sahne tam ekranken) yan sütundaki "Değişiklik" düğmesi: iki pencere soldan açılan
  * panelde yan yana görünür.
  */
-export function LiveSubButton() {
+export function LiveSubButton({ layout = "stage" }: { layout?: StageButtonLayout }) {
   const form = useLiveTacticDraft();
   const [open, setOpen] = useState(false);
   if (!form) return null;
@@ -415,7 +453,7 @@ export function LiveSubButton() {
         type="button"
         aria-label="Oyuncu değişikliği"
         onClick={() => setOpen(true)}
-        className={stageButtonClass("stage")}
+        className={stageButtonClass(layout)}
       >
         <ArrowLeftRight className="size-4" aria-hidden />
         Değişiklik
@@ -433,8 +471,9 @@ export function LiveSubButton() {
             aria-label="Oyuncu değişikliği"
             className="drawer-left relative flex h-full w-full max-w-3xl flex-col gap-2 overflow-hidden border-r border-border bg-background p-3"
           >
-            <div className="flex shrink-0 items-center justify-between">
-              <h2 className="font-display text-lg font-bold">Oyuncu değişikliği</h2>
+            <div className="flex shrink-0 items-center gap-3">
+              <h2 className="font-display text-lg font-bold max-sm:sr-only">Değişiklik</h2>
+              <FormationStrip form={form} className="flex-1 shrink pb-0" />
               <Button variant="ghost" size="icon" aria-label="Kapat" onClick={() => setOpen(false)}>
                 <X />
               </Button>

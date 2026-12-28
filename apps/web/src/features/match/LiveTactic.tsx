@@ -203,8 +203,57 @@ export function useLiveTacticDraft(): LiveTacticDraft | null {
 const statusKey = (s: LiveTacticStatus) =>
   [s.applied.length, s.pending?.minute, s.substitutions.used, s.sentOff.length].join();
 
+/**
+ * Menajer değişiklik hazırlarken kırmızı kart ya da zorunlu değişiklik olursa hazırladıkları
+ * silinmez: hâlâ yapılabilen oyuncu değişiklikleri, diziliş ve talimatlar yeni hâle taşınır. Kendi
+ * gönderdiği değişiklik sıraya ya da devreye girince taslak sıfırlanır.
+ */
+function carryDraft(
+  old: LocalDraft,
+  status: LiveTacticStatus,
+  players: PlayerPublic[],
+): LocalDraft {
+  const applied = status.applied.length;
+  const fresh: LocalDraft = {
+    key: statusKey(status),
+    applied,
+    base: status,
+    draft: draftFromStatus(status),
+    subs: [],
+  };
+  if (!old.draft || !old.base || status.pending || old.base.pending || old.applied !== applied)
+    return fresh;
+  if (!buildChange(old.base, old.draft, old.subs)) return fresh;
+  let next: LocalDraft = {
+    ...fresh,
+    draft: {
+      ...fresh.draft!,
+      rest: {
+        ...fresh.draft!.rest,
+        instructions: old.draft.rest.instructions,
+        playerInstructions: (old.draft.rest.playerInstructions ?? []).filter((p) =>
+          status.lineup.some((s) => s.playerId === p.playerId),
+        ),
+      },
+    },
+  };
+  let left = status.substitutions.max - status.substitutions.used;
+  for (const s of old.subs) {
+    const possible =
+      status.lineup.some((l) => l.playerId === s.outPlayerId) &&
+      status.bench.includes(s.inPlayerId);
+    if (!possible || left <= 0) continue;
+    next = withSub(next, s.outPlayerId, s.inPlayerId);
+    left--;
+  }
+  return { ...next, draft: changeFormation(next.draft!, old.draft.formation, players) };
+}
+
 interface LocalDraft {
   key: string;
+  /** Taslağın kurulduğu durum ve o andaki devreye girmiş değişiklik sayısı. */
+  applied?: number;
+  base?: LiveTacticStatus;
   draft: LineupDraft | null;
   subs: LiveSubstitution[];
 }
@@ -265,7 +314,7 @@ export function LiveTacticProvider({
   const [local, setLocal] = useState<LocalDraft>({ key: "", draft: null, subs: [] });
   let cur = local;
   if (status && local.key !== statusKey(status)) {
-    cur = { key: statusKey(status), draft: draftFromStatus(status), subs: [] };
+    cur = carryDraft(local, status, players);
     setLocal(cur);
   }
 
@@ -415,8 +464,7 @@ function LiveTacticForm({ form }: { form: LiveTacticDraft }) {
           </h3>
           {subs.length > 0 && <QueuedSubs form={form} name={name} />}
           <p className="text-sm text-muted">
-            Değişikliği saha görselinden yap: geniş ekranda sahnenin solunda, telefonda{" "}
-            <strong>Değişiklik</strong> düğmesiyle açılır. Burada yaptığın taktik değişikliğiyle
+            Oyuncu ve diziliş değişikliği <strong>Değişiklik</strong> düğmesinde. Buradakilerle
             birlikte tek seferde gönderilir.
           </p>
         </section>
