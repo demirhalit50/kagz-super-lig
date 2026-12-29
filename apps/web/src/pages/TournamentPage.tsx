@@ -1,4 +1,11 @@
-import { ApiRequestError, type Club, type Tournament } from "@kagz/shared";
+import {
+  ApiRequestError,
+  TOURNAMENT_MAX_PARTICIPANTS,
+  TOURNAMENT_MIN_ENTRANTS,
+  type Club,
+  type Tournament,
+  type TournamentSummary,
+} from "@kagz/shared";
 import { ChevronRight } from "lucide-react";
 import { Link, useParams } from "react-router";
 import { ClubBadge } from "@/components/ClubBadge";
@@ -46,9 +53,11 @@ export function TournamentPage() {
       ) : (
         <>
           <p className="text-sm text-muted">
-            Her Salı 21:00, isteyenlerin katıldığı hızlı eleme. 4–7 katılımda 4, 8 ve üstünde 8
-            kulüp. Maçlar {overview.data.rules.speed}x hızda, beraberlikte doğrudan penaltı.
-            Şampiyona {overview.data.rules.prizeWinner.toLocaleString("tr-TR")}, finaliste{" "}
+            Her Salı 21:00, isteyenlerin katıldığı hızlı eleme; en az {TOURNAMENT_MIN_ENTRANTS}, en
+            çok {TOURNAMENT_MAX_PARTICIPANTS} kulüp. Sayı tekse tek kalan ligdeki bir botla oynar;
+            bot yoksa kurayla biri üst tura çıkar. Maçlar {overview.data.rules.speed}x hızda,
+            beraberlikte doğrudan penaltı. Şampiyona{" "}
+            {overview.data.rules.prizeWinner.toLocaleString("tr-TR")}, finaliste{" "}
             {overview.data.rules.prizeFinalist.toLocaleString("tr-TR")} jeton. Lig sayılarına,
             kondisyona ve sakatlığa etkisi yok.
           </p>
@@ -196,8 +205,10 @@ function TournamentView({
             })}
           </ul>
         )}
-        {open && t.entrants.length < 4 && (
-          <p className="text-xs text-muted">En az 4 kulüp katılırsa oynanır.</p>
+        {open && t.entrants.length < TOURNAMENT_MIN_ENTRANTS && (
+          <p className="text-xs text-muted">
+            En az {TOURNAMENT_MIN_ENTRANTS} kulüp katılırsa oynanır.
+          </p>
         )}
       </div>
 
@@ -208,19 +219,14 @@ function TournamentView({
   );
 }
 
-function History({
-  rows,
-  clubs,
-}: {
-  rows: { id: string; startsAt: string; championClubId: string | null; size: number | null }[];
-  clubs: Map<string, Club>;
-}) {
+function History({ rows, clubs }: { rows: TournamentSummary[]; clubs: Map<string, Club> }) {
   if (rows.length === 0) return null;
   return (
     <section aria-label="Geçmiş turnuvalar" className="flex flex-col gap-2">
       <h2 className={sectionTitle}>Geçmiş</h2>
       <ul className="flex flex-col gap-1" aria-label="Geçmiş turnuvalar">
         {rows.map((r) => {
+          const count = r.participantCount ?? r.size;
           const champ = r.championClubId ? clubs.get(r.championClubId) : undefined;
           return (
             <li key={r.id}>
@@ -233,7 +239,7 @@ function History({
                   {champ && <ClubBadge club={champ} size="sm" />}
                   <span className="truncate">{champ?.shortName ?? "—"}</span>
                 </span>
-                <span className="text-xs text-muted">{r.size ? `${r.size} kulüp` : ""}</span>
+                <span className="text-xs text-muted">{count ? `${count} kulüp` : ""}</span>
                 <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
               </Link>
             </li>

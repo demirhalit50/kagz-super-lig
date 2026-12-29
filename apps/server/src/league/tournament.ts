@@ -27,13 +27,14 @@ import {
 } from "../db/schema";
 import { walletTransactions } from "../db/schema-social";
 import { generateMatchSeed, hashSeed } from "../domain/commit-reveal";
-import { drawTournament } from "../domain/tournament-draw";
+import { drawTournament, pairRound, tournamentDrawSeed } from "../domain/tournament-draw";
 import { HttpError, notFound } from "../http/errors";
 import { getSetting } from "../settings/service";
 import { ensureStart } from "../social/betting";
 import { SYSTEM_NEWS_AUTHOR } from "./big-moments";
 import { official } from "./competition";
 import { dayIn } from "./season-redraw";
+import { seasonClubIds } from "./service";
 
 /**
  * Salı Turnuvası (GAME_DESIGN › Lig ve sezon yapısı › Salı Turnuvası; sözleşme ve kurallar shared
@@ -137,6 +138,17 @@ async function nextSlot(db: Db, now: Date): Promise<{ season: number; startsAt: 
 /** Turnuvaya katılabilen kulüp: ligde (çöpte değil), menajerli, bot değil. */
 const eligibleClub = () => and(activeClub(), eq(clubs.isBot, false), isNotNull(clubs.ownerUserId));
 
+/** Tek kalana rakip olabilen botlar: o sezon ligde oynayan (çöpte olmayan) bot kulüpler. */
+async function leagueBots(tx: Db, season: number): Promise<string[]> {
+  const playing = await seasonClubIds(tx, season);
+  if (playing.length === 0) return [];
+  const rows = await tx
+    .select({ id: clubs.id })
+    .from(clubs)
+    .where(and(activeClub(), eq(clubs.isBot, true), inArray(clubs.id, playing)));
+  return rows.map((r) => r.id);
+}
+
 const lockTournament = (tx: Db, id: string) =>
   tx.execute(sql`select id from tournaments where id = ${id} for update`);
 
@@ -199,7 +211,7 @@ async function lastPlayedAt(tx: Db, clubIds: readonly string[]): Promise<Map<str
 
 /**
  * Kayıt kapanınca: turnuva oynanabiliyorsa kura çekilir ve ilk turun maçları yazılır; oynanamıyorsa
- * (sezon bitti, o gün resmi maç var, 4'ten az kulüp) iptal edilir. Kura tohumu açıklanır ve işlem
+ * (sezon bitti, o gün resmi maç var, 3'ten az kulüp) iptal edilir. Kura tohumu açıklanır ve işlem
  * kaydına yazılır.
  */
 async function closeEntries(db: Db, id: string, now: Date): Promise<"drawn" | "cancelled" | null> {
@@ -258,11 +270,13 @@ async function closeEntries(db: Db, id: string, now: Date): Promise<"drawn" | "c
     });
     if (!draw) return cancel("tooFew", entrantIds);
 
-    const pairs: [string, string][] = [];
-    for (let i = 0; i + 1 < draw.order.length; i += 2) {
-      pairs.push([draw.order[i]!, draw.order[i + 1]!]);
-    }
-    await insertTies(tx, { id, season: season.season }, 0, pairs, row.startsAt);
+    const first = pairRound({
+      drawSeed: draw.drawSeed,
+      participants: draw.order,
+      played: [],
+      bots: await leagueBots(tx, season.season),
+    });
+    await insertTies(tx, { id, season: season.season }, 0, first.pairs, row.startsAt);
     await tx
       .update(tournaments)
       .set({
@@ -290,6 +304,8 @@ async function closeEntries(db: Db, id: string, now: Date): Promise<"drawn" | "c
         size: draw.size,
         order: draw.order,
         left: draw.left,
+        ...(first.bot ? { bot: first.bot } : {}),
+        ...(first.bye ? { bye: first.bye } : {}),
       },
     });
     return "drawn" as const;
@@ -402,19 +418,35 @@ export async function recordTournamentResult(
     .set({ winnerClubId: winner })
     .where(eq(tournamentTies.id, tie.id));
 
-  const roundTies = await tx
-    .select()
+  const ties = await tx
+    .select({
+      round: tournamentTies.round,
+      winnerClubId: tournamentTies.winnerClubId,
+      homeClubId: fixtures.homeClubId,
+      awayClubId: fixtures.awayClubId,
+    })
     .from(tournamentTies)
-    .where(and(eq(tournamentTies.tournamentId, tournament.id), eq(tournamentTies.round, tie.round)))
-    .orderBy(asc(tournamentTies.slot));
-  if (roundTies.some((t) => t.winnerClubId === null)) return;
+    .innerJoin(fixtures, eq(fixtures.id, tournamentTies.fixtureId))
+    .where(eq(tournamentTies.tournamentId, tournament.id))
+    .orderBy(asc(tournamentTies.round), asc(tournamentTies.slot));
+  if (ties.some((t) => t.round === tie.round && t.winnerClubId === null)) return;
 
   const final = tie.round === tournamentRounds(tournament.size).length - 1;
   if (!final) {
-    const pairs: [string, string][] = [];
-    for (let i = 0; i + 1 < roundTies.length; i += 2) {
-      pairs.push([roundTies[i]!.winnerClubId!, roundTies[i + 1]!.winnerClubId!]);
-    }
+    const entrants = await tx
+      .select({ clubId: tournamentEntries.clubId })
+      .from(tournamentEntries)
+      .where(eq(tournamentEntries.tournamentId, tournament.id));
+    const { pairs } = pairRound({
+      drawSeed: tournamentDrawSeed(
+        tournament.startsAt,
+        entrants.map((e) => e.clubId),
+        tournament.seed,
+      ),
+      participants: tournament.participantClubIds,
+      played: Array.from({ length: tie.round + 1 }, (_, r) => ties.filter((t) => t.round === r)),
+      bots: await leagueBots(tx, tournament.season),
+    });
     const gapMs = (await getSetting(tx, "tournament.roundGapMinutes")) * 60_000;
     await insertTies(tx, tournament, tie.round + 1, pairs, nextMinute(at.getTime() + gapMs));
     return;
@@ -471,7 +503,7 @@ export async function recordTournamentResult(
     kind: "headline",
     title: `Salı Turnuvası şampiyonu: ${champion}`,
     body:
-      `${tournament.size} kulübün katıldığı Salı Turnuvası'nda kupayı ${champion} kaldırdı: finalde ` +
+      `${tournament.participantClubIds.length} kulübün katıldığı Salı Turnuvası'nda kupayı ${champion} kaldırdı: finalde ` +
       `${runnerUp} karşısında ${score} kazandı.`,
     author: SYSTEM_NEWS_AUTHOR,
     source: "system",
@@ -579,6 +611,7 @@ export async function tournamentHistory(db: Db): Promise<TournamentSummary[]> {
     startsAt: row.startsAt.toISOString(),
     status: row.status,
     size: row.size,
+    participantCount: row.participantClubIds.length,
     championClubId: row.championClubId,
     runnerUpClubId: row.runnerUpClubId,
   }));
