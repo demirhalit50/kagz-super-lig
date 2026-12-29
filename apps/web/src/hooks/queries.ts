@@ -855,6 +855,14 @@ export const useSetMatchdaySpeed = () =>
     [["matchday-speeds"], ["live"]],
   );
 
+/** Admin: Salı Turnuvası'nın yayın hızı (yayındaki maçlar hemen geçer). */
+export const useSetTournamentSpeed = () =>
+  useAdminMutation(
+    (v: { id: string; speed: LiveSpeed }) =>
+      api.adminSetTournamentSpeed({ params: { tournamentId: v.id }, body: { speed: v.speed } }),
+    [["matchday-speeds"], ["live"], ["tournament"]],
+  );
+
 export const useCancelSeason = () =>
   useAdminMutation(
     (body: { season: number; reason: string }) => api.adminCancelSeason({ body }),

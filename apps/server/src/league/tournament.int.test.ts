@@ -1,4 +1,5 @@
 import {
+  type MatchdaySpeeds,
   HeadToHeadSchema,
   ManagerProfileSchema,
   TournamentHistorySchema,
@@ -229,7 +230,7 @@ describe.runIf(HAS_TEST_DB)("Salı Turnuvası (gerçek veritabanı)", () => {
     expect(page.last).toBeNull();
     expect(page.rules).toEqual({
       entryCloseMinutes: 60,
-      speed: 15,
+      speed: 2,
       roundGapMinutes: 3,
       prizeWinner: 1500,
       prizeFinalist: 500,
@@ -322,13 +323,23 @@ describe.runIf(HAS_TEST_DB)("Salı Turnuvası (gerçek veritabanı)", () => {
     await db.delete(fixtures).where(inArray(fixtures.id, clashes));
   });
 
-  it("4 kulüplük turnuva, canlı yayında: sabit 15x, sonuç gizli, etkisiz; şampiyona jeton ve haber", async () => {
+  it("4 kulüplük turnuva, canlı yayında: admin hızı 15x yapar, sonuç gizli, etkisiz; şampiyona jeton ve haber", async () => {
     const four = all.slice(0, 4);
     const start = week(3);
     clock = start - 2 * DAY;
     for (const club of four) ok(await join(club));
     const id = (await overview()).current!.id;
     firstId = id;
+    // Admin bu turnuvayı 15x yapar: yanıtta, kurallarda ve işlem kaydında görünür.
+    const setSpeed = (speed: number, target = id, cookie = adminCookie) =>
+      call("PUT", `/admin/tournaments/${target}/speed`, cookie, { speed });
+    const panel = async () =>
+      (await call("GET", "/admin/matchday-speeds", adminCookie)).json<MatchdaySpeeds>().tournament;
+    expect(await panel()).toMatchObject({ id, speed: 2, live: 0 });
+    expect((await setSpeed(15, id, cookies.get(four[0]!.id)!)).statusCode).toBe(403);
+    expect((await setSpeed(15, "yok")).statusCode).toBe(404);
+    expect((await setSpeed(15)).json()).toMatchObject({ id, speed: 15, live: 0 });
+    expect((await overview()).rules.speed).toBe(15);
     const clubIds = four.map((c) => c.id);
     const before = await snapshot(clubIds);
     const moneyBefore = await money();
@@ -403,6 +414,24 @@ describe.runIf(HAS_TEST_DB)("Salı Turnuvası (gerçek veritabanı)", () => {
     expect(errorOf(locked).message).toContain("Salı Turnuvası");
     const room = await app.liveRooms.open(semis[0]!);
     expect(room).toMatchObject({ adminSpeed: 15, fixedSpeed: true });
+    // Süren turnuvada hız değişir: yayındaki iki maç hemen geçer.
+    expect((await setSpeed(5)).json()).toMatchObject({ speed: 5, live: 2 });
+    for (const m of await db.select().from(matches).where(inArray(matches.fixtureId, semis))) {
+      expect(m.liveSpeedChanges).toEqual([
+        { realMs: 0, speed: 15 },
+        { realMs: 30_000, speed: 5 },
+      ]);
+    }
+    await setSpeed(15);
+    const speedLog = await db
+      .select()
+      .from(auditLog)
+      .where(eq(auditLog.action, "tournament.speed"));
+    expect(speedLog.map((l) => l.after)).toEqual([
+      { speed: 15, liveFixtures: 0 },
+      { speed: 5, liveFixtures: 2 },
+      { speed: 15, liveFixtures: 2 },
+    ]);
     expect(
       (
         await call(

@@ -4,13 +4,23 @@ import {
   LIVE_SPEEDS,
   LiveMessageSchema,
   LiveSpeedSchema,
+  liveEndMs,
   liveLookaheadSeconds,
   liveMatchTime,
   liveRevealedSeconds,
   liveSpeedAt,
   liveStreamPath,
+  SHOOTOUT_HIT,
+  SHOOTOUT_INTRO_MS,
+  shootoutDurationMs,
+  shootoutKickMs,
+  shootoutRevealed,
+  shootoutScore,
+  shootoutView,
+  shootoutWinner,
   type LiveClock,
 } from "./live";
+import type { ShootoutKick } from "./match";
 
 const clock = (speedChanges: LiveClock["speedChanges"] = [], end = 5400) => ({
   speedChanges,
@@ -136,5 +146,59 @@ describe("canlı mesajlar", () => {
 
   it("akış yolu fixture id'sini kodlar", () => {
     expect(liveStreamPath("fx 1")).toBe("/matches/fx%201/live");
+  });
+});
+
+describe("penaltı atışlarının yayını", () => {
+  const kicks = (text: string): ShootoutKick[] =>
+    [...text].map((c, i) => ({
+      side: i % 2 ? "away" : "home",
+      playerId: `p${i}`,
+      scored: c === "1",
+    }));
+
+  it("liveEndMs saatin bittiği andır: hız değişikliği ve gol duraklaması dahil", () => {
+    const c = clock([
+      { realMs: 0, speed: 2 },
+      { realMs: 600_000, speed: 15 },
+    ]);
+    const goals = [100, 5000];
+    const end = liveEndMs(c, goals);
+    expect(end).toBeCloseTo(600_000 + ((5400 - 3588) / 45) * 1000 + GOAL_PAUSE_MS, 0);
+    expect(at(c, end - 5, goals).finished).toBe(false);
+    expect(at(c, end + 5, goals).finished).toBe(true);
+  });
+
+  it("atışlar sırayla açılır; sonuç top kaleye varınca görünür", () => {
+    const all = kicks("1101");
+    const kick = shootoutKickMs(2);
+    expect(shootoutKickMs(15)).toBeLessThan(kick);
+    expect(shootoutRevealed(0, 2, 4)).toBe(0);
+    expect(shootoutRevealed(SHOOTOUT_INTRO_MS, 2, 4)).toBe(1);
+    expect(shootoutRevealed(SHOOTOUT_INTRO_MS + kick, 2, 4)).toBe(2);
+    expect(shootoutRevealed(1e9, 2, 4)).toBe(4);
+    expect(shootoutView(all, 0, 2)).toEqual({ shown: [], current: null, progress: 0 });
+    const before = shootoutView(all, SHOOTOUT_INTRO_MS + kick * (1 + SHOOTOUT_HIT - 0.1), 2);
+    expect(before).toMatchObject({ shown: all.slice(0, 1), current: all[1] });
+    const after = shootoutView(all, SHOOTOUT_INTRO_MS + kick * (1 + SHOOTOUT_HIT + 0.1), 2);
+    expect(after.shown).toEqual(all.slice(0, 2));
+    // Sıradaki atış henüz gelmediyse öncekiler ekranda kalır.
+    expect(shootoutView(all, SHOOTOUT_INTRO_MS + kick * 4.5, 2)).toEqual({
+      shown: all,
+      current: null,
+      progress: 0,
+    });
+    expect(shootoutDurationMs(0, 2)).toBe(0);
+    expect(shootoutDurationMs(4, 2)).toBeGreaterThan(SHOOTOUT_INTRO_MS + 4 * kick);
+  });
+
+  it("skor ve kazanan: ilk 5 atışta yetişilemiyorsa, sonra tur tamamlanınca", () => {
+    expect(shootoutScore(kicks("1101"))).toEqual({ home: 1, away: 2 });
+    expect(shootoutWinner(kicks("101010"))).toBe("home");
+    expect(shootoutWinner(kicks("10101"))).toBeNull();
+    expect(shootoutWinner(kicks("1111111111"))).toBeNull();
+    expect(shootoutWinner(kicks("11111111111"))).toBeNull();
+    expect(shootoutWinner(kicks("111111111110"))).toBe("home");
+    expect(shootoutWinner(kicks("111111111101"))).toBe("away");
   });
 });

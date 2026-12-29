@@ -123,6 +123,8 @@ export interface MatchStageProps {
   awayName: string;
   /** Saha hazır değilken gösterilecek yazı (ör. "Maç yükleniyor…"). */
   overlay?: string | null;
+  /** Sahanın üstünü kaplayan sahne (penaltı atışları). */
+  scene?: ReactNode;
   /** Oynatma ya da canlı kontrolleri (skor ve sahanın altında). */
   controls: ReactNode;
   /** Skorun yanında küçük etiket (ör. "CANLI"). */
@@ -168,6 +170,7 @@ export function MatchStage({
   homeName,
   awayName,
   overlay,
+  scene,
   controls,
   badge,
   aiCommentary,
@@ -479,6 +482,7 @@ export function MatchStage({
           />
         )
       )}
+      {scene && <div className="absolute inset-0 z-20">{scene}</div>}
     </div>
   );
   const tabList = (

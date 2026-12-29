@@ -590,10 +590,11 @@ const latest = async (db: Db, status: TournamentRow["status"]) =>
 export async function tournamentOverview(db: Db): Promise<TournamentOverview> {
   const current = (await latest(db, "open")) ?? (await latest(db, "drawn"));
   const last = await latest(db, "finished");
+  const rules = await tournamentRules(db);
   return {
     current: current ? await toTournament(db, current) : null,
     last: last ? await toTournament(db, last) : null,
-    rules: await tournamentRules(db),
+    rules: { ...rules, speed: current?.speed ?? rules.speed },
   };
 }
 

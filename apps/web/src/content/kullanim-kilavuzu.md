@@ -653,7 +653,7 @@ Sponsor hedefi kulübün gücüne göredir (ör. "ilk 8'i bitir"). Bunlara ek ol
 - **Format:** Tek maçlık eleme, Perşembe akşamları. Bütün takımlar 1. turda oynar.
 - **Şanslı kaybeden:** Gerekirse en iyi kaybedenler sonraki tura tamamlanır.
 - **Saha:** Ligde daha altta olan evinde oynar; final tarafsız sahada.
-- **Beraberlik:** 2×15 dakika uzatma, sonra penaltılar.
+- **Beraberlik:** 2×15 dakika uzatma, sonra penaltılar. Atışları yayında tek tek izlersin; maç raporundan yeniden açabilirsin.
 - **Kupa ateşi:** Ligde en az 4 sıra aşağıdaki takım o maçta bütün özelliklerde +0,5 alır. Sıra maç kilitlenirken bakılır; o ana kadar kupa tablosunda "şu anki sıraya göre" yazar ve lig sırası değişirse alan takım da değişebilir.
 - **Ödüller:** Tur geçen 0,5 M €, finalde kaybeden 1 M €, şampiyon 2 M €.
 - Kupa maçları puan tablosunu etkilemez.
@@ -744,7 +744,7 @@ Sponsor hedefi kulübün gücüne göredir (ör. "ilk 8'i bitir"). Bunlara ek ol
 - **Kayıt:** Turnuva sayfasında **Katıl** dersin; kayıt 20:00'de kapanana kadar **Vazgeç** diyebilirsin. Katılmadıysan kayıt kapanmadan 1 saat önce telefonuna hatırlatma gelir (Hesabım › bildirimler › Salı Turnuvası). En az 3 kulüp katılırsa oynanır; 8 kulübe kadar katılan herkes oynar. Daha çok istekli varsa en uzun süredir oynamamış olanlar girer.
 - **Tek sayı:** Bir turda kulüp sayısı tekse tek kalan, ligdeki bir botla oynar. Bot yoksa kurayla biri **bay geçer**: maç yapmadan üst tura çıkar. Kimse aynı turnuvada iki kez tek kalmaz.
 - **Kura:** Kayıt kapanınca çekilir. Kura tohumunun özeti turnuva açılırken yayımlanır, tohum kayıt kapanınca açıklanır; **Kurayı doğrula** ile eşleşmeleri tarayıcında kendin hesaplarsın.
-- **Maçlar:** Kayıtlı taktiğinle oynanır (kuradan itibaren kilitli), canlı değişiklik yapabilirsin. Hız sabit 15x, berabere biterse doğrudan penaltı. Turlar arasında 3 dakika.
+- **Maçlar:** Kayıtlı taktiğinle oynanır (kuradan itibaren kilitli), canlı değişiklik yapabilirsin. Maçlar 2x hızda yayınlanır (yaklaşık 15 dakika; admin değiştirebilir), berabere biterse doğrudan penaltı. Turlar arasında 3 dakika.
 - **Etkisi yok:** Kondisyon, sakatlık, kart, gelir, gelişim, istatistik ve resmi maç sayıları etkilenmez.
 - **Ödül:** Şampiyona 1500, finaliste 500 jeton. Şampiyonluk menajer sayfasında ve kulüp müzesinde sayılır; geçmiş turnuvalar sayfanın altında.
 

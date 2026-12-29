@@ -42,6 +42,7 @@ import type {
   PositionFrame,
   ShotKind,
   Woodwork,
+  ShootoutKick,
   SpeedChange,
   SponsorOffer,
   SponsorOfferKind,
@@ -1013,6 +1014,8 @@ export const matches = pgTable("matches", {
   /** Penaltı atışlarının skoru (kupa); atış olmadıysa null. */
   penaltiesHome: integer("penalties_home"),
   penaltiesAway: integer("penalties_away"),
+  /** Penaltı atışları sırasıyla; atış olmadıysa (ya da kayıttan önceki maçta) null. */
+  shootout: jsonb("shootout").$type<ShootoutKick[]>(),
   /** Maçın kesinleştiği an (`played`); maç ses odası bundan `voice.matchRoomCloseMinutes` sonra kapanır. */
   finishedAt: timestamp("finished_at", { withTimezone: true }),
   /** Canlı yayının başladığı an (ortak saatin sıfırı); yayınsız oynanan maçta null. */
@@ -1901,6 +1904,8 @@ export const tournaments = pgTable(
     cancelReason: text("cancel_reason").$type<TournamentCancelReason>(),
     seed: text("seed").notNull(),
     seedHash: text("seed_hash").notNull(),
+    /** Adminin bu turnuva için seçtiği yayın hızı; null ise `tournament.speed`. */
+    speed: integer("speed").$type<LiveSpeed>(),
     /** Tablonun büyüklüğü (3–4 kulüpte 4, 5–8'de 8); kura çekilene kadar null. */
     size: integer("size").$type<TournamentSize>(),
     /** Turnuvaya giren kulüpler (tek kalana rakip olan bot hariç), kura sırasıyla. */

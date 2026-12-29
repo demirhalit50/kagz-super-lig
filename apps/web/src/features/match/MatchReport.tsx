@@ -35,6 +35,7 @@ import { MatchResultCard } from "./MatchResultCard";
 import { PlayerOfTheMatch, RatingPitch, ReportHeader } from "./MatchStory";
 import { PlayerHeatmap } from "./PlayerHeatmap";
 import { RatingBadge } from "./RatingBadge";
+import { ShootoutCard } from "./Shootout";
 import { ShotMap } from "./ShotMap";
 import { StatBar } from "./StatBar";
 import {
@@ -145,6 +146,8 @@ export function MatchReport({
         awayName={awayName}
         goals={goals}
       />
+
+      <ShootoutCard match={match} homeName={homeName} awayName={awayName} />
       {shots.length > 0 && (
         <details
           onToggle={(e) => setInspect(e.currentTarget.open)}

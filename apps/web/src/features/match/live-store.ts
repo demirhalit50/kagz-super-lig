@@ -1,11 +1,15 @@
 import {
   LiveMessageSchema,
+  liveEndMs,
   liveMatchTime,
+  liveSpeedAt,
+  shootoutView,
   type ConditionSample,
   type LiveState,
   type LiveTime,
   type MatchEvent,
   type PositionFrame,
+  type ShootoutView,
 } from "@kagz/shared";
 
 /** Canlı odadan biriken veri. */
@@ -75,6 +79,16 @@ export function liveTimeNow(store: LiveStore, deviceNow: number): LiveTime | nul
   const realMs = deviceNow + store.offsetMs - Date.parse(s.clock.startedAt);
   const goals = store.events.filter((e) => e.type === "goal").map((e) => e.t);
   return liveMatchTime(s.clock, realMs, goals);
+}
+
+/** Penaltı atışları sürüyorsa ekranda ne olduğu (sunucu atışları sırayla açar); yoksa null. */
+export function liveShootoutNow(store: LiveStore, deviceNow: number): ShootoutView | null {
+  const s = store.state;
+  if (!s?.shootout) return null;
+  const goals = store.events.filter((e) => e.type === "goal").map((e) => e.t);
+  const endMs = liveEndMs(s.clock, goals);
+  const elapsed = deviceNow + store.offsetMs - Date.parse(s.clock.startedAt) - endMs;
+  return shootoutView(s.shootout, elapsed, liveSpeedAt(s.clock.speedChanges, endMs));
 }
 
 /** Bekleyen 2x isteğinin kalan süresi (sn), sunucu saatine göre. */

@@ -2,8 +2,12 @@ import {
   LIVE_LOOKAHEAD_MATCH_SECONDS,
   LiveMessageSchema,
   LiveStateSchema,
+  SHOOTOUT_INTRO_MS,
   StandingsSchema,
+  liveEndMs,
   liveMatchTime,
+  shootoutDurationMs,
+  shootoutKickMs,
   type Fixture,
   type LiveMessage,
   type LiveState,
@@ -374,5 +378,61 @@ describe.runIf(HAS_TEST_DB)("canlı maç yayını (gerçek veritabanı)", () => 
     expect(await status(botMatch)).toBe("played");
     // İkinci çağrı zararsız.
     expect(await finishLiveFixture(db, botMatch, at(21 * MINUTE))).toBeNull();
+  });
+
+  it("penaltı atışları: sırayla açılır, son atıştan önce maç kesinleşmez, raporda listelenir", async () => {
+    const id = await addFixture(db, B.id, A.id, 24 * 60);
+    const [row] = await db.select().from(fixtures).where(eq(fixtures.id, id));
+    kickoff = row!.scheduledAt.getTime();
+    await runMatchday(db, { now: at(-30 * MINUTE), broadcast: true });
+    await runMatchday(db, { now: at(-MINUTE), broadcast: true });
+    const [stored] = await db.select().from(matches).where(eq(matches.fixtureId, id));
+    const kick = (side: "home" | "away", slot: number, scored: boolean) => ({
+      side,
+      playerId: stored!.lineups[side][slot]!.playerId,
+      scored,
+    });
+    const kicks = [
+      kick("home", 9, true),
+      kick("away", 9, false),
+      kick("home", 8, true),
+      kick("away", 8, false),
+      kick("home", 7, true),
+      kick("away", 7, false),
+    ];
+    await db
+      .update(matches)
+      .set({ shootout: kicks, penaltiesHome: 3, penaltiesAway: 0 })
+      .where(eq(matches.fixtureId, id));
+    const all = await allEvents(id);
+    const end = liveEndMs(
+      { speedChanges: [], endMatchSeconds: all.at(-1)!.t },
+      all.filter((e) => e.type === "goal").map((e) => e.t),
+    );
+    const r = await room(id);
+    const viewer = collector();
+    app.liveRooms.subscribe(r, "spectator", viewer.sink);
+    const shown = (ms: number) => {
+      at(ms);
+      app.liveRooms.tick();
+      return viewer.states().at(-1)!;
+    };
+    // Son düdükten önce penaltılara gittiği belli değildir.
+    expect(shown(end - 1000).shootout).toBeUndefined();
+    expect(shown(end + 100).shootout).toEqual([]);
+    expect(shown(end + SHOOTOUT_INTRO_MS + 100).shootout).toEqual(kicks.slice(0, 1));
+    expect(shown(end + SHOOTOUT_INTRO_MS + 2 * shootoutKickMs(1) + 100)).toMatchObject({
+      phase: "live",
+      shootout: kicks.slice(0, 3),
+    });
+    const total = shootoutDurationMs(kicks.length, 1);
+    expect(await finishLiveFixture(db, id, at(end + total - 100))).toBe("not_due");
+    const hidden = (await get(`/api/matches/${id}`)).json<MatchDetail>();
+    expect(hidden.shootout).toBeUndefined();
+    shown(end + total + 100);
+    await app.liveRooms.settled();
+    expect(viewer.states().at(-1)!.phase).toBe("finished");
+    const detail = (await get(`/api/matches/${id}`)).json<MatchDetail>();
+    expect(detail.shootout).toEqual({ score: { home: 3, away: 0 }, kicks });
   });
 });

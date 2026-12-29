@@ -122,6 +122,7 @@ async function resimulate(rooms: LiveRooms, db: Db, l: Loaded, orders: LiveTacti
         extraTime: result.extraTime,
         penaltiesHome: result.penalties?.home ?? null,
         penaltiesAway: result.penalties?.away ?? null,
+        shootout: result.shootout.length > 0 ? result.shootout : null,
         aftermath: {
           injuries: result.injuries.map((i) => ({ playerId: i.playerId, matches: i.matches })),
           finalCondition: result.finalCondition,
@@ -152,7 +153,7 @@ async function resimulate(rooms: LiveRooms, db: Db, l: Loaded, orders: LiveTacti
       );
     }
   });
-  rooms.replaceMatch(l.room, result.events, result.frames, result.condition);
+  rooms.replaceMatch(l.room, result.events, result.frames, result.condition, result.shootout);
   rememberTactics(l.room, result.tactics);
 }
 

@@ -476,12 +476,29 @@ export const MatchdaySpeedSchema = z
   .strict();
 export type MatchdaySpeed = z.infer<typeof MatchdaySpeedSchema>;
 
+/**
+ * Salı Turnuvası'nın yayın hızı (Halit isteği, 2026-12-29): seçilmediyse `tournament.speed` (2x).
+ * Turnuva sürerken değişirse yayındaki maçlar hemen geçer, sonraki turlar bu hızla başlar.
+ */
+export const TournamentSpeedSchema = z
+  .object({
+    id: IdSchema,
+    startsAt: IsoDateTimeSchema,
+    speed: LiveSpeedSchema,
+    /** Şu an yayında olan turnuva maçı sayısı. */
+    live: z.number().int().min(0),
+  })
+  .strict();
+export type TournamentSpeed = z.infer<typeof TournamentSpeedSchema>;
+
 export const MatchdaySpeedsSchema = z
   .object({
     /** Seçilebilecek hızlar, artan (`settings` › `live.adminSpeeds`; her zaman 1x dahil). */
     speeds: z.array(LiveSpeedSchema),
     /** Bitmemiş maçı olan günler, tarihe göre; en çok `MATCHDAY_SPEED_DAYS`. */
     days: z.array(MatchdaySpeedSchema),
+    /** Kaydı açık ya da oynanan Salı Turnuvası; yoksa null. */
+    tournament: TournamentSpeedSchema.nullable().optional(),
   })
   .strict();
 export type MatchdaySpeeds = z.infer<typeof MatchdaySpeedsSchema>;

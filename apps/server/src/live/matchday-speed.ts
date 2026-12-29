@@ -5,12 +5,13 @@ import {
   type MatchdaySpeed,
   type MatchdaySpeeds,
   type SpeedChange,
+  type TournamentSpeed,
   type User,
 } from "@kagz/shared";
-import { and, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
-import { fixtures, matchdaySpeeds } from "../db/schema";
+import { fixtures, matchdaySpeeds, tournaments, tournamentTies } from "../db/schema";
 import { HttpError, notFound } from "../http/errors";
 import { dayIn } from "../league/season-redraw";
 import { getSetting } from "../settings/service";
@@ -54,15 +55,22 @@ export async function matchdaySpeedAt(db: Db, scheduledAt: Date): Promise<LiveSp
 }
 
 /**
- * Maçın sabit yayın hızı: Salı Turnuvası maçı `tournament.speed` ile (GAME_DESIGN › Salı Turnuvası:
- * 15x), diğer maçlar adminin o günkü hızıyla yayınlanır. Turnuva maçına adminin maç günü hızı
- * uygulanmaz; 1x dışındaki sabit hızda menajer hız işlemleri kapalıdır.
+ * Maçın yayın hızı: Salı Turnuvası maçı adminin o turnuva için seçtiği hızla, seçmediyse
+ * `tournament.speed` ile (GAME_DESIGN › Salı Turnuvası), diğer maçlar adminin o günkü hızıyla
+ * yayınlanır. 1x dışındaki hızda menajer hız işlemleri kapalıdır.
  */
 export async function broadcastSpeedOf(
   db: Db,
-  fixture: { competition: Competition; scheduledAt: Date },
+  fixture: { id: string; competition: Competition; scheduledAt: Date },
 ): Promise<LiveSpeed> {
-  if (fixture.competition === "tournament") return getSetting(db, "tournament.speed");
+  if (fixture.competition === "tournament") {
+    const [row] = await db
+      .select({ speed: tournaments.speed })
+      .from(tournamentTies)
+      .innerJoin(tournaments, eq(tournaments.id, tournamentTies.tournamentId))
+      .where(eq(tournamentTies.fixtureId, fixture.id));
+    return row?.speed ?? getSetting(db, "tournament.speed");
+  }
   return matchdaySpeedAt(db, fixture.scheduledAt);
 }
 
@@ -73,7 +81,7 @@ export async function broadcastSpeedOf(
  */
 export async function initialSpeedChanges(
   tx: Db,
-  fixture: { competition: Competition; scheduledAt: Date },
+  fixture: { id: string; competition: Competition; scheduledAt: Date },
 ): Promise<SpeedChange[]> {
   await tx.execute(sql`select pg_advisory_xact_lock_shared(${MATCHDAY_SPEED_LOCK})`);
   const speed = await broadcastSpeedOf(tx, fixture);
@@ -144,13 +152,45 @@ async function toMatchdaySpeed(db: Db, row: DayRow): Promise<MatchdaySpeed> {
   };
 }
 
-/** Bitmemiş maçı olan günler ve hızları (admin paneli). */
+const UNFINISHED = ["open", "drawn"] as const;
+
+const liveTies = (db: Db, tournamentId: string) =>
+  db
+    .select({ id: fixtures.id })
+    .from(tournamentTies)
+    .innerJoin(fixtures, eq(fixtures.id, tournamentTies.fixtureId))
+    .where(and(eq(tournamentTies.tournamentId, tournamentId), eq(fixtures.status, "live")));
+
+async function toTournamentSpeed(
+  db: Db,
+  row: typeof tournaments.$inferSelect,
+): Promise<TournamentSpeed> {
+  return {
+    id: row.id,
+    startsAt: row.startsAt.toISOString(),
+    speed: row.speed ?? (await getSetting(db, "tournament.speed")),
+    live: (await liveTies(db, row.id)).length,
+  };
+}
+
+/** Bitmemiş maçı olan günler ve bitmemiş Salı Turnuvası ile hızları (admin paneli). */
 export async function listMatchdaySpeeds(db: Db): Promise<MatchdaySpeeds> {
   const allowed = await getSetting(db, "live.adminSpeeds");
   const rows = await dayRows(db, await getSetting(db, "league.timezone"));
   const days: MatchdaySpeed[] = [];
   for (const row of rows) days.push(await toMatchdaySpeed(db, row));
-  return { speeds: [...allowed].sort((a, b) => a - b), days };
+  // Aynı anda tek turnuva vardır; takılmış eskisi varsa yenisi gösterilir.
+  const [open] = await db
+    .select()
+    .from(tournaments)
+    .where(inArray(tournaments.status, [...UNFINISHED]))
+    .orderBy(desc(tournaments.startsAt))
+    .limit(1);
+  return {
+    speeds: [...allowed].sort((a, b) => a - b),
+    days,
+    tournament: open ? await toTournamentSpeed(db, open) : null,
+  };
 }
 
 /** Yayındaki maçlara yeni hızı uygulayan (canlı odalar). */
@@ -211,4 +251,51 @@ export async function setMatchdaySpeed(
   const [row] = await dayRows(db, timezone, day);
   if (!row) throw notFound("Maç günü");
   return toMatchdaySpeed(db, row);
+}
+
+/**
+ * Salı Turnuvası'nın hızını değiştirir (Halit isteği, 2026-12-29). `setMatchdaySpeed` ile aynı
+ * düzen: kayıt ve işlem kaydı tek transaction'da, sonra yayındaki maçlar yeni hıza geçer.
+ */
+export async function setTournamentSpeed(
+  db: Db,
+  rooms: AdminSpeedTarget,
+  actor: Pick<User, "id" | "email"> | null,
+  id: string,
+  speed: LiveSpeed,
+): Promise<TournamentSpeed> {
+  if (!(await getSetting(db, "live.adminSpeeds")).includes(speed)) {
+    throw new HttpError(400, "invalid_speed", `Bu hız seçilemez: ${speed}x`);
+  }
+  const live = await db.transaction(async (transaction) => {
+    const tx = transaction as unknown as Db;
+    await tx.execute(sql`select pg_advisory_xact_lock(${MATCHDAY_SPEED_LOCK})`);
+    const [row] = await tx
+      .select()
+      .from(tournaments)
+      .where(sql`${tournaments.id}::text = ${id}`);
+    if (!row) throw notFound("Turnuva");
+    if (row.status !== "open" && row.status !== "drawn") {
+      throw new HttpError(409, "tournament_closed", "Bu turnuva bitti");
+    }
+    const before = row.speed ?? (await getSetting(tx, "tournament.speed"));
+    if (before === speed) return [];
+    await tx.update(tournaments).set({ speed }).where(eq(tournaments.id, row.id));
+    const rows = await liveTies(tx, row.id);
+    await writeAudit(tx, {
+      actor,
+      action: "tournament.speed",
+      target: row.id,
+      before: { speed: before },
+      after: { speed, liveFixtures: rows.length },
+    });
+    return rows.map((r) => r.id);
+  });
+  for (const fixtureId of live) await rooms.applyAdminSpeed(fixtureId, speed);
+  const [row] = await db
+    .select()
+    .from(tournaments)
+    .where(sql`${tournaments.id}::text = ${id}`);
+  if (!row) throw notFound("Turnuva");
+  return toTournamentSpeed(db, row);
 }

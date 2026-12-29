@@ -13,8 +13,15 @@ import { Button } from "@/components/ui/button";
 import { useClub } from "@/hooks/queries";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { requestSecondsLeft, speedControlView, type LiveStore } from "./live-store";
+import {
+  liveShootoutNow,
+  requestSecondsLeft,
+  speedControlView,
+  type LiveStore,
+} from "./live-store";
 import { MatchStage } from "./MatchStage";
+import { lineupNames } from "./report";
+import { ShootoutScene } from "./Shootout";
 import { useStageFullscreen } from "./useStageFullscreen";
 import { LiveAdvice } from "./LiveAdvice";
 import { LiveInjuryAlert } from "./LiveInjuryAlert";
@@ -78,6 +85,10 @@ export function LiveMatchViewer({
   );
   const shownGoals = time ? goalTimes.filter((t) => t <= time.matchSeconds).length : 0;
 
+  // Son düdükten sonra penaltı atışları (ortak saat her karede yenilenir).
+  const shootout = liveShootoutNow(store, Date.now());
+  const names = useMemo(() => lineupNames(lineups), [lineups]);
+
   const overlay = !state
     ? "Canlı yayına bağlanılıyor…"
     : state.phase === "waiting"
@@ -106,6 +117,11 @@ export function LiveMatchViewer({
         t={time?.matchSeconds ?? 0}
         goalHold={time?.goalPause ?? false}
         playing={state?.phase === "live"}
+        scene={
+          shootout && (
+            <ShootoutScene view={shootout} homeName={homeName} awayName={awayName} names={names} />
+          )
+        }
         homeName={homeName}
         awayName={awayName}
         overlay={overlay}
@@ -143,7 +159,7 @@ export function LiveMatchViewer({
             >
               {fullscreen.full ? <Minimize /> : <Maximize />}
             </Button>
-            {state && state.role !== "spectator" && state.phase === "live" && time && (
+            {state && state.role !== "spectator" && state.phase === "live" && !shootout && time && (
               <LiveInjuryAlert
                 side={state.role}
                 events={store.events}
@@ -151,7 +167,7 @@ export function LiveMatchViewer({
                 matchSeconds={time.matchSeconds}
               />
             )}
-            {state && state.role !== "spectator" && state.phase === "live" && time && (
+            {state && state.role !== "spectator" && state.phase === "live" && !shootout && time && (
               <LiveAdvice
                 fixtureId={fixtureId}
                 side={state.role}
@@ -200,7 +216,7 @@ function LiveSpeedControl({
   });
   const view = speedControlView(state);
   const left = requestSecondsLeft(store, Date.now());
-  const busy = mutation.isPending || state.phase !== "live";
+  const busy = mutation.isPending || state.phase !== "live" || state.shootout !== undefined;
   const act = (a: LiveSpeedAction) => mutation.mutate(a);
   const opponentSide = state.role === "home" ? "away" : "home";
   const opponentAway = state.role !== "spectator" && !state.connected[opponentSide];
@@ -218,9 +234,7 @@ function LiveSpeedControl({
       </span>
 
       {view.kind === "locked" && (
-        <span className="text-xs text-muted">
-          Bugünkü maçlar {view.speed}x · hızı admin belirledi.
-        </span>
+        <span className="text-xs text-muted">Bugünkü maçlar {view.speed}x hızda yayınlanır.</span>
       )}
       {view.kind === "spectator" && (
         <span className="text-xs text-muted">Seyircisin; hızı menajerler seçer.</span>

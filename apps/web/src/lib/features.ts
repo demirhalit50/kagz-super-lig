@@ -303,7 +303,7 @@ export const FEATURES = {
   matchdaySpeed: {
     label: "Maç günü hızı",
     ready: true,
-    endpoints: ["adminGetMatchdaySpeeds", "adminSetMatchdaySpeed"],
+    endpoints: ["adminGetMatchdaySpeeds", "adminSetMatchdaySpeed", "adminSetTournamentSpeed"],
   },
   /** Sponsor teklifleri ve seçimi (Halit kararı, 2026-12-04); sunucu hazır. */
   sponsor: {

@@ -6,9 +6,11 @@
  * sonucu bulur. Turnuva ilerlemez (kayıt kapanmaz). Gerçek iş sunucuda (`league/tournament.ts`).
  */
 import type {
+  LiveSpeed,
   Tournament,
   TournamentOverview,
   TournamentRules,
+  TournamentSpeed,
   TournamentSummary,
   TournamentTie,
 } from "@kagz/shared";
@@ -19,7 +21,7 @@ const MIN = 60_000;
 const DAY = 24 * 60 * MIN;
 export const TOURNAMENT_RULES: TournamentRules = {
   entryCloseMinutes: 60,
-  speed: 15,
+  speed: 2,
   roundGapMinutes: 3,
   prizeWinner: 1500,
   prizeFinalist: 500,
@@ -47,6 +49,7 @@ export const drawSeedOf = (startsAt: string, entrants: readonly string[], seed: 
 
 let current: Tournament;
 let last: Tournament;
+let speed: LiveSpeed = TOURNAMENT_RULES.speed;
 
 function finishedTournament(now: number): Tournament {
   const startsAt = new Date(tuesday(now, -1)).toISOString();
@@ -139,13 +142,25 @@ function openTournament(now: number): Tournament {
 export function resetTournaments(now = Date.now()) {
   last = finishedTournament(now);
   current = openTournament(now);
+  speed = TOURNAMENT_RULES.speed;
 }
 resetTournaments();
+
+/** Adminin seçtiği hız (gerçekte `live/matchday-speed.ts`). */
+export const tournamentSpeed = (): TournamentSpeed => ({
+  id: current.id,
+  startsAt: current.startsAt,
+  speed: speed,
+  live: 0,
+});
+export function setTournamentSpeed(value: LiveSpeed) {
+  speed = value;
+}
 
 export const tournamentOverview = (): TournamentOverview => ({
   current,
   last,
-  rules: TOURNAMENT_RULES,
+  rules: { ...TOURNAMENT_RULES, speed },
 });
 
 export const tournamentHistory = (): TournamentSummary[] =>

@@ -4,8 +4,10 @@ import {
   MatchEventSchema,
   PositionFrameSchema,
   ScoreSchema,
+  ShootoutKickSchema,
   SideSchema,
   ConditionSampleSchema,
+  type ShootoutKick,
 } from "./match";
 
 /**
@@ -134,6 +136,11 @@ export const LiveStateSchema = z
     role: LiveRoleSchema,
     /** O ana kadarki skor (yalnızca açılmış olaylardan). */
     score: ScoreSchema,
+    /**
+     * Penaltı atışları: yalnızca maç penaltılara gidip saat son düdüğe varınca gelir (önce boş).
+     * Sırası gelen atış eklenir; kalan atışlar ve sayıları açıklanmaz. Zamanlama `shootoutView`.
+     */
+    shootout: z.array(ShootoutKickSchema).optional(),
   })
   .strict();
 export type LiveState = z.infer<typeof LiveStateSchema>;
@@ -197,6 +204,23 @@ export function liveMatchTime(
   realMs: number,
   goals: readonly number[],
 ): LiveTime {
+  const { matchSeconds, goalPause, finished } = runClock(clock, realMs, goals);
+  return { matchSeconds, goalPause, finished };
+}
+
+/** Saatin son düdüğe vardığı an (başlangıçtan gerçek ms); penaltı atışları buradan başlar. */
+export function liveEndMs(
+  clock: Pick<LiveClock, "speedChanges" | "endMatchSeconds">,
+  goals: readonly number[],
+): number {
+  return runClock(clock, Infinity, goals).real;
+}
+
+function runClock(
+  clock: Pick<LiveClock, "speedChanges" | "endMatchSeconds">,
+  realMs: number,
+  goals: readonly number[],
+): LiveTime & { real: number } {
   const end = clock.endMatchSeconds;
   let real = 0;
   let match = 0;
@@ -212,12 +236,12 @@ export function liveMatchTime(
       change++;
     }
     if (pauseEnd > real) {
-      if (target < pauseEnd) return { matchSeconds: match, goalPause: true, finished: false };
+      if (target < pauseEnd) return { matchSeconds: match, goalPause: true, finished: false, real };
       real = pauseEnd;
       continue;
     }
     while (goal < goals.length && goals[goal]! < match) goal++;
-    if (match >= end) return { matchSeconds: end, goalPause: false, finished: true };
+    if (match >= end) return { matchSeconds: end, goalPause: false, finished: true, real };
 
     const rate = playbackRate(speed) / 1000; // maç saniyesi / gerçek ms
     const nextChange = clock.speedChanges[change]?.realMs ?? Infinity;
@@ -229,14 +253,14 @@ export function liveMatchTime(
     match += step * rate;
     real += step;
     if (real >= target && step !== realToStop) {
-      return { matchSeconds: match, goalPause: false, finished: false };
+      return { matchSeconds: match, goalPause: false, finished: false, real };
     }
     if (step === realToStop) {
       match = stopAt;
       if (nextGoal !== undefined && stopAt === nextGoal && nextGoal <= end) {
         goal++;
         pauseEnd = real + GOAL_PAUSE_MS;
-        if (real >= target) return { matchSeconds: match, goalPause: true, finished: false };
+        if (real >= target) return { matchSeconds: match, goalPause: true, finished: false, real };
       }
     }
   }
@@ -277,4 +301,72 @@ export function liveRevealedSeconds(
   }
   const now = liveMatchTime(clock, target, goals).matchSeconds;
   return Math.max(revealed, now + liveLookaheadSeconds(speed));
+}
+
+/**
+ * Penaltı atışlarının yayını (Halit isteği, 2026-12-29): son düdükten sonra kısa bir giriş, atışlar
+ * tek tek, sonda sonuç. Süreler gerçek zamandır; 5x ve üstünde atış yarı sürer.
+ */
+export const SHOOTOUT_INTRO_MS = 4000;
+export const SHOOTOUT_OUTRO_MS = 5000;
+/** Atış, sırası gelmeden bu kadar önce gönderilir (ağ gecikmesi sahneyi bölmesin). */
+const SHOOTOUT_LEAD_MS = 1000;
+/** Atış süresinin bu payında top kaleye varır; sonuç ekranda ancak o zaman yazar. */
+export const SHOOTOUT_HIT = 0.6;
+
+export const shootoutKickMs = (speed: LiveSpeed): number => (speed >= 5 ? 2500 : 5000);
+
+/** Atışların toplam yayın süresi; bu bitmeden maç kesinleşmez. Atış yoksa 0. */
+export function shootoutDurationMs(kicks: number, speed: LiveSpeed): number {
+  return kicks === 0 ? 0 : SHOOTOUT_INTRO_MS + kicks * shootoutKickMs(speed) + SHOOTOUT_OUTRO_MS;
+}
+
+/** Son düdükten `elapsedMs` sonra izleyiciye gönderilmiş atış sayısı. */
+export function shootoutRevealed(elapsedMs: number, speed: LiveSpeed, total: number): number {
+  const started =
+    Math.floor((elapsedMs - SHOOTOUT_INTRO_MS + SHOOTOUT_LEAD_MS) / shootoutKickMs(speed)) + 1;
+  return Math.min(total, Math.max(0, started));
+}
+
+export interface ShootoutView {
+  /** Sonucu ekranda görünen atışlar. */
+  shown: ShootoutKick[];
+  /** Şu an kullanılan atış (girişte ve atışlar bitince null) ve ne kadarı geçti (0–1). */
+  current: ShootoutKick | null;
+  progress: number;
+}
+
+/** Son düdükten `elapsedMs` sonra ekranda ne olduğu; `kicks` o ana kadar bilinen atışlar. */
+export function shootoutView(
+  kicks: readonly ShootoutKick[],
+  elapsedMs: number,
+  speed: LiveSpeed,
+): ShootoutView {
+  const at = (elapsedMs - SHOOTOUT_INTRO_MS) / shootoutKickMs(speed);
+  const index = Math.floor(at);
+  if (index < 0) return { shown: [], current: null, progress: 0 };
+  const current = kicks[index] ?? null;
+  const progress = current ? at - index : 0;
+  return {
+    shown: kicks.slice(0, index + (progress >= SHOOTOUT_HIT ? 1 : 0)),
+    current,
+    progress,
+  };
+}
+
+/** Atışların skoru. */
+export function shootoutScore(kicks: readonly ShootoutKick[]): { home: number; away: number } {
+  const goals = (side: "home" | "away") => kicks.filter((k) => k.side === side && k.scored).length;
+  return { home: goals("home"), away: goals("away") };
+}
+
+/** Kazanan belli olduysa tarafı: ilk 5 atışta yetişilemiyorsa, sonra atışlar eşitken fark varsa. */
+export function shootoutWinner(kicks: readonly ShootoutKick[]): "home" | "away" | null {
+  const score = shootoutScore(kicks);
+  const taken = (side: "home" | "away") => kicks.filter((k) => k.side === side).length;
+  const [home, away] = [taken("home"), taken("away")];
+  const total = Math.max(5, home, away);
+  if (score.home > score.away + total - away) return "home";
+  if (score.away > score.home + total - home) return "away";
+  return null;
 }

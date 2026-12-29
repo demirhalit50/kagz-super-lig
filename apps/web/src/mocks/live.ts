@@ -17,7 +17,11 @@ import {
   MATCHDAY_SPEED_DAYS,
   type MatchdaySpeed,
   type MatchdaySpeeds,
+  liveEndMs,
   liveMatchTime,
+  liveSpeedAt,
+  shootoutDurationMs,
+  shootoutRevealed,
   liveRoundState,
   liveStandingRows,
   type Fixture,
@@ -184,7 +188,19 @@ function snapshot(fixtureId: string, role: LiveRole, now = Date.now()) {
     goals.map((g) => g.t),
   );
   if (r.speedRequest && Date.parse(r.speedRequest.expiresAt) <= now) r.speedRequest = null;
-  const phase = now < startedMs ? "waiting" : time.finished ? "finished" : "live";
+  // Penaltı atışları: son düdükten sonra sırayla açılır (sunucudaki `LiveRooms.shootout`).
+  const endMs = liveEndMs(
+    clock,
+    goals.map((g) => g.t),
+  );
+  const endSpeed = liveSpeedAt(speedChanges, endMs);
+  const elapsed = now - startedMs - endMs;
+  const phase =
+    now < startedMs
+      ? "waiting"
+      : time.finished && elapsed >= shootoutDurationMs(result.shootout.length, endSpeed)
+        ? "finished"
+        : "live";
   // Yayın bitince maç "oynandı" olur; tam rapor ve tekrar normal uçlardan açılır.
   if (phase === "finished" && f.status === "live") f.status = "played";
   const shown = goals.filter((g) => g.t <= time.matchSeconds);
@@ -207,6 +223,14 @@ function snapshot(fixtureId: string, role: LiveRole, now = Date.now()) {
       home: shown.filter((g) => g.side === "home").length,
       away: shown.filter((g) => g.side === "away").length,
     },
+    ...(time.finished && result.shootout.length > 0
+      ? {
+          shootout: result.shootout.slice(
+            0,
+            shootoutRevealed(elapsed, endSpeed, result.shootout.length),
+          ),
+        }
+      : {}),
   };
   return { state, time, result, startedMs };
 }

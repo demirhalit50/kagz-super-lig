@@ -1,5 +1,5 @@
 import { simulateMatch, type EngineConfig, type EngineTeam } from "@kagz/engine";
-import { liveMatchTime, type MatchInput } from "@kagz/shared";
+import { liveEndMs, liveSpeedAt, shootoutDurationMs, type MatchInput } from "@kagz/shared";
 import { and, asc, eq, gt, inArray, lt, lte, notInArray, or, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import {
@@ -689,7 +689,7 @@ async function finalizeFixture(
 
 /**
  * Yayını biten canlı maçı kesinleştirir. Ortak saat (başlangıç + hız değişiklikleri + gol
- * duraklamaları, shared `liveMatchTime`) maçın sonuna vardıysa `played` yapar ve skoru döner;
+ * duraklamaları, shared `liveEndMs`; varsa penaltı atışları) maçın sonuna vardıysa `played` yapar ve skoru döner;
  * yayın sürüyorsa `"not_due"`, maç canlı değilse ya da başka bir işçi tutuyorsa `null`.
  * Hem maç günü işi hem canlı oda çağırır; iki kez çağrılması zararsızdır.
  */
@@ -725,12 +725,16 @@ export async function finishLiveFixture(
       .where(eq(matchEvents.fixtureId, fixtureId))
       .orderBy(asc(matchEvents.seq));
     const startedAt = match.liveStartedAt ?? fixture.scheduledAt;
-    const time = liveMatchTime(
+    // Penaltı atışları da yayınlanır: son atış gösterilmeden sonuç kesinleşmez.
+    const endMs = liveEndMs(
       { speedChanges: match.liveSpeedChanges, endMatchSeconds: events.at(-1)?.t ?? 0 },
-      now.getTime() - startedAt.getTime(),
       events.filter((e) => e.type === "goal").map((e) => e.t),
     );
-    if (!time.finished) return "not_due";
+    const kicksMs = shootoutDurationMs(
+      match.shootout?.length ?? 0,
+      liveSpeedAt(match.liveSpeedChanges, endMs),
+    );
+    if (now.getTime() - startedAt.getTime() < endMs + kicksMs) return "not_due";
     await finalizeFixture(
       tx,
       fixture,
@@ -889,6 +893,7 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
           extraTime: result.extraTime,
           penaltiesHome: result.penalties?.home ?? null,
           penaltiesAway: result.penalties?.away ?? null,
+          shootout: result.shootout.length > 0 ? result.shootout : null,
           // Maçı yöneten menajerler (kulüp sonradan el değiştirse de kayıt menajerle kalır).
           ...(await fixtureManagers(tx, fixture)),
           ...(broadcast
