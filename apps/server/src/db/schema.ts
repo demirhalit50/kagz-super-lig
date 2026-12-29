@@ -1901,9 +1901,9 @@ export const tournaments = pgTable(
     cancelReason: text("cancel_reason").$type<TournamentCancelReason>(),
     seed: text("seed").notNull(),
     seedHash: text("seed_hash").notNull(),
-    /** Kaç kulüple oynandığı (4 ya da 8); kura çekilene kadar null. */
+    /** Tablonun büyüklüğü (3–4 kulüpte 4, 5–8'de 8); kura çekilene kadar null. */
     size: integer("size").$type<TournamentSize>(),
-    /** Turnuvaya giren kulüpler, eşleşme (kura) sırasıyla. */
+    /** Turnuvaya giren kulüpler (tek kalana rakip olan bot hariç), kura sırasıyla. */
     participantClubIds: uuid("participant_club_ids")
       .array()
       .notNull()
@@ -1935,7 +1935,7 @@ export const tournamentEntries = pgTable(
 
 /**
  * Turnuva eşleşmesi: bir maç (`fixtures`, `competition = 'tournament'`) ve kazananı. `round` ilk
- * turdan sayılır (0); `slot` turdaki sıradır: 2k ve 2k+1 galipleri sonraki turun k'sında oynar.
+ * turdan sayılır (0); `slot` turdaki sıradır. Bay geçenin satırı yoktur (shared `tournamentFills`).
  */
 export const tournamentTies = pgTable(
   "tournament_ties",

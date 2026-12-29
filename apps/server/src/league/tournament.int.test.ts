@@ -5,6 +5,8 @@ import {
   TournamentOverviewSchema,
   TournamentSchema,
   WalletSchema,
+  tournamentFills,
+  tournamentRounds,
   type MatchStats,
   type Tournament,
   type TournamentTie,
@@ -27,6 +29,7 @@ import {
   seasons,
   tournaments,
 } from "../db/schema";
+import { walletTransactions } from "../db/schema-social";
 import { hashSeed } from "../domain/commit-reveal";
 import { drawTournament } from "../domain/tournament-draw";
 import { runMatchday } from "../jobs/matchday";
@@ -56,9 +59,8 @@ describe.runIf(HAS_TEST_DB)("Salı Turnuvası (gerçek veritabanı)", () => {
   /** İlk turnuva günü (Salı 21:00, lig saatiyle); sonraki haftalar `week(n)`. */
   let T0: number;
   let clock = Date.now();
-  /** 4 kulüplük turnuvaya girenler ve dışarıda kalan (sonraki turnuvada öncelik denemesi için). */
+  /** 4 kulüplük turnuvaya girenler (sonraki turnuvada öncelik denemesi için). */
   let firstParticipants: string[] = [];
-  let firstLeftOut = "";
   let firstId = "";
 
   const week = (n: number) => T0 + n * WEEK;
@@ -258,14 +260,14 @@ describe.runIf(HAS_TEST_DB)("Salı Turnuvası (gerçek veritabanı)", () => {
     expect(ok(await leave(A)).entrants).toEqual([]);
   });
 
-  it("4'ten az kulüp katılırsa oynanmaz; kayıt kapanınca katılınamaz, sıradaki hafta açılır", async () => {
-    const [A, B, C, D] = all as [TestClub, TestClub, TestClub, TestClub];
-    for (const club of [A, B, C]) ok(await join(club));
+  it("3'ten az kulüp katılırsa oynanmaz; kayıt kapanınca katılınamaz, sıradaki hafta açılır", async () => {
+    const [A, B, C] = all as [TestClub, TestClub, TestClub];
+    for (const club of [A, B]) ok(await join(club));
     const id = (await overview()).current!.id;
 
     // Kayıt saati doldu (iş henüz çalışmadı): katılma ve vazgeçme kapalı.
     clock = T0 - HOUR;
-    for (const res of [await join(D), await leave(A)]) {
+    for (const res of [await join(C), await leave(A)]) {
       expect(res.statusCode).toBe(409);
       expect(errorOf(res).code).toBe("tournament_closed");
     }
@@ -281,7 +283,7 @@ describe.runIf(HAS_TEST_DB)("Salı Turnuvası (gerçek veritabanı)", () => {
       ties: [],
       participantClubIds: [],
     });
-    expect(cancelled.entrants.map((e) => e.clubId).sort()).toEqual([A.id, B.id, C.id].sort());
+    expect(cancelled.entrants.map((e) => e.clubId).sort()).toEqual([A.id, B.id].sort());
     expect(cancelled.entrants.every((e) => e.selected === null)).toBe(true);
     // Tohum açıklandı ve baştan yayımlanan özete uyuyor.
     expect(hashSeed(cancelled.seed!)).toBe(cancelled.seedHash);
@@ -321,13 +323,13 @@ describe.runIf(HAS_TEST_DB)("Salı Turnuvası (gerçek veritabanı)", () => {
   });
 
   it("4 kulüplük turnuva, canlı yayında: sabit 15x, sonuç gizli, etkisiz; şampiyona jeton ve haber", async () => {
-    const five = all.slice(0, 5);
+    const four = all.slice(0, 4);
     const start = week(3);
     clock = start - 2 * DAY;
-    for (const club of five) ok(await join(club));
+    for (const club of four) ok(await join(club));
     const id = (await overview()).current!.id;
     firstId = id;
-    const clubIds = five.map((c) => c.id);
+    const clubIds = four.map((c) => c.id);
     const before = await snapshot(clubIds);
     const moneyBefore = await money();
 
@@ -344,15 +346,8 @@ describe.runIf(HAS_TEST_DB)("Salı Turnuvası (gerçek veritabanı)", () => {
       entrants: clubIds.map((clubId) => ({ clubId, lastPlayedAt: null })),
     })!;
     expect(t.participantClubIds).toEqual(draw.order);
-    expect(
-      t.entrants
-        .filter((e) => e.selected)
-        .map((e) => e.clubId)
-        .sort(),
-    ).toEqual([...draw.order].sort());
-    expect(t.entrants.filter((e) => e.selected === false).map((e) => e.clubId)).toEqual(draw.left);
+    expect(t.entrants.every((e) => e.selected)).toBe(true);
     firstParticipants = t.participantClubIds;
-    firstLeftOut = draw.left[0]!;
     expect(t.ties.map((x) => [x.round, x.slot, x.homeClubId, x.awayClubId, x.status])).toEqual([
       ["semiFinal", 0, draw.order[0], draw.order[1], "scheduled"],
       ["semiFinal", 1, draw.order[2], draw.order[3], "scheduled"],
@@ -492,6 +487,7 @@ describe.runIf(HAS_TEST_DB)("Salı Turnuvası (gerçek veritabanı)", () => {
         startsAt: iso(start),
         status: "finished",
         size: 4,
+        participantCount: 4,
         championClubId: champion,
         runnerUpClubId: runnerUp,
       },
@@ -518,7 +514,7 @@ describe.runIf(HAS_TEST_DB)("Salı Turnuvası (gerçek veritabanı)", () => {
     const left = t.entrants.filter((e) => e.selected === false).map((e) => e.clubId);
     expect(left).toHaveLength(1);
     expect(firstParticipants).toContain(left[0]);
-    for (const clubId of [firstLeftOut, ...all.slice(5, 9).map((c) => c.id)]) {
+    for (const clubId of all.slice(4, 9).map((c) => c.id)) {
       expect(t.participantClubIds).toContain(clubId);
     }
     expect(t.ties.map((x) => [x.round, x.slot])).toEqual([
@@ -628,8 +624,96 @@ describe.runIf(HAS_TEST_DB)("Salı Turnuvası (gerçek veritabanı)", () => {
     expect(h2h.tournament!.draws).toBeGreaterThanOrEqual(1);
   });
 
+  /** Kaydı açar, turnuvayı finale kadar oynatır (yayınsız: tur o an kesinleşir). */
+  const playOut = async (entrants: TestClub[], start: number) => {
+    clock = start - 2 * DAY;
+    for (const club of entrants) ok(await join(club));
+    const id = (await overview()).current!.id;
+    expect((await run(start - HOUR)).tournaments.drawn).toEqual([id]);
+    const drawn = await byId(id);
+    const [log] = await db
+      .select()
+      .from(auditLog)
+      .where(and(eq(auditLog.action, "tournament.draw"), eq(auditLog.target, id)));
+    for (const min of [0, 3, 6]) await run(start + min * MIN);
+    const t = await byId(id);
+    for (const tie of t.ties) expectDecided(tie);
+    const rounds = tournamentRounds(t.size!).map((r) => t.ties.filter((x) => x.round === r));
+    const fills = tournamentFills(t.participantClubIds, rounds);
+    // Son maç finaldir ve şampiyonu belirler.
+    expect(rounds.at(-1)).toHaveLength(1);
+    expect(t).toMatchObject({
+      status: "finished",
+      championClubId: rounds.at(-1)![0]!.winnerClubId,
+    });
+    expect((await history())[0]).toMatchObject({ id, participantCount: entrants.length });
+    return { drawn, t, rounds, fills, log: log!.after as Record<string, unknown> };
+  };
+
+  it("tek sayıda katılım, ligde bot yok: rastgele biri bay geçer, herkes oynar", async () => {
+    // J bot ama bu sezon ligde oynamıyor: rakip olmaz.
+    const { drawn, t, rounds, fills, log } = await playOut(all.slice(0, 5), week(5));
+    expect(drawn).toMatchObject({ size: 8, status: "drawn" });
+    expect(drawn.entrants.every((e) => e.selected)).toBe(true);
+    expect(drawn.participantClubIds).toHaveLength(5);
+    expect(drawn.ties.map((x) => [x.round, x.slot])).toEqual([
+      ["quarterFinal", 0],
+      ["quarterFinal", 1],
+    ]);
+    const bye = drawn.participantClubIds[4]!;
+    expect(log).toMatchObject({ bye });
+    expect(log).not.toHaveProperty("bot");
+    // Çeyrek final 2 maç + bay, yarı final 1 maç + bay (başkası), final.
+    expect(rounds.map((r) => r.length)).toEqual([2, 1, 1]);
+    expect(fills[0]).toMatchObject({ byeClubId: bye, botClubId: null });
+    expect(fills[1]!.byeClubId).not.toBeNull();
+    expect(fills[1]!.byeClubId).not.toBe(bye);
+    expect(t.ties.flatMap((x) => [x.homeClubId, x.awayClubId])).not.toContain(J.id);
+    const headline = await db
+      .select({ body: news.body })
+      .from(news)
+      .where(eq(news.fixtureId, t.ties.at(-1)!.fixtureId));
+    expect(headline[0]!.body).toContain("5 kulübün katıldığı");
+  });
+
+  it("tek sayıda katılım, ligde bot var: tek kalan botla oynar; bot ödül almaz", async () => {
+    // J bu sezon ligde (ve gerçek botlar gibi sahipsiz).
+    await addOfficial(J, all[1]!, T0 + 61 * DAY, 32);
+    await db.update(clubs).set({ ownerUserId: null }).where(eq(clubs.id, J.id));
+    const three = all.slice(0, 3);
+    const { drawn, t, rounds, log } = await playOut(three, week(6));
+    expect(drawn.size).toBe(4);
+    expect(drawn.participantClubIds).toHaveLength(3);
+    expect(drawn.participantClubIds).not.toContain(J.id);
+    expect(drawn.ties.map((x) => [x.homeClubId, x.awayClubId])).toEqual([
+      [drawn.participantClubIds[0], drawn.participantClubIds[1]],
+      [drawn.participantClubIds[2], J.id],
+    ]);
+    expect(log).toMatchObject({ bot: J.id });
+    expect(log).not.toHaveProperty("bye");
+    expect(rounds.map((r) => r.length)).toEqual([2, 1]);
+    // Ödül yalnızca menajerli finalistlere.
+    const paid = await db
+      .select({ userId: walletTransactions.userId })
+      .from(walletTransactions)
+      .where(and(eq(walletTransactions.kind, "tournament"), eq(walletTransactions.refId, t.id)));
+    const finalists = [t.championClubId!, t.runnerUpClubId!].filter((id) => id !== J.id);
+    expect(paid.map((p) => p.userId).sort()).toEqual(finalists.map((id) => owners.get(id)!).sort());
+  });
+
+  it("tek bot çeyrek finalde kullanıldıysa yarı finalde tek kalan bay geçer", async () => {
+    const { rounds, fills } = await playOut(all.slice(0, 5), week(7));
+    expect(rounds.map((r) => r.length)).toEqual([3, 1, 1]);
+    expect(fills[0]).toMatchObject({ botClubId: J.id, byeClubId: null });
+    expect(fills[1]!.botClubId).toBeNull();
+    expect(fills[1]!.byeClubId).not.toBeNull();
+    // Çeyrek finalde botla oynayan yarı finalde bir daha tek kalmaz.
+    expect(fills[1]!.byeClubId).not.toBe(fills[0]!.oddClubId);
+    expect(fills[1]!.byeClubId).not.toBe(J.id);
+  });
+
   it("sezon bittiyse kayıt kapanırken iptal edilir ve yenisi açılmaz", async () => {
-    const start = week(5);
+    const start = week(8);
     const open = (await overview()).current!;
     expect(open).toMatchObject({ status: "open", startsAt: iso(start) });
     clock = start - 2 * DAY;

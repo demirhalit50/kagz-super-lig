@@ -155,6 +155,7 @@ export const tournamentHistory = (): TournamentSummary[] =>
     startsAt: t.startsAt,
     status: t.status,
     size: t.size,
+    participantCount: t.participantClubIds.length,
     championClubId: t.championClubId,
     runnerUpClubId: t.runnerUpClubId,
   }));
