@@ -303,6 +303,12 @@ export type PlayerRating = z.infer<typeof PlayerRatingSchema>;
 export const MatchRatingsSchema = SidePair(z.array(PlayerRatingSchema));
 export type MatchRatings = z.infer<typeof MatchRatingsSchema>;
 
+/** Penaltı atışlarındaki bir vuruş (maç içindeki penaltı değil; berabere biten eleme maçı). */
+export const ShootoutKickSchema = z
+  .object({ side: SideSchema, playerId: IdSchema, scored: z.boolean() })
+  .strict();
+export type ShootoutKick = z.infer<typeof ShootoutKickSchema>;
+
 export const MatchDetailSchema = z
   .object({
     fixture: FixtureSchema,
@@ -330,6 +336,14 @@ export const MatchDetailSchema = z
      * İsteğe bağlı: yoksa ortalama güç sayılır.
      */
     shotPowers: z.record(IdSchema, z.number().min(1).max(20)).optional(),
+    /**
+     * Penaltı atışları (kupa, play-off, Salı Turnuvası), yalnızca maç oynandıktan sonra. `kicks`
+     * atış sırasındadır; atışların kaydedilmediği eski maçlarda boştur. Atış yoksa alan gelmez.
+     */
+    shootout: z
+      .object({ score: ScoreSchema, kicks: z.array(ShootoutKickSchema) })
+      .strict()
+      .optional(),
   })
   .strict();
 export type MatchDetail = z.infer<typeof MatchDetailSchema>;

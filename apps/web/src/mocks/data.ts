@@ -498,6 +498,7 @@ export function matchDetail(fixture: Fixture): MatchDetail {
     ratings: r.ratings,
     playerOfTheMatchId: r.playerOfTheMatchId,
     shotPowers: shotPowersOf(fixture),
+    ...(r.penalties ? { shootout: { score: r.penalties, kicks: r.shootout } } : {}),
   };
 }
 

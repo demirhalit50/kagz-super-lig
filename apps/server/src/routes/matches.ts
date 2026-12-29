@@ -113,6 +113,9 @@ export function matchRoutes(app: FastifyInstance, { db }: AppDeps) {
         lineups: matches.lineups,
         ratings: matches.ratings,
         playerOfTheMatchId: matches.playerOfTheMatchId,
+        penaltiesHome: matches.penaltiesHome,
+        penaltiesAway: matches.penaltiesAway,
+        shootout: matches.shootout,
       })
       .from(matches)
       .where(eq(matches.fixtureId, fixture.id));
@@ -164,6 +167,14 @@ export function matchRoutes(app: FastifyInstance, { db }: AppDeps) {
       // Puanlar motor 0.6.0+ ile oynanan maçlarda var; yoksa web "puanlar henüz yok" der.
       ...(played && match.ratings
         ? { ratings: match.ratings, playerOfTheMatchId: match.playerOfTheMatchId }
+        : {}),
+      ...(played && match.penaltiesHome !== null && match.penaltiesAway !== null
+        ? {
+            shootout: {
+              score: { home: match.penaltiesHome, away: match.penaltiesAway },
+              kicks: match.shootout ?? [],
+            },
+          }
         : {}),
     };
   });

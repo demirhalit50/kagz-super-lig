@@ -22,6 +22,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "match.replay": "Maç yeniden oynatıldı",
   "matchday.run": "Maç günü çalıştırıldı",
   "matchday.speed": "Maç günü hızı değişti",
+  "tournament.speed": "Salı Turnuvası hızı değişti",
   "settings.update": "Ayar değiştirildi",
   "invite.create": "Davet bağlantısı üretildi",
   "club.assign": "Kulüp sahibine verildi",

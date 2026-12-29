@@ -2,10 +2,10 @@ import { watchMinutes, type LiveSpeed, type MatchdaySpeed } from "@kagz/shared";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { useMatchdaySpeeds, useSetMatchdaySpeed } from "@/hooks/queries";
+import { useMatchdaySpeeds, useSetMatchdaySpeed, useSetTournamentSpeed } from "@/hooks/queries";
 import { isFeatureReady } from "@/lib/features";
-import { cn } from "@/lib/utils";
 import { adminErrorMessage } from "./admin-errors";
+import { SpeedPicker } from "./SpeedPicker";
 
 const dayFormatter = new Intl.DateTimeFormat("tr-TR", {
   weekday: "long",
@@ -46,6 +46,8 @@ export function MatchdaySpeedAdmin() {
 export function MatchdaySpeedCard() {
   const query = useMatchdaySpeeds();
   const set = useSetMatchdaySpeed();
+  const setTournament = useSetTournamentSpeed();
+  const tournament = query.data?.tournament;
   const speeds = query.data?.speeds ?? [];
   const days = query.data?.days ?? [];
   const [showAll, setShowAll] = useState(false);
@@ -65,6 +67,30 @@ export function MatchdaySpeedCard() {
         {query.isSuccess && days.length === 0 && (
           <p className="text-muted">Bitmemiş maçı olan gün yok.</p>
         )}
+        {tournament && (
+          <div className="rounded-lg border border-border p-3">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="font-semibold">Salı Turnuvası</span>
+              <span className="text-xs text-muted">Maç ~{watchTime(tournament.speed)}</span>
+            </div>
+            <p className="text-xs text-muted">
+              {dayFormatter.format(new Date(tournament.startsAt))}
+              {tournament.live > 0 && ` · ${tournament.live} canlı`}
+            </p>
+            <SpeedPicker
+              label="Salı Turnuvası hızı"
+              speeds={speeds}
+              value={tournament.speed}
+              disabled={setTournament.isPending}
+              onPick={(speed) => setTournament.mutate({ id: tournament.id, speed })}
+            />
+            {setTournament.error && (
+              <p role="alert" className="mt-2 text-sm text-danger">
+                {adminErrorMessage(setTournament.error)}
+              </p>
+            )}
+          </div>
+        )}
         <ul className="flex flex-col gap-3">
           {shown.map((d) => (
             <li key={d.day} className="rounded-lg border border-border p-3">
@@ -73,28 +99,13 @@ export function MatchdaySpeedCard() {
                 <span className="text-xs text-muted">Maç ~{watchTime(d.speed)}</span>
               </div>
               <p className="text-xs text-muted">{dayStatus(d)}</p>
-              <div
-                role="radiogroup"
-                aria-label={`${formatMatchday(d.day)} hızı`}
-                className="mt-2 grid grid-cols-4 gap-1.5"
-              >
-                {speeds.map((speed) => {
-                  const active = d.speed === speed;
-                  return (
-                    <Button
-                      key={speed}
-                      role="radio"
-                      aria-checked={active}
-                      variant={active ? "default" : "outline"}
-                      disabled={set.isPending}
-                      className={cn("min-h-11 px-0", active && "font-bold")}
-                      onClick={() => !active && set.mutate({ day: d.day, speed })}
-                    >
-                      {speed}x
-                    </Button>
-                  );
-                })}
-              </div>
+              <SpeedPicker
+                label={`${formatMatchday(d.day)} hızı`}
+                speeds={speeds}
+                value={d.speed}
+                disabled={set.isPending}
+                onPick={(speed) => set.mutate({ day: d.day, speed })}
+              />
             </li>
           ))}
         </ul>

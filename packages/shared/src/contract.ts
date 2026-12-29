@@ -32,6 +32,7 @@ import {
   MatchdaySpeedSchema,
   MatchdaySpeedsSchema,
   SetMatchdaySpeedBodySchema,
+  TournamentSpeedSchema,
 } from "./admin";
 import {
   AuctionSchema,
@@ -2240,6 +2241,18 @@ export const contractPart2 = {
     params: z.object({ day: DateOnlySchema }).strict(),
     body: SetMatchdaySpeedBodySchema,
     response: MatchdaySpeedSchema,
+    access: "admin",
+  }),
+  /**
+   * Bitmemiş Salı Turnuvası'nın hızını seç; yayındaki maçlar hemen geçer. 400 `invalid_speed`, 404
+   * `not_found`, 409 `tournament_closed` (bitti ya da iptal). İşlem kaydı: `tournament.speed`.
+   */
+  adminSetTournamentSpeed: endpoint({
+    method: "PUT",
+    path: "/admin/tournaments/:tournamentId/speed",
+    params: z.object({ tournamentId: IdSchema }).strict(),
+    body: SetMatchdaySpeedBodySchema,
+    response: TournamentSpeedSchema,
     access: "admin",
   }),
   /** Maçı ertele. 409 `fixture_not_postponable` (oynanmış/canlı maç). */

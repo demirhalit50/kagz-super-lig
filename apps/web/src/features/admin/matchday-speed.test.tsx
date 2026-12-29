@@ -76,4 +76,24 @@ describe("maç günü hızı (admin ekranı)", () => {
       after: { speed: 15, liveFixtures: 1 },
     });
   });
+
+  it("Salı Turnuvası 2x başlar, panelden değişir ve işlem kaydına yazılır", async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MatchdaySpeedCard />
+      </QueryClientProvider>,
+    );
+    const group = await screen.findByRole("radiogroup", { name: "Salı Turnuvası hızı" });
+    const option = (name: string) => within(group).getByRole("radio", { name });
+    expect(option("2x")).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(option("5x"));
+    await waitFor(() => expect(option("5x")).toHaveAttribute("aria-checked", "true"));
+    expect(await lastAudit()).toMatchObject({
+      action: "tournament.speed",
+      before: { speed: 2 },
+      after: { speed: 5 },
+    });
+    expect((await api.getTournament()).rules.speed).toBe(5);
+  });
 });

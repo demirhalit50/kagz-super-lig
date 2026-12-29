@@ -1,8 +1,12 @@
 import {
   FRAME_INTERVAL_SECONDS,
   LiveMessageSchema,
+  liveEndMs,
   liveMatchTime,
   liveRevealedSeconds,
+  liveSpeedAt,
+  shootoutDurationMs,
+  shootoutRevealed,
   type ConditionSample,
   type LiveMessage,
   type LiveRole,
@@ -13,6 +17,7 @@ import {
   type MatchEvent,
   type PositionFrame,
   type Side,
+  type ShootoutKick,
   type SpeedChange,
   type SpeedRequest,
   type User,
@@ -84,7 +89,7 @@ export interface LiveRoom {
    * hız işlemleri kapalıdır.
    */
   adminSpeed: LiveSpeed;
-  /** Hız maçın kuralından geliyor (Salı Turnuvası): adminin maç günü hızı uygulanmaz. */
+  /** Hız maç gününden değil turnuvadan geliyor (Salı Turnuvası). */
   fixedSpeed: boolean;
   events: MatchEvent[];
   frames: PositionFrame[];
@@ -92,6 +97,8 @@ export interface LiveRoom {
   condition: ConditionSample[];
   goals: { t: number; side: Side | null }[];
   endMatchSeconds: number;
+  /** Penaltı atışları (yoksa boş); yayında sırayla açılır. */
+  shootout: ShootoutKick[];
   connections: Set<Connection>;
   /** Yayın bitti ve sonuç kesinleşti (`played`). */
   finished: boolean;
@@ -155,6 +162,7 @@ export class LiveRooms {
         liveSpeedChanges: matches.liveSpeedChanges,
         positions: matches.positions,
         condition: matches.condition,
+        shootout: matches.shootout,
       })
       .from(matches)
       .where(eq(matches.fixtureId, fixtureId));
@@ -188,6 +196,7 @@ export class LiveRooms {
       condition: match.condition ?? [],
       goals: events.filter((e) => e.type === "goal").map((e) => ({ t: e.t, side: e.side })),
       endMatchSeconds: events.at(-1)?.t ?? 0,
+      shootout: match.shootout ?? [],
       connections: new Set(),
       finished: false,
       finishing: null,
@@ -221,6 +230,25 @@ export class LiveRooms {
     );
   }
 
+  /**
+   * Penaltı atışları: saat son düdüğe vardıysa o ana kadar açılmış atışlar ve hepsinin yayını bitti
+   * mi. Maç sürerken ya da atış yoksa null (penaltılara gittiği de önceden belli olmaz).
+   */
+  private shootout(room: LiveRoom, now: number): { kicks: ShootoutKick[]; over: boolean } | null {
+    if (room.shootout.length === 0 || !this.time(room, now).finished) return null;
+    const endMs = liveEndMs(
+      { speedChanges: room.speedChanges, endMatchSeconds: room.endMatchSeconds },
+      room.goals.map((g) => g.t),
+    );
+    const speed = liveSpeedAt(room.speedChanges, endMs);
+    const elapsed = now - room.startedAt - endMs;
+    const total = room.shootout.length;
+    return {
+      kicks: room.shootout.slice(0, shootoutRevealed(elapsed, speed, total)),
+      over: elapsed >= shootoutDurationMs(total, speed),
+    };
+  }
+
   /** Odanın şu anki hızı. */
   speedOf(room: LiveRoom): LiveSpeed {
     return currentSpeed(room.speedChanges);
@@ -230,6 +258,7 @@ export class LiveRooms {
   state(room: LiveRoom, role: LiveRole, now = this.deps.now().getTime()): LiveState {
     const time = this.time(room, now);
     room.speedRequest = activeRequest(room.speedRequest, now);
+    const shootout = this.shootout(room, now);
     const shown = room.goals.filter((g) => g.t <= time.matchSeconds);
     const connected = (side: Side) =>
       room.bot[side] || [...room.connections].some((c) => c.role === side);
@@ -252,6 +281,7 @@ export class LiveRooms {
         home: shown.filter((g) => g.side === "home").length,
         away: shown.filter((g) => g.side === "away").length,
       },
+      ...(shootout ? { shootout: shootout.kicks } : {}),
     };
   }
 
@@ -349,12 +379,12 @@ export class LiveRooms {
   }
 
   /**
-   * Adminin maç günü hızı değişti (`live/matchday-speed.ts`): maç sürüyorsa hemen yeni hıza geçer,
+   * Adminin maç günü (ya da Salı Turnuvası) hızı değişti (`live/matchday-speed.ts`): maç sürüyorsa hemen yeni hıza geçer,
    * bekleyen 2x isteği düşer. Hız önce veritabanına yazılır, sonra odadaki herkese bildirilir.
    */
   async applyAdminSpeed(fixtureId: string, speed: LiveSpeed): Promise<void> {
     const room = await this.open(fixtureId);
-    if (typeof room === "string" || room.fixedSpeed) return;
+    if (typeof room === "string") return;
     await this.exclusive(room, async () => {
       const now = this.deps.now().getTime();
       room.adminSpeed = speed;
@@ -402,10 +432,12 @@ export class LiveRooms {
     events: MatchEvent[],
     frames: PositionFrame[],
     condition: ConditionSample[],
+    shootout: ShootoutKick[],
   ): void {
     room.events = events;
     room.frames = frames;
     room.condition = condition;
+    room.shootout = shootout;
     room.goals = events.filter((e) => e.type === "goal").map((e) => ({ t: e.t, side: e.side }));
     room.endMatchSeconds = events.at(-1)?.t ?? 0;
     this.tickRoom(room);
@@ -476,7 +508,8 @@ export class LiveRooms {
   private tickRoom(room: LiveRoom): void {
     const now = this.deps.now().getTime();
     const time = this.time(room, now);
-    if (time.finished && !room.finished && !room.finishing) {
+    const over = time.finished && (this.shootout(room, now)?.over ?? true);
+    if (over && !room.finished && !room.finishing) {
       room.finishing = this.finish(room).finally(() => {
         room.finishing = null;
       });

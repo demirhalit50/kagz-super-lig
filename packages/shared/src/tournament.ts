@@ -31,9 +31,9 @@ import { FixtureStatusSchema, ScoreSchema } from "./match";
  *   1–2, 3–4, …), tek kalanın bot maçı turun son `slot`'udur. Sonraki turda galipler `slot`
  *   sırasıyla (bay geçen en sonda) yine ardışık eşleşir; 4 ve 8 kulüpte `slot` 2k ve 2k+1 galipleri
  *   `slot` k'da karşılaşır. Saha tarafsızdır (ev sahibi avantajı yok); `homeClubId` yalnızca sıradır.
- * - **Maçlar:** Kayıtlı taktikle oynanır, canlı taktik değişikliği yapılır. Yayın hızı sabittir
- *   (`rules.speed`, 15x: bir maç yaklaşık 2 dakika); menajerler hızı değiştiremez. Berabere biten
- *   maç uzatmasız penaltılara gider. Bir tur bitince sonraki tur `rules.roundGapMinutes` (3) dakika
+ * - **Maçlar:** Kayıtlı taktikle oynanır, canlı taktik değişikliği yapılır. Yayın hızı
+ *   `rules.speed` (2x: bir maç yaklaşık 15 dakika); admin değiştirebilir, 1x dışında menajerler
+ *   değiştiremez. Berabere biten maç uzatmasız penaltılara gider, atışlar yayında tek tek oynar. Bir tur bitince sonraki tur `rules.roundGapMinutes` (3) dakika
  *   sonra başlar. Maçlar fikstürde `competition = "tournament"` ile durur.
  * - **Etkisi yok:** Dostluk maçındaki gibi kondisyon, sakatlık, kart, gelir, gelişim, istatistik,
  *   krallık, derbi gerginliği, iddia, müze ve haftanın golü etkilenmez.
@@ -101,7 +101,7 @@ export const TournamentRulesSchema = z
   .object({
     /** Kayıt, başlamadan kaç dakika önce kapanır. */
     entryCloseMinutes: z.number().int().min(0),
-    /** Maçların sabit yayın hızı. */
+    /** Maçların yayın hızı (admin bu turnuva için seçtiyse o). */
     speed: LiveSpeedSchema,
     /** Bir tur bitince sonraki turun başlamasına kadar geçen süre (dakika). */
     roundGapMinutes: z.number().min(0),

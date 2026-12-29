@@ -157,6 +157,8 @@ import {
   tournamentHistory,
   tournamentOverview,
   tournamentTitlesOf,
+  setTournamentSpeed,
+  tournamentSpeed,
 } from "./tournament";
 import { addBugReport, listBugReports, resetBugReports, setBugReportDone } from "./bug-reports";
 import { addAnnouncement, listNews, resetAnnouncements } from "./news";
@@ -2811,7 +2813,25 @@ export const handlers = [
   }),
   handle(contract.adminGetMatchdaySpeeds, () => {
     if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
-    return listMatchdaySpeeds();
+    return { ...listMatchdaySpeeds(), tournament: tournamentSpeed() };
+  }),
+  handle(contract.adminSetTournamentSpeed, ({ params, body }) => {
+    if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const parsed = contract.adminSetTournamentSpeed.body.safeParse(body);
+    if (!parsed.success) return error(400, "invalid_speed", "Hız geçersiz");
+    const before = tournamentSpeed();
+    if (params.tournamentId !== before.id) return error(404, "not_found", "Turnuva bulunamadı");
+    if (before.speed !== parsed.data.speed) {
+      setTournamentSpeed(parsed.data.speed);
+      writeAudit(
+        session.user(),
+        "tournament.speed",
+        before.id,
+        { speed: before.speed },
+        { speed: parsed.data.speed, liveFixtures: 0 },
+      );
+    }
+    return tournamentSpeed();
   }),
   handle(contract.adminSetMatchdaySpeed, ({ params, body }) => {
     if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");

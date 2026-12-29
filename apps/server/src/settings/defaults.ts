@@ -2107,8 +2107,8 @@ export const SETTINGS = {
   },
   "tournament.speed": {
     schema: LiveSpeedSchema,
-    default: 15,
-    description: "Salı Turnuvası maçlarının sabit yayın hızı (15x: bir maç yaklaşık 2 dakika)",
+    default: 2,
+    description: "Salı Turnuvası maçlarının yayın hızı (2x: bir maç yaklaşık 15 dakika)",
   },
   "tournament.roundGapMinutes": {
     schema: z.number().min(0).max(60),
