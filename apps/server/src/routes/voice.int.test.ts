@@ -137,14 +137,37 @@ describe.runIf(HAS_TEST_DB)("sesli lobiler (gerçek veritabanı)", () => {
       const res = await app.inject({ method: "GET", url, headers: { cookie: cookieC } });
       expect(res.json()).toEqual(
         expect.arrayContaining([
-          { clubId: A.id, minutesAgo: 2 },
-          { clubId: B.id, minutesAgo: null },
-          { clubId: C.id, minutesAgo: 0 },
+          { clubId: A.id, minutesAgo: 2, hidden: false },
+          { clubId: B.id, minutesAgo: null, hidden: false },
+          { clubId: C.id, minutesAgo: 0, hidden: false },
         ]),
       );
     } finally {
       clock = start;
     }
+  });
+
+  it("menajer kendi son görülmesini gizler: adminler dahil kimse saati görmez, geri açılabilir", async () => {
+    const list = async (cookie: string) =>
+      (await app.inject({ method: "GET", url: "/api/voice/managers", headers: { cookie } })).json();
+    const hide = (cookie: string | undefined, hidden: boolean) =>
+      app.inject({
+        method: "PUT",
+        url: "/api/me/last-seen",
+        headers: cookie ? { cookie } : {},
+        payload: { hidden },
+      });
+    expect((await hide(undefined, true)).statusCode).toBe(401);
+    expect((await hide(cookieA, true)).json()).toEqual({ hidden: true });
+    for (const cookie of [cookieA, cookieC, adminCookie]) {
+      const rows = await list(cookie);
+      // Gizlediğini yalnızca kendisi görür; ötekilerde hiç girmemiş gibi boştur.
+      expect(rows).toContainEqual({ clubId: A.id, minutesAgo: null, hidden: cookie === cookieA });
+      // Yalnız kendi satırı değişir.
+      expect(rows).toContainEqual({ clubId: C.id, minutesAgo: 0, hidden: false });
+    }
+    await hide(cookieA, false);
+    expect(await list(cookieC)).toContainEqual({ clubId: A.id, minutesAgo: 0, hidden: false });
   });
 
   it("ses sunucusu yoksa odalar kapalı görünür, token verilmez", async () => {
