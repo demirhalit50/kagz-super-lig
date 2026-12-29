@@ -180,6 +180,16 @@ describe("Ses ekranı", () => {
     expect(panel.getByText("Çevrimiçi")).toBeInTheDocument();
     expect(panel.getByText("2 saat önce")).toBeInTheDocument();
   });
+  it("göz simgesi kendi son görülmesini gizler ve geri açar", async () => {
+    renderVoice();
+    const panel = within(await screen.findByRole("region", { name: "Menajerler · Son görülme" }));
+    fireEvent.click(panel.getByRole("button", { name: "Son görülmemi gizle" }));
+    expect(await panel.findByText("—")).toBeInTheDocument();
+    expect(panel.queryByText("Çevrimiçi")).toBeNull();
+    expect(panel.getByText("2 saat önce")).toBeInTheDocument();
+    fireEvent.click(panel.getByRole("button", { name: "Son görülmemi gizle", pressed: true }));
+    expect(await panel.findByText("Çevrimiçi")).toBeInTheDocument();
+  });
   it("odaya mikrofon kapalı girilir, aç-kapa çalışır, ayrılınca şerit kaybolur", async () => {
     renderVoice();
     fireEvent.click(within(await leagueCard()).getByRole("button", { name: "Katıl" }));

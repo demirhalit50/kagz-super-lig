@@ -218,6 +218,7 @@ import {
   AdminVoiceKickBodySchema,
   AdminVoiceStopShareBodySchema,
   ManagerActivitySchema,
+  SetLastSeenHiddenBodySchema,
   VoiceRoomsSchema,
   VoiceTokenSchema,
 } from "./voice";
@@ -1722,6 +1723,14 @@ export const contractPart2 = {
     method: "GET",
     path: "/voice/managers",
     response: ManagerActivitySchema,
+    access: "user",
+  }),
+  /** Menajerin kendi son görülmesini gizlemesi (herkese açık tercih). 403: misafir. */
+  setLastSeenHidden: endpoint({
+    method: "PUT",
+    path: "/me/last-seen",
+    body: SetLastSeenHiddenBodySchema,
+    response: SetLastSeenHiddenBodySchema,
     access: "user",
   }),
   /** Sesli odalar: lig odası ve maç odaları (açık ya da 24 saat içinde açılacak). */

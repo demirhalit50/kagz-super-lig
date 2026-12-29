@@ -1849,6 +1849,15 @@ export const useManagerActivity = (enabled: boolean) =>
     retry: false,
   });
 
+/** Kendi son görülmesini gizler ya da gösterir. */
+export function useSetLastSeenHidden() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (hidden: boolean) => api.setLastSeenHidden({ body: { hidden } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["voice-managers"] }),
+  });
+}
+
 /** Sesli odalar: lig odası ve maç odaları (açılış saatleri değiştiği için 30 sn'de bir). */
 export const useVoiceRooms = (enabled = true) =>
   useQuery({

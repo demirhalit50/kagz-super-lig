@@ -967,6 +967,9 @@ function mockReschedulePreview() {
   };
 }
 
+/** Oturumdaki menajer son görülmesini gizledi mi (sayfa yenilenince sıfırlanır). */
+let lastSeenHidden = false;
+
 export const handlers = [
   handle(contract.health, () => ({
     status: "ok" as const,
@@ -2347,7 +2350,20 @@ export const handlers = [
     if (user.role === "guest") return error(403, "forbidden", "Bu işlem için yetkin yok");
     return clubs
       .filter((c) => c.ownerName && !c.isBot)
-      .map((c) => ({ clubId: c.id, minutesAgo: c.id === user.clubId ? 0 : 132 }));
+      .map((c) => {
+        const mine = c.id === user.clubId;
+        const hidden = mine && lastSeenHidden;
+        return { clubId: c.id, minutesAgo: hidden ? null : mine ? 0 : 132, hidden };
+      });
+  }),
+  handle(contract.setLastSeenHidden, ({ body }) => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    if (user.role === "guest") return error(403, "forbidden", "Bu işlem için yetkin yok");
+    const parsed = contract.setLastSeenHidden.body.safeParse(body);
+    if (!parsed.success) return error(400, "invalid_body", "Geçersiz istek");
+    lastSeenHidden = parsed.data.hidden;
+    return parsed.data;
   }),
   handle(contract.listVoiceRooms, () => {
     const user = session.user();

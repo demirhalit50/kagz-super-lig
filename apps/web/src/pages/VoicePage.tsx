@@ -1,4 +1,4 @@
-import { ShieldCheck } from "lucide-react";
+import { Eye, EyeOff, ShieldCheck } from "lucide-react";
 import { useVoice } from "@/features/voice/VoiceProvider";
 import {
   ParticipantList,
@@ -6,7 +6,7 @@ import {
   voiceRoomTitle,
   VoiceRoomCard,
 } from "@/features/voice/VoiceUi";
-import { useManagerActivity, useMe, useVoiceRooms } from "@/hooks/queries";
+import { useManagerActivity, useMe, useSetLastSeenHidden, useVoiceRooms } from "@/hooks/queries";
 import { ErrorBox, LoadingList, PageTitle } from "./common";
 
 function lastSeen(minutes: number | null) {
@@ -28,9 +28,9 @@ export function VoicePage() {
   const managers =
     canView && activity.isSuccess
       ? activity.data
-          .flatMap(({ clubId, minutesAgo }) => {
+          .flatMap(({ clubId, minutesAgo, hidden }) => {
             const club = clubs.get(clubId);
-            return club?.ownerName && !club.isBot ? [{ club, minutesAgo }] : [];
+            return club?.ownerName && !club.isBot ? [{ club, minutesAgo, hidden }] : [];
           })
           .sort(
             (a, b) =>
@@ -38,6 +38,8 @@ export function VoicePage() {
               a.club.name.localeCompare(b.club.name, "tr"),
           )
       : [];
+  const mine = managers.find(({ club }) => club.id === me.data?.user?.clubId);
+  const setHidden = useSetLastSeenHidden();
   const isAdmin = me.data?.user?.role === "admin";
 
   return (
@@ -86,9 +88,32 @@ export function VoicePage() {
 
       {managers.length > 0 && (
         <section aria-labelledby="voice-managers" className="border-t border-border pt-3">
-          <h2 id="voice-managers" className="mb-1 text-xs font-medium text-muted">
-            Menajerler · Son görülme
-          </h2>
+          <div className="mb-1 flex min-h-11 items-center gap-1">
+            <h2 id="voice-managers" className="text-xs font-medium text-muted">
+              Menajerler · Son görülme
+            </h2>
+            {mine && (
+              <button
+                type="button"
+                aria-label="Son görülmemi gizle"
+                aria-pressed={mine.hidden}
+                disabled={setHidden.isPending}
+                onClick={() => setHidden.mutate(!mine.hidden)}
+                className="inline-flex size-11 items-center justify-center rounded-md text-muted hover:bg-surface-2 disabled:opacity-60"
+              >
+                {mine.hidden ? (
+                  <EyeOff className="size-4" aria-hidden />
+                ) : (
+                  <Eye className="size-4" aria-hidden />
+                )}
+              </button>
+            )}
+          </div>
+          {setHidden.isError && (
+            <p role="alert" className="mb-1 text-xs text-danger">
+              Kaydedilemedi, tekrar dene.
+            </p>
+          )}
           <ul className="grid gap-x-8 sm:grid-cols-2">
             {managers.map(({ club, minutesAgo }) => (
               <li key={club.id} className="flex min-w-0 items-center gap-2 py-1 text-xs">

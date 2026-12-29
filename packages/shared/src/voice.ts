@@ -58,10 +58,16 @@ export const ManagerActivitySchema = z.array(
   z
     .object({
       clubId: IdSchema,
+      /** Hiç girmediyse ya da gizlediyse null. */
       minutesAgo: z.number().int().nonnegative().nullable(),
+      /** Yalnızca kendi satırında dolu: son görülmeni gizledin. Başkasının gizlediği söylenmez. */
+      hidden: z.boolean(),
     })
     .strict(),
 );
+
+/** Kendi son görülmesini gizler ya da yeniden gösterir. */
+export const SetLastSeenHiddenBodySchema = z.object({ hidden: z.boolean() }).strict();
 
 export const VoiceTokenSchema = z
   .object({

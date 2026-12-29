@@ -121,6 +121,8 @@ export const auctionStatus = pgEnum("auction_status", ["scheduled", "open", "clo
 
 export const users = pgTable("users", {
   lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+  /** Menajer son görülmesini listede gizledi (kendi tercihi). */
+  lastSeenHidden: boolean("last_seen_hidden").notNull().default(false),
   id: id(),
   email: text("email").notNull().unique(),
   passwordHash: text("password_hash").notNull(),
