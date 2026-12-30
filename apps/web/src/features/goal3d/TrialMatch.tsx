@@ -24,6 +24,7 @@ export default function TrialMatch() {
   const [mode, setMode] = useState<TrialMode>("broadcast");
   const [speed, setSpeed] = useState(1);
   const [note, notify] = useState("");
+  const [fallback, setFallback] = useState("");
   const [retry, reload] = useState(0);
   useEffect(() => {
     const el = canvas.current!;
@@ -52,11 +53,23 @@ export default function TrialMatch() {
       windowMs = [];
       if (c.test) stop("Ölçüm kesildi. Aynı koşullarda yeniden başlatın.");
     };
+    const recover = (why: string) => {
+      if (closed) return;
+      if (fallback) {
+        fail(why);
+        return;
+      }
+      setInfo(undefined);
+      save([]);
+      setView(zero);
+      setFallback(why);
+      reload((n) => n + 1);
+    };
     const lost = () => {
-      closed = true;
       cancelAnimationFrame(raf);
       reset();
-      fail("3D görüntü kesildi.");
+      recover(fallback ? "2D çizim kesildi." : "3D görüntü kesildi.");
+      closed = true;
     };
     const loop = (now: number) => {
       if (!game || closed) return;
@@ -135,7 +148,7 @@ export default function TrialMatch() {
     el.addEventListener("trialchange", wake);
     el.addEventListener("webglcontextlost", lost);
     document.addEventListener("visibilitychange", visible);
-    void prepareTrial(el, () => closed)
+    void prepareTrial(el, () => closed, !!fallback)
       .then((g) => {
         if (!g || closed) return;
         game = g;
@@ -160,8 +173,8 @@ export default function TrialMatch() {
         observer.observe(el);
         resize();
       })
-      .catch(() => {
-        if (!closed) fail("3D maç açılamadı. WebGL 2 ve donanım hızlandırmasını kontrol edin.");
+      .catch((cause: unknown) => {
+        recover(cause instanceof Error ? cause.message : "Maç başlatılamadı.");
       });
     return () => {
       closed = true;
@@ -172,7 +185,7 @@ export default function TrialMatch() {
       document.removeEventListener("visibilitychange", visible);
       game?.scene.dispose();
     };
-  }, [retry]);
+  }, [retry, fallback]);
   function update(next: Partial<typeof controls.current>) {
     const c = Object.assign(controls.current, next);
     play(!c.pause);
@@ -199,8 +212,36 @@ export default function TrialMatch() {
           <p className="text-xs text-slate-400">Lig dışı · Simülasyon</p>
         </div>
       </header>
+      {fallback && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 bg-amber-950 p-3 text-sm text-amber-100"
+        >
+          <span>
+            <strong>2D yedek yayın</strong> · {fallback} 3D FPS testi kapalı.
+          </span>
+          <button
+            className={button}
+            onClick={() => {
+              fail("");
+              notify("");
+              setInfo(undefined);
+              setFallback("");
+              setView(zero);
+              reload((n) => n + 1);
+            }}
+          >
+            3D’yi yeniden dene
+          </button>
+        </div>
+      )}
       <div className="relative aspect-video bg-slate-900">
-        <canvas key={retry} ref={canvas} className="block size-full" aria-label="Taslak maç 3D" />
+        <canvas
+          key={retry}
+          ref={canvas}
+          className="block size-full"
+          aria-label={fallback ? "Taslak maç 2D" : "Taslak maç 3D"}
+        />
         {(!info || error) && (
           <div className="absolute inset-0 grid place-content-center p-3 text-center text-sm">
             {error || "Kadrolar ve stadyum hazırlanıyor…"}
@@ -225,11 +266,13 @@ export default function TrialMatch() {
           <span>P95 {view.p95 ? view.p95.toFixed(1) : "–"} ms</span>
           <span>{view.size}</span>
           <span>
-            {testing
-              ? view.remaining > 30
-                ? "Isınıyor…"
-                : view.remaining + " sn kaldı"
-              : "Hedef 50–60 FPS"}
+            {fallback
+              ? "2D"
+              : testing
+                ? view.remaining > 30
+                  ? "Isınıyor…"
+                  : view.remaining + " sn kaldı"
+                : "Hedef 50–60 FPS"}
           </span>
         </div>
         <fieldset disabled={!info || !!error || testing} className="min-w-0 space-y-3">
@@ -264,6 +307,7 @@ export default function TrialMatch() {
             <select
               className={button}
               aria-label="Kamera"
+              hidden={!!fallback}
               value={mode}
               onChange={(e) => update({ mode: e.target.value as TrialMode, jump: true })}
             >
@@ -299,36 +343,39 @@ export default function TrialMatch() {
             </button>
           </div>
         </fieldset>
-        <div className="rounded-xl bg-slate-900 p-3">
-          <button
-            disabled={!info || !!error}
-            className="rounded-lg bg-teal-300 px-4 py-3 text-sm font-bold text-slate-950 disabled:opacity-50"
-            onClick={() => {
-              notify("");
-              update({ test: !testing, jump: true, pause: false, speed: 1, mode: "broadcast" });
-            }}
-          >
-            {testing ? "Testi durdur" : "30 saniyelik FPS testi"}
-          </button>
-          <p className="mt-2 text-xs leading-5 text-slate-300">
-            3 sn ısınma sonrası aynı atağı yayın kamerasında ölçer. P95, karelerin %95’inin
-            tamamlandığı süredir. Düşük olması daha iyi. Sonuçlar yalnızca bu ekran açıkken tutulur.
-          </p>
-          <p role="status" className="text-sm text-teal-300">
-            {note}
-          </p>
-          {history.map((h, i) => (
-            <div
-              key={i}
-              className="mt-2 flex flex-wrap gap-3 border-t border-slate-700 pt-2 text-sm tabular-nums"
+        {!fallback && (
+          <div className="rounded-xl bg-slate-900 p-3">
+            <button
+              disabled={!info || !!error}
+              className="rounded-lg bg-teal-300 px-4 py-3 text-sm font-bold text-slate-950 disabled:opacity-50"
+              onClick={() => {
+                notify("");
+                update({ test: !testing, jump: true, pause: false, speed: 1, mode: "broadcast" });
+              }}
             >
-              <b>{i ? i + " önce" : "Son test"}</b>
-              <span>{h.fps.toFixed(1)} FPS</span>
-              <span>P95 {h.p95.toFixed(1)} ms</span>
-              <span>{h.size}</span>
-            </div>
-          ))}
-        </div>
+              {testing ? "Testi durdur" : "30 saniyelik FPS testi"}
+            </button>
+            <p className="mt-2 text-xs leading-5 text-slate-300">
+              3 sn ısınma sonrası aynı atağı yayın kamerasında ölçer. P95, karelerin %95’inin
+              tamamlandığı süredir. Düşük olması daha iyi. Sonuçlar yalnızca bu ekran açıkken
+              tutulur.
+            </p>
+            <p role="status" className="text-sm text-teal-300">
+              {note}
+            </p>
+            {history.map((h, i) => (
+              <div
+                key={i}
+                className="mt-2 flex flex-wrap gap-3 border-t border-slate-700 pt-2 text-sm tabular-nums"
+              >
+                <b>{i ? i + " önce" : "Son test"}</b>
+                <span>{h.fps.toFixed(1)} FPS</span>
+                <span>P95 {h.p95.toFixed(1)} ms</span>
+                <span>{h.size}</span>
+              </div>
+            ))}
+          </div>
+        )}
         <p className="text-xs text-slate-400">
           İki kurgusal kadro · Puan, kondisyon, bütçe ve fikstür etkilenmez.
         </p>

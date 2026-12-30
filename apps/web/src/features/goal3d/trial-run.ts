@@ -4,6 +4,7 @@ import {
   matchClock,
   type MatchLineups,
 } from "@kagz/shared";
+import { trialBoard } from "./trial-board";
 import { trialMatch } from "@/mocks/trial";
 import { loadGoalAssets } from "./assets";
 import { createGoalScene, type RenderState } from "./scene";
@@ -30,10 +31,19 @@ export function frameStats(gaps: number[]) {
   };
 }
 
-export async function prepareTrial(canvas: HTMLCanvasElement, closed: () => boolean) {
-  const assets = await loadGoalAssets();
+export async function prepareTrial(
+  canvas: HTMLCanvasElement,
+  closed: () => boolean,
+  board = false,
+) {
+  const gl = board
+    ? null
+    : (canvas.getContext("webgl2", { antialias: true }) ??
+      canvas.getContext("webgl2", { antialias: false }));
+  if (!board && !gl) throw Error("Tarayıcı WebGL 2 oturumu açamadı.");
+  const assets = board ? null : await loadGoalAssets();
   if (closed()) return;
-  if (!assets.player) throw Error("3D oyuncu modeli yüklenemedi.");
+  if (!board && !assets?.player) throw Error("3D oyuncu modeli yüklenemedi.");
   const { frames, events, lineups: initial } = trialMatch();
   describePlay(frames, events, initial, true);
   const periods = matchPeriods(events);
@@ -43,21 +53,23 @@ export async function prepareTrial(canvas: HTMLCanvasElement, closed: () => bool
   const lowPower =
     (navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 6) ||
     (window.matchMedia("(pointer: coarse)").matches && Math.min(innerWidth, innerHeight) <= 768);
-  const scene = createGoalScene(
-    canvas,
-    {
-      home: { primary: "#0957bf", secondary: "#ffffff" },
-      away: { primary: "#f15217", secondary: "#131925" },
-      teamNames: { home: "BOĞAZ", away: "ANADOLU" },
-      continuous: true,
-      lowPower,
-      goalX: 1050,
-      scorer: null,
-      lineup: initial,
-      actions,
-    },
-    assets,
-  );
+  const scene = !assets
+    ? trialBoard(canvas)
+    : createGoalScene(
+        canvas,
+        {
+          home: { primary: "#0957bf", secondary: "#ffffff" },
+          away: { primary: "#f15217", secondary: "#131925" },
+          teamNames: { home: "BOĞAZ", away: "ANADOLU" },
+          continuous: true,
+          lowPower,
+          goalX: 1050,
+          scorer: null,
+          lineup: initial,
+          actions,
+        },
+        assets,
+      );
   let last = -1,
     count = -1,
     previousMode: TrialMode | undefined;
