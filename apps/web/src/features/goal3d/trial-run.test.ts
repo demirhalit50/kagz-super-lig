@@ -83,3 +83,35 @@ it("açılı plase, dış ayak ve düşen vuruş farklı yaklaşmalardan seçili
   expect(chooseKind({ ...s, height: 0.32 }, 0.2)).toBe("outside");
   expect(chooseKind({ ...s, angle: 0.06 }, 0.2)).toBe("dip");
 });
+
+import { halfPlan } from "@/mocks/trial";
+import { trialMotion } from "./trial-motion";
+import { DEFAULT_INSTRUCTIONS } from "@kagz/shared";
+it("yeni kararlar aynı oyuncularla farklı hücumlar üretir ve ilk yarı geleceği okumaz", () => {
+  const old = trialMatch(),
+    m = trialMatch(true);
+  expect(m.lineups).toEqual(old.lineups);
+  expect(m.events.filter((e) => e.type === "pass").map((e) => e.targetPlayerId)).not.toEqual(
+    old.events.filter((e) => e.type === "pass").map((e) => e.targetPlayerId),
+  );
+  const end = m.events.findIndex((e) => e.type === "halfTime");
+  expect(end).toBeGreaterThan(0);
+  expect(halfPlan(m.events, "home", DEFAULT_INSTRUCTIONS)).toEqual(
+    halfPlan(m.events.slice(0, end), "home", DEFAULT_INSTRUCTIONS),
+  );
+  const { frames, events, lineups } = m;
+  describePlay(frames, events, lineups, true);
+  const move = trialMotion(frames, 0.5, events);
+  let changed = 0;
+  for (let i = 0; i < frames.length; i += 2) {
+    const f = playFrame(frames, i * 0.5, 0.5)!;
+    const before = f.ball;
+    move(f, i * 0.5);
+    if (before !== f.ball) {
+      changed++;
+      expect(f.locked || f.hidden || f.loft).toBeFalsy();
+      expect(Math.hypot(f.ball[0] - before[0], f.ball[1] - before[1])).toBeLessThan(13);
+    }
+  }
+  expect(changed).toBeGreaterThan(10);
+}, 60000);

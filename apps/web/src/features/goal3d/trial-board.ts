@@ -41,7 +41,15 @@ export function trialBoard(canvas: HTMLCanvasElement, actions: ClipAction[]) {
     return g.createPattern(tile, "repeat")!;
   }
   const crowd = [terrace("#105ac4"), terrace("#e05a21")];
-  const pose = Array.from({ length: 22 }, () => ({ x: 0, z: 0, phase: 0, angle: 0, tempo: 0 }));
+  const pose = Array.from({ length: 22 }, () => ({
+    x: 0,
+    z: 0,
+    phase: 0,
+    angle: 0,
+    tempo: 0,
+    brake: 0,
+    bank: 0,
+  }));
   let last = -1,
     tx = 52.5,
     tz = 34;
@@ -317,10 +325,13 @@ export function trialBoard(canvas: HTMLCanvasElement, actions: ClipAction[]) {
         if (cut) {
           q.angle = turn;
           q.phase = j;
-          q.tempo = 0;
+          q.tempo = q.bank = q.brake = 0;
         } else {
-          q.angle +=
-            Math.atan2(Math.sin(turn - q.angle), Math.cos(turn - q.angle)) * Math.min(1, dt * 10);
+          const turnBy = Math.atan2(Math.sin(turn - q.angle), Math.cos(turn - q.angle));
+          q.brake += (Math.max(0, q.tempo - speed) - q.brake) * Math.min(1, dt * 9);
+          q.bank += (clamp(turnBy, -1, 1) * speed - q.bank) * Math.min(1, dt * 7);
+          const limit = dt * (kick ? 12 : 9 - speed * 4);
+          q.angle += clamp(turnBy * Math.min(1, dt * 10), -limit, limit);
           q.phase += Math.min(length, 0.38) * 2.75;
           q.tempo += (speed - q.tempo) * Math.min(1, dt * 8);
         }
@@ -341,12 +352,12 @@ export function trialBoard(canvas: HTMLCanvasElement, actions: ClipAction[]) {
               shorts = home ? "#ecf4ff" : "#20293c";
             const skin = ["#b9764b", "#754731", "#e1a678", "#87533a"][j % 4]!;
             const at = (ahead: number, side: number, y: number): V => [
-              x + ahead * cs - side * sn,
-              z + ahead * sn + side * cs,
+              x + ahead * cs - (side + Math.max(0, y - 0.93) * q.bank * 0.23) * sn,
+              z + ahead * sn + (side + Math.max(0, y - 0.93) * q.bank * 0.23) * cs,
               y,
             ];
-            const hip = 0.93 + 0.052 * Math.abs(step),
-              lean = 0.135 * q.tempo;
+            const hip = 0.93 + 0.052 * Math.abs(step) - 0.085 * q.brake,
+              lean = 0.135 * q.tempo - 0.16 * q.brake + 0.08 * Math.abs(swingKick);
             const limb = (u: V, v: V, r: number, c: string) => {
               line(u, v, r + 0.024, "#0a112560");
               line(u, v, r, c);
@@ -358,7 +369,16 @@ export function trialBoard(canvas: HTMLCanvasElement, actions: ClipAction[]) {
                   (s === (kick?.kick?.foot ?? 1) ? swingKick : 0),
                 lift = Math.max(0, -s * Math.cos(q.phase)) * q.tempo;
               const knee = at(0.095 + swing * 0.245, s * 0.106, 0.52 + 0.12 * lift);
-              const foot = at(swing * 0.46 - 0.19 * lift, s * 0.123, 0.095 + 0.29 * lift);
+              const foot = at(
+                swing * 0.46 - 0.19 * lift,
+                s * 0.123,
+                0.095 +
+                  0.29 * lift +
+                  (kick && age > 0 && s === (kick.kick?.foot ?? 1)
+                    ? Math.sin(Math.PI * clamp(age / 0.38, 0, 1)) *
+                      (kick.kind === "kick" ? 0.12 : 0.36)
+                    : 0),
+              );
               limb(at(0, 0.083 * s, hip), knee, 0.176, shorts);
               limb(knee, foot, 0.12, shirt);
               limb(

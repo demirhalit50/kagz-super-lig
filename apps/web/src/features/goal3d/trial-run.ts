@@ -6,7 +6,9 @@ import {
   type MatchLineups,
 } from "@kagz/shared";
 import { trialBoard } from "./trial-board";
-import { trialMatch } from "@/mocks/trial";
+import type { TrialPlan } from "@/mocks/trial";
+import { trialData } from "./trial-data";
+import { trialMotion, trialApproach } from "./trial-motion";
 import { loadGoalAssets } from "./assets";
 import { createGoalScene, type RenderState } from "./scene";
 import { describePlay, playFrame } from "./play-track";
@@ -36,17 +38,25 @@ export async function prepareTrial(
   canvas: HTMLCanvasElement,
   closed: () => boolean,
   board = false,
+  tactical = true,
+  scenario: TrialPlan = "balanced",
+  signal?: AbortSignal,
 ) {
   const gl = board
     ? null
     : (canvas.getContext("webgl2", { antialias: true }) ??
       canvas.getContext("webgl2", { antialias: false }));
   if (!board && !gl) throw Error("Tarayıcı WebGL 2 oturumu açamadı.");
-  const assets = board ? null : await loadGoalAssets();
+  const [assets, data] = await Promise.all([
+    board ? null : loadGoalAssets(),
+    trialData(tactical, scenario, signal),
+  ]);
+  if (!data) return;
   if (closed()) return;
   if (!board && !assets?.player) throw Error("3D oyuncu modeli yüklenemedi.");
-  const { frames, events, lineups: initial } = trialMatch();
+  const { frames, events, lineups: initial, adjustments } = data;
   describePlay(frames, events, initial, true);
+  const move = tactical ? trialMotion(frames, interval, events) : null;
   const periods = matchPeriods(events);
   const goals = events.filter((e) => e.type === "goal");
   const end = (frames.length - 1) * interval;
@@ -80,6 +90,13 @@ export async function prepareTrial(
   return {
     end,
     goals,
+    review: {
+      adjustments,
+      half: events.find((e) => e.type === "halfTime")?.t ?? Infinity,
+      marks: events
+        .filter((e) => ["dribble", "cross", "shot", "pass", "tackle", "goal"].includes(e.type))
+        .map((e) => ({ t: e.t, kind: e.type, side: e.side })),
+    },
     scene,
     draw(t: number, mode: TrialMode, jump: boolean) {
       if (t < 0) {
@@ -112,6 +129,7 @@ export async function prepareTrial(
         jump || last < 0 || t < last || t - last > 0.5 || swapped !== sidesSwapped(last, periods);
       if (!plan || snap || Math.floor(last) !== Math.floor(t)) {
         plan = motionWindow(events, initial, frames, interval, Math.floor(t), swapped);
+        if (tactical) trialApproach(plan.actions, frames, interval, swapped);
         actions.splice(0, actions.length, ...plan.actions);
       }
       const next = eventCountAt(events, t);
@@ -122,6 +140,7 @@ export async function prepareTrial(
       }
       const f = playFrame(frames, frameTime(t, periods, interval), interval);
       if (!f) throw Error("Maç karesi bulunamadı.");
+      move?.(f, frameTime(t, periods, interval));
       const frame = plan.cover(swapped ? mirrorFrame(f) : f, t, swapped);
       const scored = goals.filter((e) => e.t <= t);
       const goal = scored.at(-1);

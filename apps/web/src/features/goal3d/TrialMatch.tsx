@@ -2,6 +2,22 @@ import { OPENING } from "./opening-trial";
 import { useEffect, useRef, useState } from "react";
 import { frameStats, prepareTrial, type TrialMode } from "./trial-run";
 
+import type { TrialPlan } from "@/mocks/trial";
+const options = {
+  balanced: "Dengeli oyun",
+  press: "Kısa pas × Önde pres",
+  wings: "Erken orta × Yerden orta",
+  direct: "Hızlı hücum × Derin blok",
+};
+const moments = [
+  ["shot", "Şut"],
+  ["cross", "Orta"],
+  ["pass", "Pas"],
+  ["dribble", "Dribling"],
+  ["tackle", "Müdahale"],
+  ["goal", "Gol"],
+] as const;
+type Review = NonNullable<Awaited<ReturnType<typeof prepareTrial>>>["review"];
 type Result = ReturnType<typeof frameStats> & { size: string };
 const zero = { home: 0, away: 0, clock: "0:00", t: 0, fps: 0, p95: 0, size: "", remaining: 0 };
 const button =
@@ -17,7 +33,10 @@ export default function TrialMatch() {
     test: false,
   });
   const [view, setView] = useState(zero);
-  const [info, setInfo] = useState<{ end: number; goals: number[] }>();
+  const [info, setInfo] = useState<{ end: number; goals: number[]; review: Review }>();
+  const [tactical, setTactical] = useState(true);
+  const [scenario, setScenario] = useState<TrialPlan>("balanced");
+  const [focus, setFocus] = useState<number | null>(null);
   const [error, fail] = useState("");
   const [playing, play] = useState(true);
   const [testing, test] = useState(false);
@@ -28,6 +47,7 @@ export default function TrialMatch() {
   const [fallback, setFallback] = useState("");
   const [retry, reload] = useState(0);
   useEffect(() => {
+    const abort = new AbortController();
     const el = canvas.current!;
     const c = controls.current;
     let closed = false,
@@ -149,11 +169,12 @@ export default function TrialMatch() {
     el.addEventListener("trialchange", wake);
     el.addEventListener("webglcontextlost", lost);
     document.addEventListener("visibilitychange", visible);
-    void prepareTrial(el, () => closed, !!fallback)
+    void prepareTrial(el, () => closed, !!fallback, tactical, scenario, abort.signal)
       .then((g) => {
         if (!g || closed) return;
         game = g;
-        setInfo({ end: g.end, goals: g.goals.map((e) => e.t) });
+        c.time = Math.min(c.time, g.end);
+        setInfo({ review: g.review, end: g.end, goals: g.goals.map((e) => e.t) });
         let width = 0,
           height = 0;
         const resize = () => {
@@ -179,6 +200,7 @@ export default function TrialMatch() {
       });
     return () => {
       closed = true;
+      abort.abort();
       cancelAnimationFrame(raf);
       observer?.disconnect();
       el.removeEventListener("trialchange", wake);
@@ -186,15 +208,38 @@ export default function TrialMatch() {
       document.removeEventListener("visibilitychange", visible);
       game?.scene.dispose();
     };
-  }, [retry, fallback]);
+  }, [retry, fallback, tactical, scenario]);
   function update(next: Partial<typeof controls.current>) {
     const c = Object.assign(controls.current, next);
+    if (next.time !== undefined && next.time < 0) setFocus(null);
     play(!c.pause);
     test(c.test);
     setMode(c.mode);
     setSpeed(c.speed);
     canvas.current?.dispatchEvent(new Event("trialchange"));
   }
+  function switchMatch(next: boolean, plan: TrialPlan) {
+    if (next === tactical && plan === scenario) return;
+    const c = controls.current;
+    if (plan !== scenario) {
+      c.time = -OPENING;
+      c.pause = false;
+      c.speed = 1;
+      setSpeed(1);
+      play(true);
+    }
+    c.jump = true;
+    setFocus(null);
+    setInfo(undefined);
+    setView(zero);
+    save([]);
+    fail("");
+    notify("");
+    setScenario(plan);
+    setTactical(next);
+    reload((n) => n + 1);
+  }
+  const review = info?.review;
   return (
     <section className="mx-auto max-w-6xl overflow-hidden rounded-2xl border border-slate-700 bg-slate-950 text-slate-100">
       <header className="flex flex-wrap items-center justify-between gap-3 p-4">
@@ -213,6 +258,45 @@ export default function TrialMatch() {
           <p className="text-xs text-slate-400">Lig dışı · Simülasyon</p>
         </div>
       </header>
+      <fieldset
+        disabled={testing}
+        className="flex flex-wrap items-center gap-2 border-y border-slate-700 bg-slate-900 px-4 py-2"
+      >
+        <strong className="mr-auto text-xs tracking-wider text-teal-300">V5.3 · OYNANIŞ</strong>
+        <select
+          aria-label="Taktik eşleşmesi"
+          className={button}
+          value={scenario}
+          onChange={(e) => switchMatch(tactical, e.target.value as TrialPlan)}
+        >
+          {Object.entries(options).map(([id, label]) => (
+            <option key={id} value={id}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <div className="flex gap-1 rounded-lg bg-slate-950 p-1">
+          {[false, true].map((v) => (
+            <button
+              key={String(v)}
+              aria-pressed={tactical === v}
+              className={
+                "min-h-9 rounded-md px-3 text-sm font-semibold " +
+                (tactical === v ? "bg-teal-300 text-slate-950" : "text-slate-300 hover:text-white")
+              }
+              onClick={() => switchMatch(v, scenario)}
+            >
+              {v ? "Yeni oyun" : "Önceki kararlar"}
+            </button>
+          ))}
+        </div>
+        <p className="w-full text-xs text-slate-300">
+          {tactical
+            ? "Saha konumuna göre kararlar ve devre arası uyarlaması."
+            : "Önceki karar motoru ve sabit talimatlar."}{" "}
+          Aynı kadrolar ve başlangıç tohumu. Geçişte süre korunur, pozisyonlar değişebilir.
+        </p>
+      </fieldset>
       {fallback && (
         <div
           role="status"
@@ -245,7 +329,7 @@ export default function TrialMatch() {
         />
         {(!info || error) && (
           <div className="absolute inset-0 grid place-content-center p-3 text-center text-sm">
-            {error || "Kadrolar ve stadyum hazırlanıyor…"}
+            {error || "Taslak maç hesaplanıyor…"}
             {error && (
               <button
                 className={button}
@@ -352,6 +436,86 @@ export default function TrialMatch() {
             </button>
           </div>
         </fieldset>
+        {review && (
+          <fieldset
+            disabled={testing}
+            className="min-w-0 rounded-xl border border-slate-700 bg-slate-900 p-3"
+          >
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <strong className="text-sm">Sonraki pozisyona git</strong>
+              <span className="text-xs text-slate-300">Sayılar maç toplamıdır</span>
+            </div>
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+              {moments.map(([kind, label]) => {
+                const list = review.marks.filter((m) => m.kind === kind);
+                const m =
+                  list.find(
+                    (x) =>
+                      x.t >
+                      Math.max(
+                        view.t,
+                        focus !== null && Math.abs(view.t - focus) < 3.2 ? focus : -1,
+                      ) +
+                        0.01,
+                  ) ?? list[0];
+                return (
+                  <button
+                    disabled={!m}
+                    key={kind}
+                    className="rounded-lg border border-slate-700 bg-slate-800 p-2 text-left text-xs text-slate-300 hover:border-teal-300 disabled:opacity-40"
+                    onClick={() => {
+                      if (m) {
+                        setFocus(m.t);
+                        update({ time: Math.max(0, m.t - 3), speed: 1, jump: true, pause: false });
+                      }
+                    }}
+                  >
+                    {label}
+                    <strong className="mt-1 block text-lg tabular-nums text-teal-300">
+                      {list.length}
+                    </strong>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <button
+                className={button}
+                onClick={() => {
+                  setFocus(null);
+                  update({ time: Math.max(0, view.t - 10), jump: true, pause: false });
+                }}
+              >
+                10 sn geri
+              </button>
+              <button
+                className={button}
+                onClick={() => {
+                  setFocus(null);
+                  update({ time: review.half, jump: true, pause: false });
+                }}
+              >
+                İkinci yarı
+              </button>
+              {focus !== null && (
+                <button
+                  className={button}
+                  onClick={() =>
+                    update({ time: Math.max(0, focus - 3), speed: 0.5, jump: true, pause: false })
+                  }
+                >
+                  Seçili anı 0.5× izle
+                </button>
+              )}
+            </div>
+            {view.t >= review.half &&
+              review.adjustments.map((line) => (
+                <p key={line} className="mt-2 text-sm text-teal-200">
+                  {line}
+                </p>
+              ))}
+          </fieldset>
+        )}
         <div className="rounded-xl bg-slate-900 p-3">
           <button
             disabled={!info || !!error}
