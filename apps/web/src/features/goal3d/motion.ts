@@ -9,7 +9,7 @@ import { finaleActions } from "./finale";
 import { partyActions } from "./party";
 import { playFrame, trackOf, type PlayFrame } from "./play-track";
 import { overWall, wallActions } from "./wall";
-import { ballHeight, clipActions, shotFlights } from "./clip";
+import { ACTION_LEAD, ballHeight, clipActions, shotFlights } from "./clip";
 
 // Hareket zamanları sunucunun gönderdiği kısa tamponda hesaplanır. Skor, ses ve tribün
 // tepkisi için bu tampon değil, MatchStage'in ortak saate kadar açtığı olaylar kullanılır.
@@ -34,7 +34,7 @@ export function motionWindow(
     clipActions(events, initial, { start, end }),
     true,
   );
-  const { parties, walls, cares, finale } = trackOf(frames, interval);
+  const { parties, walls, cares, finale, stage } = trackOf(frames, interval);
   // Sakatlanan oyuncunun düşüşü uzun sahnenin parçasıdır.
   for (let i = actions.length - 1; i >= 0; i--) {
     const a = actions[i]!;
@@ -55,6 +55,23 @@ export function motionWindow(
     Math.max(0, eventCountAt(events, start) - 1),
     eventCountAt(events, end + 2),
   );
+  // Duran santra topunun ilk dokunuşu ve taçla biten müdahale.
+  for (const { kind, side, slot, at, x, z } of stage?.touches ?? []) {
+    if (
+      at < second - 2 ||
+      at > second + 2 ||
+      actions.some((a) => a.side === side && a.slot === slot && Math.abs(a.t - at) < 0.65)
+    )
+      continue;
+    actions.push({
+      kind,
+      side,
+      slot,
+      t: at - ACTION_LEAD[kind],
+      toward: { x, z },
+      ...(kind === "kick" ? { kick: { foot: 1, power: 0.28, height: 0 } } : {}),
+    });
+  }
   const flights = shotFlights(recent, actions);
   if (swapped) {
     for (const a of actions) {

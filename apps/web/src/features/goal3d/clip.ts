@@ -932,6 +932,36 @@ export function alignActions(
           prev = f;
         }
       }
+      // Yumuşak pas hız eşiğini geçmeyebilir. Yalnız aynı oyuncunun
+      // kayıtlı, yakın ve yerdeki çıkışını kullan, hedefi tahmin etme.
+      if (!a.target && (PASS_KICKS.has(a.kind) || a.kind === "keeperPass")) {
+        const leg = trackOf(frames, interval).legs.find(
+          (l) =>
+            !l.fetch &&
+            l.a.who?.side === a.side &&
+            l.a.who.slot === a.slot &&
+            Math.abs(l.a.t - contact) < 0.43 &&
+            Math.hypot(l.b.x - l.a.x, l.b.y - l.a.y) > 10,
+        );
+        if (leg) {
+          const hit = at(leg.a.t);
+          const [x, z] = toWorld(...hit.ball),
+            [tx, tz] = toWorld(leg.b.x, leg.b.y);
+          if (gap(hit, spot(hit, a)) < 1.2 && (hit.ballHeight ?? 0) < 2) {
+            return {
+              ...a,
+              t: leg.a.t - lead,
+              toward: { x: tx, z: tz },
+              launch: { x, z, dx: tx - x, dz: tz - z },
+              kick: {
+                foot: a.slot % 2 ? 1 : -1,
+                power: Math.min(0.95, Math.max(0.32, Math.hypot(tx - x, tz - z) / 20)),
+                height: 0,
+              },
+            };
+          }
+        }
+      }
       return a.target ? { ...a } : a;
     }
     if (KEEPER_SAVES.has(a.kind)) {

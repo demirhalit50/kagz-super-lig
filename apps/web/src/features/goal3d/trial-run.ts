@@ -1,3 +1,4 @@
+import { OPENING, LINEUP_AT, openingFrame } from "./opening-trial";
 import {
   FRAME_INTERVAL_SECONDS as interval,
   matchPeriods,
@@ -54,7 +55,7 @@ export async function prepareTrial(
     (navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 6) ||
     (window.matchMedia("(pointer: coarse)").matches && Math.min(innerWidth, innerHeight) <= 768);
   const scene = !assets
-    ? trialBoard(canvas)
+    ? trialBoard(canvas, actions)
     : createGoalScene(
         canvas,
         {
@@ -70,7 +71,7 @@ export async function prepareTrial(
         },
         assets,
       );
-  let last = -1,
+  let last = -Infinity,
     count = -1,
     previousMode: TrialMode | undefined;
   let plan: ReturnType<typeof motionWindow> | undefined;
@@ -81,6 +82,31 @@ export async function prepareTrial(
     goals,
     scene,
     draw(t: number, mode: TrialMode, jump: boolean) {
+      if (t < 0) {
+        const time = t + OPENING;
+        const lineup = time >= LINEUP_AT;
+        const cut =
+          jump || last > t || !Number.isFinite(last) || (lineup && last + OPENING < LINEUP_AT);
+        scene.render({
+          t: time,
+          mode: "broadcast",
+          snap: cut,
+          walkout: time,
+          ceremony: lineup,
+          frame: openingFrame(time),
+          ballHeight: 0,
+          live: {
+            lineups: initial,
+            sentOff: new Set(),
+            carrier: null,
+            cheerT: null,
+            cheerSide: null,
+          },
+        });
+        last = t;
+        previousMode = undefined;
+        return { home: 0, away: 0, clock: lineup ? "Seremoni" : "Sahaya çıkış" };
+      }
       const swapped = sidesSwapped(t, periods);
       const snap =
         jump || last < 0 || t < last || t - last > 0.5 || swapped !== sidesSwapped(last, periods);
