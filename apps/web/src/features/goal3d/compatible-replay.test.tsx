@@ -1,3 +1,4 @@
+import { loadGoalAssets } from "./assets";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -92,4 +93,40 @@ it("iki çizim yolu da kullanılamıyorsa açıklama ve yeniden deneme sunar", a
   expect(await screen.findByRole("alert")).toHaveTextContent("3D çizemiyor");
   fireEvent.click(screen.getByRole("button", { name: "Yeniden dene" }));
   expect(await screen.findByText(/3D’yi yeniden dene/)).toBeInTheDocument();
+});
+
+it("WebGL olmadan aynı saha ve animasyonlarla 3D oynatır, kamera ve sonraki an çalışır", async () => {
+  const fixture = fixtures.find((f) => f.status === "played")!;
+  const { events, lineups } = matchDetail(fixture);
+  const { frames, frameInterval } = matchReplay(fixture);
+  const home = { primary: "#193baa", secondary: "#ffcb11" },
+    away = { primary: "#ededed", secondary: "#071628" };
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation((type: string) =>
+    type === "2d" ? ({} as ReturnType<HTMLCanvasElement["getContext"]>) : null,
+  );
+  const assets = { player: {} } as Awaited<ReturnType<typeof loadGoalAssets>>;
+  vi.mocked(loadGoalAssets).mockResolvedValueOnce(assets).mockResolvedValueOnce(assets);
+  render(
+    <MemoryRouter>
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { enabled: false } } })}
+      >
+        <Highlights3D {...{ home, away, events, lineups, frames, frameInterval }} />
+      </QueryClientProvider>
+    </MemoryRouter>,
+  );
+  await waitFor(() => expect(view.render).toHaveBeenCalled());
+  expect(createGoalScene).toHaveBeenCalledWith(
+    expect.anything(),
+    expect.objectContaining({ home, away }),
+    assets,
+    expect.any(Function),
+  );
+  expect(view.render.mock.calls[0]![0].movement.frames).toBe(frames);
+  fireEvent.click(screen.getByRole("button", { name: "Kale arkası" }));
+  await waitFor(() => expect(view.render.mock.calls.at(-1)?.[0].mode).toBe("behindGoal"));
+  fireEvent.click(screen.getByRole("button", { name: "Sonraki an" }));
+  await waitFor(() => expect(createGoalScene).toHaveBeenCalledTimes(2));
+  expect(view.dispose).toHaveBeenCalled();
+  expect(trialBoard).not.toHaveBeenCalled();
 });
