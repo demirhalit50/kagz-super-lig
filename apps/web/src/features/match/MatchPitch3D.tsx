@@ -1,3 +1,5 @@
+import { openMatchGL, watchMatchSize } from "../goal3d/display";
+import { trialBoard } from "../goal3d/trial-board";
 import { useSponsors } from "@/hooks/queries";
 import { interviewFor, TALK_LENGTH } from "../goal3d/interview";
 import { MatchFilm } from "./MatchFilm";
@@ -115,6 +117,8 @@ function PitchView({
 }: Props & { homeBrand?: string; awayBrand?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<GoalScene | null>(null);
+  const mounted = useRef<HTMLCanvasElement | null>(null);
+  const [compatible, setCompatible] = useState(false);
   const [ready, setReady] = useState(false);
   const [mode, setMode] = useState<Angle>("broadcast");
   const worn = useContext(WornKitsContext);
@@ -209,13 +213,35 @@ function PitchView({
   useEffect(() => {
     const el = canvas.current!;
     let closed = false;
-    let observer: ResizeObserver | undefined;
+    let unwatch: (() => void) | undefined;
     setReady(false);
     const fail = () => {
-      if (!closed) onFail();
+      if (closed) return;
+      if (compatible) onFail();
+      else setCompatible(true);
     };
     el.addEventListener("webglcontextlost", fail);
     const timer = window.setTimeout(fail, 20000);
+    function attach(view: GoalScene, model: boolean) {
+      mounted.current = el;
+      scene.current = view;
+      const resize = () => {
+        if (closed || !el.clientWidth || !el.clientHeight) return;
+        try {
+          view.resize(el.clientWidth, el.clientHeight);
+        } catch {
+          fail();
+          return;
+        }
+        last.current = null;
+        redraw((n) => n + 1);
+      };
+      unwatch = watchMatchSize(el, resize);
+      resize();
+      window.clearTimeout(timer);
+      setHasModel(model);
+      setReady(true);
+    }
     async function open() {
       // Grafik hızlandırması sınırlı masaüstlerinde de telefonun hafif sahnesiyle başla.
       // İkinci bir WebGL bağlamı açmadan aynı tuvalde devam et.
@@ -227,7 +253,7 @@ function PitchView({
       // Kenar yumuşatma (MSAA) telefonda da açık: karo tabanlı mobil GPU'larda ucuzdur; sahne kare
       // hızı düşerse çözünürlüğü kendisi indirir (goal3d/scene.ts › otomatik kalite, 2026-12-21).
       const smoothEdges = true;
-      if (!el.getContext("webgl2", { antialias: smoothEdges })) throw new Error("WebGL 2");
+      if (!openMatchGL(el, smoothEdges)) return fail();
       const [{ createGoalScene }, { loadGoalAssets }, { prepareKits }] = await Promise.all([
         import("../goal3d/scene"),
         import("../goal3d/assets"),
@@ -255,34 +281,34 @@ function PitchView({
         },
         assets,
       );
-      scene.current = view;
-      const resize = () => {
-        if (!el.clientWidth || !el.clientHeight) return;
-        view.resize(el.clientWidth, el.clientHeight);
-        last.current = null;
-        redraw((n) => n + 1);
-      };
-      observer = new ResizeObserver(resize);
-      observer.observe(el);
-      resize();
-      window.clearTimeout(timer);
-      setHasModel(!!assets.player);
-      setReady(true);
+      attach(view, !!assets.player);
     }
-    void open().catch(fail);
+    if (compatible) {
+      try {
+        attach(
+          trialBoard(el, actions.current, { ...kits, goalX: PITCH_LENGTH, scorer: null }),
+          false,
+        );
+      } catch {
+        fail();
+      }
+    } else {
+      void open().catch(fail);
+    }
     return () => {
       closed = true;
       window.clearTimeout(timer);
       el.removeEventListener("webglcontextlost", fail);
-      observer?.disconnect();
+      unwatch?.();
       scene.current?.dispose();
+      mounted.current = null;
       scene.current = null;
       last.current = null;
     };
-  }, [kits, onFail, homeName, awayName, atmosphere, mascots]);
+  }, [kits, onFail, homeName, awayName, atmosphere, mascots, compatible]);
   const [sizeVersion, redraw] = useState(0);
   useLayoutEffect(() => {
-    if (!scene.current || !ready || screening) return;
+    if (!scene.current || !ready || screening || canvas.current !== mounted.current) return;
     const prev = last.current;
     const snap = !prev || prev.swapped !== swapped || Math.abs(t - prev.t) > 1;
     const state: RenderState = {
@@ -303,12 +329,14 @@ function PitchView({
       scene.current.render(state);
       last.current = { mode, t, swapped };
     } catch {
-      onFail();
+      if (compatible) onFail();
+      else setCompatible(true);
     }
   }, [
     ready,
     screening,
     sizeVersion,
+    compatible,
     interview,
     events,
     frames,
@@ -336,8 +364,9 @@ function PitchView({
   return (
     <div className="relative aspect-video w-full overflow-hidden rounded-lg bg-[#07131e] text-white match-wide:absolute match-wide:inset-0 match-wide:h-full">
       <canvas
+        key={compatible ? "compat" : "webgl"}
         ref={canvas}
-        aria-label="3D maç sahası"
+        aria-label={compatible ? "Uyumlu maç sahası" : "3D maç sahası"}
         className="block size-full"
         onClick={(e) => {
           const rect = e.currentTarget.getBoundingClientRect();
@@ -345,6 +374,15 @@ function PitchView({
           if (slot) selectPlayer(slot);
         }}
       />
+      {compatible && ready && !screening && (
+        <button
+          type="button"
+          className="absolute bottom-12 left-2 z-10 rounded-lg bg-slate-950/85 px-2 py-2 text-xs font-semibold text-white"
+          onClick={() => setCompatible(false)}
+        >
+          Uyumlu yayın · 3D dene
+        </button>
+      )}
       {!ready && (
         <div className="absolute inset-0 flex items-center justify-center bg-slate-950">
           {loadingField}
@@ -352,7 +390,7 @@ function PitchView({
             role="status"
             className="pointer-events-none absolute top-2 rounded-md bg-slate-950/90 px-3 py-1 text-xs text-cyan-200"
           >
-            3D saha hazırlanıyor…
+            {compatible ? "Uyumlu yayın hazırlanıyor…" : "3D saha hazırlanıyor…"}
           </span>
         </div>
       )}
