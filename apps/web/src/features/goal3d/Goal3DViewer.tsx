@@ -256,7 +256,8 @@ function Replay3DViewer(props: Replay3DViewerProps) {
     return now;
   }, [lineups, events, clip]);
   const [loading, setLoading] = useState(true);
-  const [compatible, setCompatible] = useState(false);
+  const [backend, setBackend] = useState<"webgl" | "cpu" | "board">("webgl");
+  const compatible = backend === "board";
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (failed) onUnavailable?.();
@@ -319,7 +320,7 @@ function Replay3DViewer(props: Replay3DViewerProps) {
       if (compatible) setFailed(true);
       else {
         setMode("broadcast");
-        setCompatible(true);
+        setBackend(backend === "webgl" ? "cpu" : "board");
       }
     };
     const timer = window.setTimeout(fail, 20000);
@@ -414,14 +415,17 @@ function Replay3DViewer(props: Replay3DViewerProps) {
       if (compatible) {
         sceneRef.current = trialBoard(canvas, aligned, options);
       } else {
-        if (!openMatchGL(canvas, false)) return fail();
-        const [{ createGoalScene }, assets] = await Promise.all([
+        const cpu = backend === "cpu";
+        if (cpu ? !canvas.getContext("2d") : !openMatchGL(canvas, false)) return fail();
+        const [{ createGoalScene }, assets, software] = await Promise.all([
           import("./scene"),
           import("./assets").then((m) => m.loadGoalAssets()),
-          import("./kit-ready").then((m) => m.prepareKits([home, away], false)),
+          cpu ? import("./software-look") : undefined,
+          import("./kit-ready").then((m) => m.prepareKits([home, away], cpu)),
         ]);
         if (cancelled) return;
-        sceneRef.current = createGoalScene(canvas, options, assets);
+        if (cpu && !assets.player) return fail();
+        sceneRef.current = createGoalScene(canvas, options, assets, software?.softwareLook);
       }
       window.clearTimeout(timer);
       live.current.snap = true;
@@ -447,6 +451,7 @@ function Replay3DViewer(props: Replay3DViewerProps) {
     atmosphere,
     mascots,
     clip,
+    backend,
     compatible,
     failed,
     frames,
@@ -468,7 +473,7 @@ function Replay3DViewer(props: Replay3DViewerProps) {
 
   const retry = () => {
     setFailed(false);
-    setCompatible(false);
+    setBackend("webgl");
     setMode(cameras[0]!.mode);
   };
   if (failed) {
@@ -498,18 +503,24 @@ function Replay3DViewer(props: Replay3DViewerProps) {
         className="relative min-h-0 flex-1 overflow-hidden rounded-lg border border-border bg-[#0b1220]"
       >
         <canvas
-          key={compatible ? "compat" : "webgl"}
+          key={backend}
           ref={canvasRef}
           className="block size-full"
-          aria-label={compatible ? label.replace("3D", "Uyumlu") : label}
+          aria-label={
+            compatible
+              ? label.replace("3D", "Uyumlu")
+              : backend === "cpu"
+                ? label + " · İşlemci"
+                : label
+          }
         />
-        {compatible && !loading && (
+        {backend !== "webgl" && !loading && (
           <button
             type="button"
             onClick={retry}
             className="absolute right-2 top-2 z-10 rounded-lg bg-slate-950/85 px-3 py-2 text-xs font-semibold text-white"
           >
-            Uyumlu yayın · 3D’yi yeniden dene
+            {compatible ? "Uyumlu yayın · 3D’yi yeniden dene" : "3D · İşlemci · WebGL dene"}
           </button>
         )}
         {loading && (

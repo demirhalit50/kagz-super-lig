@@ -44,7 +44,19 @@ export default defineConfig(({ mode }) => {
         },
         workbox: {
           // API yanıtları önbelleğe alınmaz; yalnızca uygulama kabuğu.
-          navigateFallbackDenylist: [/^\/api/],
+          // Doğrudan açılan maç özetinde eski görüntüleyiciye takılma.
+          // Bağlantı kesilirse uygulama kabuğu yine önbellekten açılır.
+          navigateFallbackDenylist: [/^\/api/, /^\/matches\/[^/?]+\/3d(?:\?|$)/],
+          runtimeCaching: [
+            {
+              urlPattern: ({ request, url }) =>
+                request.mode === "navigate" &&
+                url.origin === self.location.origin &&
+                /^\/matches\/[^/]+\/3d$/.test(url.pathname),
+              handler: "NetworkOnly",
+              options: { precacheFallback: { fallbackURL: "/index.html" } },
+            },
+          ],
           globIgnores: ["**/mockServiceWorker.js", "**/push-sw.js"],
           // Telefon bildirimi: bildirimi gösteren ve dokununca sayfayı açan parça.
           importScripts: ["push-sw.js"],
