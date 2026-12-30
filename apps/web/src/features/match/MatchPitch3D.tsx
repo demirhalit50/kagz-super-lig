@@ -73,9 +73,29 @@ interface Props {
   decor?: MatchDecor | null;
 }
 
-export function MatchPitch3D({
-  homeClubId,
-  awayClubId,
+export function MatchPitch3D(props: Props) {
+  return props.homeClubId || props.awayClubId ? (
+    <SponsoredPitch {...props} />
+  ) : (
+    <PitchView {...props} />
+  );
+}
+
+function SponsoredPitch(props: Props) {
+  const sponsors = useSponsors();
+  const { homeClubId, awayClubId } = props;
+  return (
+    <PitchView
+      {...props}
+      homeBrand={homeClubId ? sponsors.get(homeClubId)?.brand : undefined}
+      awayBrand={awayClubId ? sponsors.get(awayClubId)?.brand : undefined}
+    />
+  );
+}
+
+function PitchView({
+  homeBrand,
+  awayBrand,
   frame: recorded,
   homeName,
   awayName,
@@ -92,7 +112,7 @@ export function MatchPitch3D({
   onPick,
   onFail,
   loadingField,
-}: Props) {
+}: Props & { homeBrand?: string; awayBrand?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<GoalScene | null>(null);
   const [ready, setReady] = useState(false);
@@ -104,9 +124,6 @@ export function MatchPitch3D({
   const mascots = useContext(MatchMascotsContext);
   const home = worn?.home,
     away = worn?.away;
-  const sponsors = useSponsors();
-  const homeBrand = homeClubId ? sponsors.get(homeClubId)?.brand : undefined;
-  const awayBrand = awayClubId ? sponsors.get(awayClubId)?.brand : undefined;
   const kits = useMemo(() => {
     const colors = { home: homeColor, away: awayColor };
     const kit = (side: Side) => {
@@ -383,7 +400,7 @@ export function MatchPitch3D({
                 >
                   {(Object.keys(angles) as Angle[]).map((a) => (
                     <option key={a} value={a}>
-                      {angles[a]}
+                      {angles[a]} kamerası
                     </option>
                   ))}
                 </select>

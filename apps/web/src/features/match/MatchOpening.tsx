@@ -34,7 +34,7 @@ export interface OpeningData {
   lineups: MatchLineups;
   probable?: Partial<Record<Side, boolean>>;
 }
-const stages = [
+const fullStages = [
   "teams",
   "arrival",
   "home",
@@ -229,15 +229,21 @@ function Eleven({ data, side }: { data: OpeningData; side: Side }) {
   );
 }
 
+const shortStages = ["teams", "home", "away", "entrance"] as const;
+const shortTimes = [3000, 5000, 5000, EXIT_SECONDS * 1000] as const;
 export function MatchOpening({
   data,
   onFinish,
   inline = false,
+  extended = inline,
 }: {
   data: OpeningData;
   onFinish: () => void;
   inline?: boolean;
+  extended?: boolean;
 }) {
+  const stages = extended ? fullStages : shortStages;
+  const timing = extended ? INTRO_MS : shortTimes;
   const [step, setStep] = useState(0);
   const [paused, setPaused] = useState(false);
   const current = stages[step]!;
@@ -250,26 +256,26 @@ export function MatchOpening({
   const [seek, setSeek] = useState<{ index: number } | null>(null);
   const position = useRef(0);
   useEffect(() => {
-    if (seek !== null) position.current = INTRO_MS.slice(0, seek.index).reduce((a, b) => a + b, 0);
-  }, [seek]);
+    if (seek !== null) position.current = timing.slice(0, seek.index).reduce((a, b) => a + b, 0);
+  }, [seek, timing]);
   useEffect(() => {
     if (paused) return;
     const start = performance.now();
     const stop = soundEngine().startOpening(
       position.current / 1000,
-      INTRO_MS.slice(0, -1).reduce((a, b) => a + b, 0) / 1000,
-      INTRO_MS.reduce((a, b) => a + b, 0) / 1000,
+      timing.slice(0, -1).reduce((a, b) => a + b, 0) / 1000,
+      timing.reduce((a, b) => a + b, 0) / 1000,
     );
     return () => {
       position.current += performance.now() - start;
       stop();
     };
-  }, [paused, seek]);
+  }, [paused, seek, timing]);
   const complete = useRef(onFinish);
-  const remaining = useRef<number>(INTRO_MS[0]);
+  const remaining = useRef<number>(timing[0]);
   useEffect(() => {
-    remaining.current = INTRO_MS[step]!;
-  }, [step]);
+    remaining.current = timing[step]!;
+  }, [step, timing]);
   const finished = useRef(false);
   useEffect(() => {
     complete.current = onFinish;

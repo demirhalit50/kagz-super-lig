@@ -137,9 +137,9 @@ export function playerLook(id: string, position?: string) {
   look.arms = Math.min(0.1, look.arms * 0.66 - 0.035 + shape.shoulders * 0.36 + type.arms);
   look.neck = 1.01 + 0.58 * (look.neck - 0.99) + 0.22 * shape.shoulders + 0.9 * (type.girth - 1);
   look.build = 0.98 + 0.52 * (look.build - 0.995) + 0.46 * shape.waist;
-  look.shoulders = Math.max(-0.1, Math.min(0.17, look.shoulders * 1.28));
+  look.shoulders = Math.max(-0.1, Math.min(0.15, look.shoulders * 1.28));
   look.waist = Math.max(-0.12, Math.min(0.12, look.waist * 1.16 - 0.018));
-  look.arms = Math.max(-0.2, Math.min(0.13, look.arms * 1.14 + 0.02));
+  look.arms = Math.max(-0.2, Math.min(0.1, look.arms * 1.14 + 0.02));
   return look;
 }
 

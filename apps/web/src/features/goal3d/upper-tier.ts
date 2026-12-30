@@ -304,10 +304,10 @@ export function supporterFlags(home: Kit, away: Kit, endGap = END_GAP) {
           indices.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
         };
         const big = i % 3 === 1;
-        const step = big ? 0.39 : 0.25;
+        const step = (big ? 3.51 : 2.25) / 7;
         const height = big ? 0.68 : 0.46;
         quad(-0.025, 0, 0.05, 1.4 + 3 * height, stripe, false);
-        for (let col = 0; col < 9; col++)
+        for (let col = 0; col < 7; col++)
           for (let band = 0; band < 3; band++)
             quad(
               col * step,
@@ -316,9 +316,9 @@ export function supporterFlags(home: Kit, away: Kit, endGap = END_GAP) {
               height,
               (
                 i % 3 === 0
-                  ? (Math.floor(col / 3) + band) % 2 === 1
+                  ? (Math.floor(col / 2) + band) % 2 === 1
                   : i % 3 === 2
-                    ? col >= 3 && col <= 5
+                    ? col >= 2 && col <= 4
                     : band === 1
               )
                 ? stripe

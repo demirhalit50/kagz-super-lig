@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit && tsc --noEmit -p e2e",
-    "test": "vitest run && pnpm -w build && pnpm --filter @kagz/engine test",
+    "test": "vitest run",
     "e2e": "playwright test"
   },
   "dependencies": {

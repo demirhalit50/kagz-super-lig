@@ -253,7 +253,7 @@ export function planFinale(
           y: py + front,
         });
       }
-      const depth = offset * offset * 0.56 + (n % 2) * 3;
+      const depth = offset * offset * 0.34 + (n % 2) * 2;
       const there = go(
         side,
         slot,
@@ -280,6 +280,7 @@ export function planFinale(
       ),
     };
   }
+  if (!winner) return { finale, holds };
   const primary = gather(first),
     other = gather(second);
   if (primary) finale.fans = primary;
