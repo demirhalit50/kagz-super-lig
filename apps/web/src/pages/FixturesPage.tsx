@@ -1,7 +1,7 @@
 import { MatchBroadcastPreview } from "@/features/home/MatchBroadcastPreview";
 import { usePreviousPositions } from "@/features/league/weekly-movement";
 import { KAGZ_FULL_NAME } from "@/components/brand/Logo";
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { CupView } from "@/features/cup/CupView";
@@ -39,10 +39,24 @@ type ValueList = (typeof VALUE_LISTS)[number]["key"];
  * Fikstür, puan tablosu, kupa ve değerler (kadro değerleri, oyuncu değer sıralaması, son
  * transferler). Seçili görünüm adres çubuğunda (`?view=table|cup|values`) tutulur.
  */
+const TrialMatch = lazy(() => import("@/features/goal3d/TrialMatch"));
+
 export function FixturesPage() {
   const [params, setParams] = useSearchParams();
   const VIEWS = ALL_VIEWS.filter((v) => v.key !== "values" || isFeatureReady("squadValues"));
   const raw = params.get("view");
+  if (raw === "trial") {
+    return (
+      <div className="space-y-3">
+        <Link className="inline-flex min-h-10 items-center gap-1 text-sm" to="/fixtures">
+          <ChevronLeft className="size-4" aria-hidden /> Fikstüre dön
+        </Link>
+        <Suspense fallback={<p>3D maç yükleniyor…</p>}>
+          <TrialMatch />
+        </Suspense>
+      </div>
+    );
+  }
   const view: View = VIEWS.find((v) => v.key !== "fixtures" && v.key === raw)?.key ?? "fixtures";
 
   return (
@@ -76,6 +90,20 @@ export function FixturesPage() {
           </button>
         ))}
       </div>
+      {view === "fixtures" && (
+        <Link
+          to="?view=trial"
+          className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-teal-400/30 bg-teal-400/5 p-4"
+        >
+          <span>
+            <strong className="block">Taslak maç</strong>
+            <span className="text-sm text-muted">
+              3D izle · 30 saniyelik FPS testi · Ligi etkilemez
+            </span>
+          </span>
+          <ChevronRight className="size-5" aria-hidden />
+        </Link>
+      )}
       {view === "table" ? (
         <StandingsView />
       ) : view === "cup" ? (
