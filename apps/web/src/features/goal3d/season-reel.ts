@@ -48,6 +48,7 @@ export function seasonRecorder(
   }
   const pieces: Blob[] = [];
   let cancelled = false;
+  let nextFrame = 0;
   recorder.ondataavailable = (e) => {
     if (e.data.size) pieces.push(e.data);
   };
@@ -70,6 +71,10 @@ export function seasonRecorder(
   return {
     frame(source: HTMLCanvasElement, w: GoalOfWeekWinner, rank: number) {
       if (cancelled) return;
+      // Akış 30 FPS. Aradaki ekran karelerinde WebGL tamponunu kopyalama.
+      const now = performance.now();
+      if (now + 1 < nextFrame) return;
+      nextFrame = Math.max(nextFrame, now - 4) + 1000 / 30;
       if (recorder.state === "inactive") recorder.start(1000);
       if (recorder.state === "paused") recorder.resume();
       const k = Math.min(1280 / source.width, 720 / source.height);
@@ -107,6 +112,7 @@ export function seasonRecorder(
       );
     },
     pause() {
+      nextFrame = 0;
       if (recorder.state === "recording") recorder.pause();
     },
     stop(cancel = false) {

@@ -211,6 +211,10 @@ export function createGoalScene(
   // kendi hedefine çizer (broadcast-look.ts), kademesi cihaza göre (quality.ts).
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !!opts.continuous });
   const gpu = gpuName(renderer.getContext());
+  // Yazılım rasterleştiricilerinde en alt kademe bile gölge haritası ve
+  // tam ekran geçişleri çalıştırıyordu. Mevcut mobil gölgeleri kullan.
+  const software = /swiftshader|llvmpipe|basic render/i.test(gpu) && opts.level === undefined;
+  if (software) opts = { ...opts, lowPower: true };
   let level = opts.continuous
     ? 0
     : (opts.level ??
@@ -225,7 +229,8 @@ export function createGoalScene(
     !opts.continuous && level === 0 ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
   // Tam maçta nötr ton eşleme: ACES çimi koyulaştırıp soluklaştırıyordu; renkler canlı kalsın.
   // Gol tekrarı görüntü işlemesiyle ACES'e göre ayarlı (broadcast-look.ts).
-  renderer.toneMapping = opts.continuous ? THREE.NeutralToneMapping : THREE.ACESFilmicToneMapping;
+  renderer.toneMapping =
+    opts.continuous || software ? THREE.NeutralToneMapping : THREE.ACESFilmicToneMapping;
 
   const scene = new THREE.Scene();
   let envMap: THREE.WebGLRenderTarget | null = null;
@@ -458,7 +463,7 @@ export function createGoalScene(
   // Zincir kademe değişince yeniden kurulur; renk ayarı (gece, yağmur) korunur.
   const grade: GradeSettings = {};
   const buildLook = () =>
-    createBroadcastLook(renderer, scene, camera, opts.continuous ? null : quality(), [
+    createBroadcastLook(renderer, scene, camera, opts.continuous || software ? null : quality(), [
       stands.group,
       upper,
       flags.mesh,
@@ -526,7 +531,7 @@ export function createGoalScene(
     // Canlı yayın doğrudan tuvale çizilir. İki kez tampon ayırma.
     renderer.setDrawingBufferSize(size.width, size.height, scale(pace.step));
   }
-  const replayPace = createPace(SLOW_REPLAY_MS, 40, 12);
+  const replayPace = createPace(SLOW_REPLAY_MS, 30, 6);
   const scaleNow = () =>
     replayScale(size.width, size.height, window.devicePixelRatio || 1, quality());
   function lowerQuality() {
@@ -538,8 +543,7 @@ export function createGoalScene(
     sun.shadow.map = null;
     sun.shadow.mapSize.setScalar(quality().shadowSize);
     weather.setFullLights(quality().secondShadow);
-    renderer.setPixelRatio(scaleNow());
-    renderer.setSize(size.width, size.height, false);
+    renderer.setDrawingBufferSize(size.width, size.height, scaleNow());
     chain = buildLook();
     chain.setGrade(grade);
     chain.setSize(size.width, size.height);
@@ -868,9 +872,11 @@ export function createGoalScene(
       lastT = t;
       flags.time.value = t;
       // Dar açı yakınlaştırır: uzaktaki tribün de yakındaymış gibi ayrıntılı çizilir.
+      const zoom = BASE_FOV / Math.min(BASE_FOV, camera.fov);
       stands.setView(
         camera.position,
-        ((opts.lowPower ? 10 : 48) * BASE_FOV) / Math.min(BASE_FOV, camera.fov),
+        (opts.lowPower ? 10 : opts.continuous || level < 2 ? 36 : 19) * zoom,
+        (opts.lowPower ? 26 : 64) * zoom,
       );
       const track = movement ? trackOf(movement.frames, movement.interval) : null;
       // Son düdükte kazananın tribünü gol gibi coşar, takım önüne gelince yeniden.
@@ -1734,8 +1740,7 @@ export function createGoalScene(
         renderer.setDrawingBufferSize(width, height, scale(pace.step));
       } else {
         const ratio = scaleNow();
-        if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio);
-        renderer.setSize(width, height, false);
+        renderer.setDrawingBufferSize(width, height, ratio);
       }
       look.setSize(width, height);
       camera.aspect = width / Math.max(1, height);
@@ -1767,6 +1772,7 @@ export function createGoalScene(
       release(opts.away.sponsorMap);
       weather.dispose();
       for (const rig of Object.values(mascots)) rig.dispose();
+      stands.disposeInactive();
       above?.dispose();
       show.dispose();
       look.dispose();

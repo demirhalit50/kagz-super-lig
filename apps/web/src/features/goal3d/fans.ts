@@ -733,3 +733,36 @@ export function fanMaterial(uniforms: FanUniforms): THREE.MeshStandardMaterial {
   material.customProgramCacheKey = () => "fans-3";
   return material;
 }
+
+// Yayın planında birkaç piksele düşen seyirciler. Aynı hareket, taraf ve
+// kol özniteliklerini koru, görünmeyen küçük aksesuarları çizme.
+export function wideFan() {
+  const strip = (y: number, top: number, width: number, part: number) =>
+    loft(
+      [
+        [y, 0, 0, width, width * 0.75],
+        [top, 0, 0, width, width * 0.75],
+      ],
+      4,
+      part,
+      LIMB.none,
+      false,
+    );
+  return mergeGeometries([
+    strip(0.05, 0.85, 0.184, PART.trousers),
+    strip(0.84, 1.44, 0.234, PART.shirt),
+    strip(1.44, 1.63, 0.126, PART.skin),
+    loft(
+      [
+        [1.62, 0, 0, 0.13, 0.105],
+        [1.7, 0, 0, 0.08, 0.07],
+      ],
+      4,
+      PART.hair,
+    ),
+    ...arm(1, 3, 1),
+    ...arm(-1, 3, 1),
+    tag(new THREE.PlaneGeometry(0.86, 0.17), PART.scarf, LIMB.banner),
+    tag(new THREE.PlaneGeometry(0.86, 0.17).rotateY(Math.PI), PART.scarf, LIMB.banner),
+  ])!;
+}

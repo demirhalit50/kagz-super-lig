@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { fanGeometry, fanMaterial, fanUniforms, farFan } from "./fans";
+import { fanGeometry, fanMaterial, fanUniforms, farFan, wideFan } from "./fans";
 import type { CrowdMood } from "./crowd-mood";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Kit } from "./players";
@@ -163,7 +163,8 @@ export interface Stands {
   /** Seyircinin o anki havası (crowd-mood.ts). */
   update(mood: CrowdMood): void;
   /** Uzaktaki tribün bölümlerini sade figürle çiz (kameradan `distance` metre ötesi). */
-  setView(eye: THREE.Vector3, distance: number): void;
+  setView(eye: THREE.Vector3, distance: number, wideDistance?: number): void;
+  disposeInactive(): void;
 }
 
 /** Koltuk sırtlıkları: sıra boyunca tek yüzey, koltuk araları ve merdivenler kesilir. */
@@ -265,6 +266,7 @@ export function buildStands(
   const seats = [...crowdSeats(endGap), ...extra];
   const near = fanGeometry();
   const far = farFan();
+  const wide = wideFan();
   const colors = {
     home: [new THREE.Color(home.primary), new THREE.Color(home.secondary)],
     away: [new THREE.Color(away.primary), new THREE.Color(away.secondary)],
@@ -284,6 +286,7 @@ export function buildStands(
     mesh: THREE.InstancedMesh;
     near: THREE.BufferGeometry;
     far: THREE.BufferGeometry;
+    wide: THREE.BufferGeometry;
     center: THREE.Vector3;
   }[] = [];
   const local = new THREE.Vector3();
@@ -325,7 +328,8 @@ export function buildStands(
       3,
     );
     const simple = mine[0]?.sit === 2 ? g : far.clone();
-    for (const geo of [g, simple]) {
+    const tiny = simple === g ? g : wide.clone();
+    for (const geo of [g, simple, tiny]) {
       geo.setAttribute("aPhase", phase);
       geo.setAttribute("aScarf", scarf);
       geo.setAttribute("aSit", sit);
@@ -361,7 +365,7 @@ export function buildStands(
     mesh.computeBoundingSphere();
     if (mesh.boundingSphere) mesh.boundingSphere.radius += 0.9;
     group.add(mesh);
-    blocks.push({ mesh, near: g, far: simple, center: mesh.boundingSphere!.center });
+    blocks.push({ mesh, near: g, far: simple, wide: tiny, center: mesh.boundingSphere!.center });
   });
 
   return {
@@ -373,10 +377,17 @@ export function buildStands(
       uniforms.uTense.value.fromArray(mood.tense);
       uniforms.uBall.value.fromArray(mood.ball);
     },
-    setView(eye, distance) {
+    disposeInactive() {
+      for (const b of blocks)
+        for (const g of new Set([b.near, b.far, b.wide])) if (g !== b.mesh.geometry) g.dispose();
+    },
+    setView(eye, distance, wideDistance = Infinity) {
       group.worldToLocal(local.copy(eye));
       for (const b of blocks) {
-        const geometry = local.distanceTo(b.center) > distance ? b.far : b.near;
+        const d = local.distanceToSquared(b.center);
+        const nearEdge = distance * (b.mesh.geometry === b.near ? 1.04 : 0.96);
+        const farEdge = wideDistance * (b.mesh.geometry === b.wide ? 0.96 : 1.04);
+        const geometry = d < nearEdge ** 2 ? b.near : d > farEdge ** 2 ? b.wide : b.far;
         if (b.mesh.geometry !== geometry) b.mesh.geometry = geometry;
       }
     },
