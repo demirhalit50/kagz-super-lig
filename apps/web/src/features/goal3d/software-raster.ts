@@ -79,7 +79,7 @@ export function rasterizer() {
   const updated = new Set<SkinnedMesh["skeleton"]>();
   let w = 0,
     h = 0,
-    pixels = new Uint32Array(0),
+    pixels: Uint32Array = new Uint32Array(0),
     depth = new Float32Array(0);
   function start(width: number, height: number, out: Uint32Array) {
     w = width;
