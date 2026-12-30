@@ -42,7 +42,7 @@ export class ResolutionPace {
     const ms = this.elapsed / this.frames;
     this.frames = this.elapsed = 0;
     this.healthy = ms <= (low ? 34 : 18) ? this.healthy + 1 : 0;
-    if (ms > (low ? 40 : 24) && this.step < maxStep) {
+    if (ms > (low ? 40 : 20) && this.step < maxStep) {
       // Başarısız yükseltmeden sonra yeniden denemeyi geciktir.
       if (this.promoted && now - this.wait < 5000)
         this.recoveryWindows = Math.min(30, this.recoveryWindows * 2);

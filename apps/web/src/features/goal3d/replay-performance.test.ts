@@ -1,5 +1,8 @@
-import { expect, it } from "vitest";
-import { Vector3, InstancedMesh } from "three";
+import { frameMeter } from "./frame-meter";
+import { broadcastBody } from "./broadcast-body";
+import { ResolutionPace } from "./resolution";
+import { expect, it, vi } from "vitest";
+import { Vector3, InstancedMesh, PlaneGeometry, Uint16BufferAttribute } from "three";
 import { replayStepper } from "./replay-step";
 import { buildStands } from "./stands";
 
@@ -36,4 +39,53 @@ it("geniş planda aynı koltukları ve taraftar hareketlerini daha az üçgenle 
   stands.setView(eye, 5, 200);
   expect(seat.geometry).toBe(medium);
   stands.disposeInactive();
+});
+
+it("uzak gövde dizisi aynı kemik ve kaplama verisini kullanır, yakın diziyi değiştirmez", () => {
+  const g = new PlaneGeometry(1, 1, 80, 80);
+  g.setAttribute("skinIndex", new Uint16BufferAttribute(new Uint16Array(81 * 81 * 4), 4));
+  const count = g.index!.count;
+  const low = broadcastBody(g);
+  expect(low.index!.count).toBeGreaterThan(0);
+  expect(low.index!.count).toBeLessThan(count);
+  expect(low.getAttribute("skinIndex")).toBe(g.getAttribute("skinIndex"));
+  expect(low.getAttribute("uv")).toBe(g.getAttribute("uv"));
+  expect(g.index!.count).toEqual(count);
+  expect(broadcastBody(g)).toBe(low);
+});
+
+it("masaüstünde 45 FPS sürerse yükü azaltır, 60 FPS'de sabit kalır", () => {
+  for (const fps of [45, 60]) {
+    const pace = new ResolutionPace();
+    for (let i = 1; i < fps * 3; i++) pace.sample((i * 1000) / fps, false, 3);
+    expect(pace.step).toBe(fps === 45 ? 1 : 0);
+  }
+});
+
+it("FPS ölçeri yinelenen çizimi saymaz ve çıkışta temizler", () => {
+  const canvas = document.createElement("canvas");
+  const wrap = document.createElement("div");
+  wrap.append(canvas);
+  const original = location.href;
+  let next: FrameRequestCallback = () => {};
+  const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+    next = cb;
+    return 1;
+  });
+  try {
+    history.replaceState(null, "", "?fps=1");
+    const meter = frameMeter(canvas)!;
+    for (let i = 0; i <= 100; i++) {
+      meter.frame();
+      meter.frame();
+      next(20 * i);
+    }
+    expect(raf).toHaveBeenCalledTimes(101);
+    expect(wrap.textContent).toContain("50.0 FPS");
+    meter.dispose();
+    expect(wrap.childElementCount).toBe(1);
+  } finally {
+    history.replaceState(null, "", original);
+    raf.mockRestore();
+  }
 });

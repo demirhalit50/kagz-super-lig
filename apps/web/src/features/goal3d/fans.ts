@@ -734,35 +734,58 @@ export function fanMaterial(uniforms: FanUniforms): THREE.MeshStandardMaterial {
   return material;
 }
 
-// Yayın planında birkaç piksele düşen seyirciler. Aynı hareket, taraf ve
-// kol özniteliklerini koru, görünmeyen küçük aksesuarları çizme.
+// Uzak bloklarda kişi başına tek kamera yönelimli yüzey. Kol, baş ve
+// gövdeyi ekranda birkaç piksel kapladığında bile ayrı renkte tut.
 export function wideFan() {
-  const strip = (y: number, top: number, width: number, part: number) =>
-    loft(
-      [
-        [y, 0, 0, width, width * 0.75],
-        [top, 0, 0, width, width * 0.75],
-      ],
-      4,
-      part,
-      LIMB.none,
-      false,
-    );
-  return mergeGeometries([
-    strip(0.05, 0.85, 0.184, PART.trousers),
-    strip(0.84, 1.44, 0.234, PART.shirt),
-    strip(1.44, 1.63, 0.126, PART.skin),
-    loft(
-      [
-        [1.62, 0, 0, 0.13, 0.105],
-        [1.7, 0, 0, 0.08, 0.07],
-      ],
-      4,
-      PART.hair,
-    ),
-    ...arm(1, 3, 1),
-    ...arm(-1, 3, 1),
-    tag(new THREE.PlaneGeometry(0.86, 0.17), PART.scarf, LIMB.banner),
-    tag(new THREE.PlaneGeometry(0.86, 0.17).rotateY(Math.PI), PART.scarf, LIMB.banner),
-  ])!;
+  return new THREE.PlaneGeometry(0.94, 2.3).translate(0, 1.15, 0);
+}
+
+export function wideFanMaterial(u: FanUniforms) {
+  return new THREE.ShaderMaterial({
+    uniforms: { ...u, uNight: ATMOSPHERE.night },
+    vertexShader: `
+      attribute vec3 aWho, aScarf;
+      attribute float aPhase,aSit;
+      uniform vec2 uCheer,uSad,uTense;
+      uniform float uTime,uNight;
+      varying vec2 vP;
+      varying vec3 vShirt,vScarf;
+      varying float vRaise,vSeed;
+      void main(){
+        float away=step(.5,aWho.y);
+        float phase=fract(aPhase*2.17);
+        float joy=smoothstep(phase*.15,.28+phase*.15,mix(uCheer.x,uCheer.y,away));
+        float sad=mix(uSad.x,uSad.y,away);
+        float tense=mix(uTense.x,uTense.y,away);
+        float sit=max(aSit*(1.-smoothstep(.25,.8,tense)),sad)*(1.-joy);
+        float beat=sin(5.*uTime+aPhase);
+        vRaise=max(joy,step(.84,phase)*(.8+.1*beat)*(1.-sad));
+        vP=position.xy;
+        vSeed=phase;
+        vShirt=instanceColor*mix(.78,1.2,uNight);
+        vScarf=aScarf;
+        vec4 seat=modelViewMatrix*instanceMatrix[3];
+        seat.x+=(position.x+.03*beat)*length(instanceMatrix[0].xyz);
+        seat.y+=(position.y*(1.-.25*sit)+joy*.23*abs(beat))*length(instanceMatrix[1].xyz);
+        gl_Position=projectionMatrix*seat;
+      }`,
+    fragmentShader: `
+      varying vec2 vP;
+      varying vec3 vShirt,vScarf;
+      varying float vRaise,vSeed;
+      void main(){
+        float x=abs(vP.x),y=vP.y;
+        vec3 c=vShirt;
+        if(y<.82 && x<.15) c=vec3(.032,.04,.053);
+        else if(y>=.82&&y<1.43&&x<.194) c*=mix(.46,1.,smoothstep(.8,1.35,y));
+        else if(length(vec2(x,(y-1.56)*.78))<.113)
+          c=y>1.61?vec3(.048,.031,.021):mix(vec3(.22,.11,.061),vec3(.72,.44,.27),vSeed);
+        else if(vRaise>.65&&vSeed>.57&&y>1.89&&y<2.04&&x<.43) c=vScarf;
+        else if(abs(x-(.22+.19*(y-1.32)))<.055 && y>1.30 && y<1.32+.62*vRaise) c=vShirt;
+        else discard;
+        gl_FragColor=vec4(c,1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
 }

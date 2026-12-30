@@ -1,3 +1,4 @@
+import { frameMeter } from "./frame-meter";
 import { printSponsor } from "./sponsor-print";
 import type { Interview } from "./interview";
 import { pitchInterview } from "./pitch-interview";
@@ -174,7 +175,7 @@ export function broadcastZoom(width: number, height: number): number {
   return (1.1 + 0.75 * room) * Math.sqrt(narrow);
 }
 
-const SLOW_REPLAY_MS = 30;
+const SLOW_REPLAY_MS = 20;
 /** Tam maçta saat gerçek zamandan bu kadar hızlı akar: jestler buna bölünür. */
 const LIVE_PACE = 2.6;
 /** Kesilen yakın planlar (director.ts): topu süreni gösteren halka gereksiz. */
@@ -237,7 +238,7 @@ export function createGoalScene(
   // Tam maçta 4K panoramadan pahalı bir küp yansıma haritası üretme.
   // Arka planı kamerayı izleyen tek bir küreye kapla.
   let sky: THREE.Mesh | undefined;
-  if (assets.stadium && opts.continuous) {
+  if (assets.stadium && (opts.continuous || software)) {
     assets.stadium.colorSpace = THREE.SRGBColorSpace;
     const dome = new THREE.SphereGeometry(400, 48, 24);
     dome.scale(-1, 1, 1);
@@ -471,12 +472,16 @@ export function createGoalScene(
       ...(above ? [above.group] : []),
     ]);
   let chain = buildLook();
+  const meter = frameMeter(canvas);
   const look: BroadcastLook = {
     setGrade(g) {
       Object.assign(grade, g);
       chain.setGrade(g);
     },
-    render: () => chain.render(),
+    render: () => {
+      chain.render();
+      meter?.frame();
+    },
     setSize: (w, h) => chain.setSize(w, h),
     dispose: () => chain.dispose(),
   };
@@ -531,7 +536,8 @@ export function createGoalScene(
     // Canlı yayın doğrudan tuvale çizilir. İki kez tampon ayırma.
     renderer.setDrawingBufferSize(size.width, size.height, scale(pace.step));
   }
-  const replayPace = createPace(SLOW_REPLAY_MS, 30, 6);
+  const mobile = window.matchMedia?.("(pointer: coarse)")?.matches;
+  const replayPace = createPace(mobile ? 33 : SLOW_REPLAY_MS, 48, 8);
   const scaleNow = () =>
     replayScale(size.width, size.height, window.devicePixelRatio || 1, quality());
   function lowerQuality() {
@@ -876,7 +882,7 @@ export function createGoalScene(
       stands.setView(
         camera.position,
         (opts.lowPower ? 10 : opts.continuous || level < 2 ? 36 : 19) * zoom,
-        (opts.lowPower ? 26 : 64) * zoom,
+        (opts.lowPower ? 26 : pace.step || level >= 2 ? 44 : 64) * zoom,
       );
       const track = movement ? trackOf(movement.frames, movement.interval) : null;
       // Son düdükte kazananın tribünü gol gibi coşar, takım önüne gelince yeniden.
@@ -1693,6 +1699,7 @@ export function createGoalScene(
           projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
         );
         // Telefonda ayrıntılı baş ve krampon yalnızca yakın planlarda çizilir.
+        const focal = renderer.domElement.height * camera.projectionMatrix.elements[5]! * 0.5;
         const far = live ? (low ? 12 : 18) : quality().detailDistance;
         for (const side of ["home", "away"] as const) {
           for (const { group, setDistant } of teams[side]) {
@@ -1705,7 +1712,11 @@ export function createGoalScene(
             const edge = far * (group.userData.distant ? 0.9 : 1.06);
             const distant = camera.position.distanceToSquared(bounds.center) > edge * edge;
             group.userData.distant = distant;
-            setDistant?.(distant);
+            const smallEdge = (1.85 * focal) / (group.userData.smallBody ? 95 : 80);
+            const small =
+              distant && camera.position.distanceToSquared(bounds.center) > smallEdge * smallEdge;
+            group.userData.smallBody = small;
+            setDistant?.(distant, small);
           }
         }
       }
@@ -1773,6 +1784,7 @@ export function createGoalScene(
       weather.dispose();
       for (const rig of Object.values(mascots)) rig.dispose();
       stands.disposeInactive();
+      meter?.dispose();
       above?.dispose();
       show.dispose();
       look.dispose();

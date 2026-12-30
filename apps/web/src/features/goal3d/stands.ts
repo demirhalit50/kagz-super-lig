@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { fanGeometry, fanMaterial, fanUniforms, farFan, wideFan } from "./fans";
+import { fanGeometry, fanMaterial, fanUniforms, farFan, wideFan, wideFanMaterial } from "./fans";
 import type { CrowdMood } from "./crowd-mood";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Kit } from "./players";
@@ -273,6 +273,7 @@ export function buildStands(
   };
   const uniforms = fanUniforms(colors.home[0]!, colors.away[0]!);
   const material = fanMaterial(uniforms);
+  const distantMaterial = wideFanMaterial(uniforms);
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
@@ -378,6 +379,8 @@ export function buildStands(
       uniforms.uBall.value.fromArray(mood.ball);
     },
     disposeInactive() {
+      if (!blocks.some((b) => b.mesh.material === distantMaterial)) distantMaterial.dispose();
+      if (!blocks.some((b) => b.mesh.material === material)) material.dispose();
       for (const b of blocks)
         for (const g of new Set([b.near, b.far, b.wide])) if (g !== b.mesh.geometry) g.dispose();
     },
@@ -388,7 +391,10 @@ export function buildStands(
         const nearEdge = distance * (b.mesh.geometry === b.near ? 1.04 : 0.96);
         const farEdge = wideDistance * (b.mesh.geometry === b.wide ? 0.96 : 1.04);
         const geometry = d < nearEdge ** 2 ? b.near : d > farEdge ** 2 ? b.wide : b.far;
-        if (b.mesh.geometry !== geometry) b.mesh.geometry = geometry;
+        if (b.mesh.geometry !== geometry) {
+          b.mesh.geometry = geometry;
+          b.mesh.material = geometry === b.wide ? distantMaterial : material;
+        }
       }
     },
   };
