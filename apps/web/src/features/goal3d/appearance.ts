@@ -1,3 +1,4 @@
+import { broadcastBody } from "./broadcast-body";
 import { applyFace, blendNeck, expression, faceMaterial, faceUniforms } from "./face";
 import { FACE_OFFSET_Y, farHead, headLibrary, headTexture } from "./head-bake";
 import { faceLook, HAIRCUTS } from "./face-look";
@@ -841,6 +842,24 @@ export function dressPlayer(
   const short = head?.getObjectByName("hair_0");
   const parted = head?.getObjectByName("hair_1");
   if (parted) parted.visible = false;
+  const bodies: {
+    mesh: THREE.SkinnedMesh;
+    near: THREE.BufferGeometry;
+    far: THREE.BufferGeometry;
+  }[] = [];
+  root.traverse((mesh) => {
+    if (
+      !(mesh instanceof THREE.SkinnedMesh) ||
+      (!["shirt", "legs", "shorts", "trousers"].includes(mesh.name) &&
+        !["shirt", "skin"].includes(mesh.material.name))
+    )
+      return;
+    if (!mesh.visible && mesh.name !== "trousers") return;
+    const near = mesh.geometry;
+    const far = broadcastBody(near);
+    if (near !== far) bodies.push({ mesh, near, far });
+  });
+  let smallBody = false;
   let distant = false;
   function setIdentity(id: string, role?: string) {
     if (current === id && currentPosition === role) return;
@@ -894,7 +913,11 @@ export function dressPlayer(
   }
   setIdentity(identity, position);
   setNumber(number);
-  function setDistant(value: boolean) {
+  function setDistant(value: boolean, small = false) {
+    if (small !== smallBody) {
+      smallBody = small;
+      for (const b of bodies) b.mesh.geometry = small ? b.far : b.near;
+    }
     if (value === distant) return;
     distant = value;
     applyDetail();

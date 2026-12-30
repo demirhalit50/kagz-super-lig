@@ -1,3 +1,4 @@
+import { Deadline } from "./Deadline";
 import { AUCTION_KIND_LABELS, POSITION_LABELS, type AuctionFinance, type Lot } from "@kagz/shared";
 import { ChevronRight, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -135,6 +136,9 @@ export function AuctionPage() {
           </button>
         )}
       </div>
+      {open && !auction.closedEarlyAt && !auction.untilSeasonStart && (
+        <Deadline remaining={endsAt - now} />
+      )}
       {/* Dönem bilgisi */}
       <p className="-mt-2 text-sm text-muted">
         {AUCTION_KIND_LABELS[auction.kind]} dönemi · {auction.season}. sezon ·{" "}

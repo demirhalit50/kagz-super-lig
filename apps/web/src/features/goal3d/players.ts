@@ -64,7 +64,7 @@ export type Wear = "suit" | "track" | "bib";
 export interface PlayerRig {
   group: THREE.Group;
   setIdentity?(id: string, position?: string): void;
-  setDistant?(distant: boolean): void;
+  setDistant?(distant: boolean, small?: boolean): void;
   setNumber?(number: number | undefined): void;
   setWear?(wear: Wear | undefined): void;
   /** Vuruş veya kurtarış anında kramponun ya da eldivenin dünya konumu. */
@@ -770,9 +770,9 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
     shirt: root.getObjectByName("spine_03"),
     holdShirt: football.holdShirt,
     shadowJoints: [...toes, ...(keeper ? hands : [])].filter((n): n is THREE.Object3D => !!n),
-    setDistant(distant) {
+    setDistant(distant, small) {
       football.detail(!distant);
-      appearance.setDistant(distant);
+      appearance.setDistant(distant, small);
     },
     setIdentity(id, position) {
       if (identity !== id) {

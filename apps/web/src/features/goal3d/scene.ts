@@ -1,3 +1,4 @@
+import { frameMeter } from "./frame-meter";
 import { printSponsor } from "./sponsor-print";
 import type { Interview } from "./interview";
 import { pitchInterview } from "./pitch-interview";
@@ -80,6 +81,7 @@ export const CAMERA_MODES = ["broadcast", "behindGoal", "shooter", "player", "cl
 export type CameraMode = (typeof CAMERA_MODES)[number];
 
 export interface SceneOptions {
+  derby?: boolean;
   continuous?: boolean;
   teamNames?: { home?: string; away?: string };
   lowPower?: boolean;
@@ -173,7 +175,7 @@ export function broadcastZoom(width: number, height: number): number {
   return (1.1 + 0.75 * room) * Math.sqrt(narrow);
 }
 
-const SLOW_REPLAY_MS = 30;
+const SLOW_REPLAY_MS = 20;
 /** Tam maçta saat gerçek zamandan bu kadar hızlı akar: jestler buna bölünür. */
 const LIVE_PACE = 2.6;
 /** Kesilen yakın planlar (director.ts): topu süreni gösteren halka gereksiz. */
@@ -210,6 +212,10 @@ export function createGoalScene(
   // kendi hedefine çizer (broadcast-look.ts), kademesi cihaza göre (quality.ts).
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !!opts.continuous });
   const gpu = gpuName(renderer.getContext());
+  // Yazılım rasterleştiricilerinde en alt kademe bile gölge haritası ve
+  // tam ekran geçişleri çalıştırıyordu. Mevcut mobil gölgeleri kullan.
+  const software = /swiftshader|llvmpipe|basic render/i.test(gpu) && opts.level === undefined;
+  if (software) opts = { ...opts, lowPower: true };
   let level = opts.continuous
     ? 0
     : (opts.level ??
@@ -224,14 +230,15 @@ export function createGoalScene(
     !opts.continuous && level === 0 ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
   // Tam maçta nötr ton eşleme: ACES çimi koyulaştırıp soluklaştırıyordu; renkler canlı kalsın.
   // Gol tekrarı görüntü işlemesiyle ACES'e göre ayarlı (broadcast-look.ts).
-  renderer.toneMapping = opts.continuous ? THREE.NeutralToneMapping : THREE.ACESFilmicToneMapping;
+  renderer.toneMapping =
+    opts.continuous || software ? THREE.NeutralToneMapping : THREE.ACESFilmicToneMapping;
 
   const scene = new THREE.Scene();
   let envMap: THREE.WebGLRenderTarget | null = null;
   // Tam maçta 4K panoramadan pahalı bir küp yansıma haritası üretme.
   // Arka planı kamerayı izleyen tek bir küreye kapla.
   let sky: THREE.Mesh | undefined;
-  if (assets.stadium && opts.continuous) {
+  if (assets.stadium && (opts.continuous || software)) {
     assets.stadium.colorSpace = THREE.SRGBColorSpace;
     const dome = new THREE.SphereGeometry(400, 48, 24);
     dome.scale(-1, 1, 1);
@@ -256,12 +263,12 @@ export function createGoalScene(
     scene.background = new THREE.Color(0x0b1220);
     scene.fog = new THREE.Fog(0x0b1220, 90, 180);
   }
-  const hemi = new THREE.HemisphereLight(0xe2f4ff, 0xb6b7a9, envMap ? 0.94 : 1.72);
+  const hemi = new THREE.HemisphereLight(0xd5e9ff, 0xb5b9a3, envMap ? 0.83 : 1.38);
   scene.add(hemi);
-  const rim = new THREE.DirectionalLight(0xe1f4ff, 1.18);
+  const rim = new THREE.DirectionalLight(0xdaf0ff, 1.46);
   rim.position.set(22, 16, -38);
   scene.add(rim);
-  const sun = new THREE.DirectionalLight(0xfff1db, 2.55);
+  const sun = new THREE.DirectionalLight(0xffe6c4, 2.98);
   sun.shadow.normalBias = 0.017;
   sun.shadow.bias = -0.00022;
   const sunOffset = new THREE.Vector3(-48.5, 50, 33.5);
@@ -336,6 +343,7 @@ export function createGoalScene(
   if (above) scene.add(above.group);
   // Tribün şovu: koreografi, meşale, golde konfeti (crowd-show.ts).
   const show = crowdShow({
+    derby: opts.derby,
     home: opts.home,
     away: opts.away,
     teamNames: opts.teamNames,
@@ -456,7 +464,7 @@ export function createGoalScene(
   // Zincir kademe değişince yeniden kurulur; renk ayarı (gece, yağmur) korunur.
   const grade: GradeSettings = {};
   const buildLook = () =>
-    createBroadcastLook(renderer, scene, camera, opts.continuous ? null : quality(), [
+    createBroadcastLook(renderer, scene, camera, opts.continuous || software ? null : quality(), [
       stands.group,
       upper,
       flags.mesh,
@@ -464,12 +472,16 @@ export function createGoalScene(
       ...(above ? [above.group] : []),
     ]);
   let chain = buildLook();
+  const meter = frameMeter(canvas);
   const look: BroadcastLook = {
     setGrade(g) {
       Object.assign(grade, g);
       chain.setGrade(g);
     },
-    render: () => chain.render(),
+    render: () => {
+      chain.render();
+      meter?.frame();
+    },
     setSize: (w, h) => chain.setSize(w, h),
     dispose: () => chain.dispose(),
   };
@@ -524,7 +536,8 @@ export function createGoalScene(
     // Canlı yayın doğrudan tuvale çizilir. İki kez tampon ayırma.
     renderer.setDrawingBufferSize(size.width, size.height, scale(pace.step));
   }
-  const replayPace = createPace(SLOW_REPLAY_MS, 40, 12);
+  const mobile = window.matchMedia?.("(pointer: coarse)")?.matches;
+  const replayPace = createPace(mobile ? 33 : SLOW_REPLAY_MS, 48, 8);
   const scaleNow = () =>
     replayScale(size.width, size.height, window.devicePixelRatio || 1, quality());
   function lowerQuality() {
@@ -536,8 +549,7 @@ export function createGoalScene(
     sun.shadow.map = null;
     sun.shadow.mapSize.setScalar(quality().shadowSize);
     weather.setFullLights(quality().secondShadow);
-    renderer.setPixelRatio(scaleNow());
-    renderer.setSize(size.width, size.height, false);
+    renderer.setDrawingBufferSize(size.width, size.height, scaleNow());
     chain = buildLook();
     chain.setGrade(grade);
     chain.setSize(size.width, size.height);
@@ -866,9 +878,11 @@ export function createGoalScene(
       lastT = t;
       flags.time.value = t;
       // Dar açı yakınlaştırır: uzaktaki tribün de yakındaymış gibi ayrıntılı çizilir.
+      const zoom = BASE_FOV / Math.min(BASE_FOV, camera.fov);
       stands.setView(
         camera.position,
-        ((opts.lowPower ? 10 : 48) * BASE_FOV) / Math.min(BASE_FOV, camera.fov),
+        (opts.lowPower ? 10 : opts.continuous || level < 2 ? 36 : 19) * zoom,
+        (opts.lowPower ? 26 : pace.step || level >= 2 ? 44 : 64) * zoom,
       );
       const track = movement ? trackOf(movement.frames, movement.interval) : null;
       // Son düdükte kazananın tribünü gol gibi coşar, takım önüne gelince yeniden.
@@ -1685,6 +1699,7 @@ export function createGoalScene(
           projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
         );
         // Telefonda ayrıntılı baş ve krampon yalnızca yakın planlarda çizilir.
+        const focal = renderer.domElement.height * camera.projectionMatrix.elements[5]! * 0.5;
         const far = live ? (low ? 12 : 18) : quality().detailDistance;
         for (const side of ["home", "away"] as const) {
           for (const { group, setDistant } of teams[side]) {
@@ -1697,7 +1712,11 @@ export function createGoalScene(
             const edge = far * (group.userData.distant ? 0.9 : 1.06);
             const distant = camera.position.distanceToSquared(bounds.center) > edge * edge;
             group.userData.distant = distant;
-            setDistant?.(distant);
+            const smallEdge = (1.85 * focal) / (group.userData.smallBody ? 95 : 80);
+            const small =
+              distant && camera.position.distanceToSquared(bounds.center) > smallEdge * smallEdge;
+            group.userData.smallBody = small;
+            setDistant?.(distant, small);
           }
         }
       }
@@ -1732,8 +1751,7 @@ export function createGoalScene(
         renderer.setDrawingBufferSize(width, height, scale(pace.step));
       } else {
         const ratio = scaleNow();
-        if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio);
-        renderer.setSize(width, height, false);
+        renderer.setDrawingBufferSize(width, height, ratio);
       }
       look.setSize(width, height);
       camera.aspect = width / Math.max(1, height);
@@ -1765,6 +1783,8 @@ export function createGoalScene(
       release(opts.away.sponsorMap);
       weather.dispose();
       for (const rig of Object.values(mascots)) rig.dispose();
+      stands.disposeInactive();
+      meter?.dispose();
       above?.dispose();
       show.dispose();
       look.dispose();

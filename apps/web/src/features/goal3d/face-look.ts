@@ -104,14 +104,14 @@ function headMix(tone: 0 | 1 | 2, age: number, random: () => number): [string, n
   const types = HEADS[tone];
   const first = Math.floor(random() * types.length);
   const second = (first + 1 + Math.floor(random() * (types.length - 1))) % types.length;
-  const lead = 0.68 + 0.3 * random();
+  const lead = 0.78 + 0.21 * random();
   const mix: [string, number][] = [
     [types[first]!, lead],
     [types[second]!, 1 - lead],
-    ["age", 0.7 * age - 0.1],
+    ["age", 0.83 * age - 0.13],
   ];
   for (const [name, reach] of Object.entries(AXES))
-    mix.push([name, (LEAN[name] ?? 0) + reach * (random() * 2 - 1)]);
+    mix.push([name, (LEAN[name] ?? 0) + reach * Math.tanh(1.62 * (random() * 2 - 1))]);
   return mix;
 }
 

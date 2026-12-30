@@ -147,8 +147,13 @@ export function upperCrowd(
     const sign = side < 2 ? 1 : -1;
     const repeats = Math.round(along / TIER.repeat);
     const total = repeats * TIER.seats;
-    const places: number[] = [];
-    const looks: number[] = [];
+    // Üst tribünün tek dev sınır küresi her açıdan kadraja giriyordu.
+    const blocks = Array.from({ length: 8 }, () => ({
+      places: [] as number[],
+      looks: [] as number[],
+      box: new THREE.Box3(),
+    }));
+    const center = new THREE.Vector3();
     for (let row = 0; row < TIER.rows; row++) {
       // Dokudaki basamak çizgisi: `terraceMap` satırları yukarıdan sayar.
       const v = 1 - (18 + row * 21) / 512;
@@ -164,7 +169,10 @@ export function upperCrowd(
         const u = (j + 10 / 18) / total;
         const x = (along + d) * (-1 + 2 * u) * sign;
         const z = -(out + d) * sign;
-        places.push(side % 2 ? -z : x, y, side % 2 ? x : z);
+        const { places, looks, box } = blocks[Math.floor(u * blocks.length)]!;
+        center.set(side % 2 ? -z : x, y, side % 2 ? x : z);
+        box.expandByPoint(center);
+        places.push(center.x, center.y, center.z);
         looks.push(
           Math.floor(hash(key + 7) * COLS),
           hash(key + 13),
@@ -173,13 +181,6 @@ export function upperCrowd(
         );
       }
     }
-    const geometry = new THREE.InstancedBufferGeometry();
-    geometry.index = quad.index;
-    geometry.setAttribute("position", quad.getAttribute("position"));
-    geometry.setAttribute("uv", quad.getAttribute("uv"));
-    geometry.setAttribute("place", new THREE.InstancedBufferAttribute(new Float32Array(places), 3));
-    geometry.setAttribute("look", new THREE.InstancedBufferAttribute(new Float32Array(looks), 3));
-    geometry.instanceCount = places.length / 3;
     const joy = { value: 0 };
     const grief = { value: 0 };
     // Resimler sahaya bakar.
@@ -227,10 +228,23 @@ export function upperCrowd(
     };
     material.side = THREE.DoubleSide;
     material.customProgramCacheKey = () => `upper-crowd-${side}`;
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.frustumCulled = false;
-    group.add(mesh);
-    spare.push(geometry, material);
+    spare.push(material);
+    for (const { places, looks, box } of blocks) {
+      if (!places.length) continue;
+      const geometry = new THREE.InstancedBufferGeometry();
+      geometry.index = quad.index;
+      geometry.setAttribute("position", quad.getAttribute("position"));
+      geometry.setAttribute("uv", quad.getAttribute("uv"));
+      geometry.setAttribute(
+        "place",
+        new THREE.InstancedBufferAttribute(new Float32Array(places), 3),
+      );
+      geometry.setAttribute("look", new THREE.InstancedBufferAttribute(new Float32Array(looks), 3));
+      geometry.instanceCount = places.length / 3;
+      geometry.boundingSphere = box.expandByScalar(3).getBoundingSphere(new THREE.Sphere());
+      group.add(new THREE.Mesh(geometry, material));
+      spare.push(geometry);
+    }
     sides.push({ joy, grief, team });
   }
   return {

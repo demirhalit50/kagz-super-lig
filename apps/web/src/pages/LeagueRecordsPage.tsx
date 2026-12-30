@@ -1,3 +1,4 @@
+import { Legends } from "./Legends";
 import {
   LEAGUE_RECORD_GROUP_LABELS,
   LEAGUE_RECORD_GROUPS,
@@ -26,6 +27,7 @@ export function LeagueRecordsPage() {
   return (
     <div className="flex flex-col gap-4">
       <PageTitle>Lig rekorları</PageTitle>
+      {list.length > 0 && <Legends list={list} />}
       {records.isLoading ? (
         <LoadingList rows={6} kind="table" />
       ) : records.error ? (

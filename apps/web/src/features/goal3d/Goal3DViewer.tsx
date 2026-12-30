@@ -1,3 +1,5 @@
+import { ReplayRibbon } from "./ReplayRibbon";
+import { useDerby } from "./use-derby";
 import { useSponsors } from "@/hooks/queries";
 import { replayStepper } from "./replay-step";
 import type { MatchEvent, MatchLineups, PositionFrame, Side } from "@kagz/shared";
@@ -215,6 +217,7 @@ interface Replay3DViewerProps extends ReplayData {
 function Replay3DViewer(props: Replay3DViewerProps) {
   const { events, frames, frameInterval, clip, goalX, highlight, actions } = props;
   const sponsors = useSponsors();
+  const derby = useDerby(props.homeClubId, props.awayClubId);
   const homeBrand = props.homeClubId ? sponsors.get(props.homeClubId)?.brand : undefined;
   const awayBrand = props.awayClubId ? sponsors.get(props.awayClubId)?.brand : undefined;
   const home = useMemo(
@@ -321,7 +324,22 @@ function Replay3DViewer(props: Replay3DViewerProps) {
       sceneRef.current?.resize(box.clientWidth, box.clientHeight);
     });
 
+    // İlk çizimin shader derlemesini ve doku yüklemesini video saatine katma.
+    // GPU işaretini kareler arasında yokla, ana iş parçacığını bekletme.
+    let warm = true;
+    let fence: WebGLSync | null = null;
+    let gl: WebGL2RenderingContext | null = null;
+    let deadline = 0;
     const draw = (now: number) => {
+      if (fence && gl) {
+        if (now < deadline && gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) {
+          raf = requestAnimationFrame(draw);
+          return;
+        }
+        gl.deleteSync(fence);
+        fence = null;
+        setLoading(false);
+      }
       const s = sceneRef.current;
       const L = live.current;
       const cut = previousMode !== L.mode;
@@ -345,13 +363,13 @@ function Replay3DViewer(props: Replay3DViewerProps) {
       }
 
       const t = clipMatchTime(clip, real.current);
-      if (L.playing && soundT.current !== null) {
+      if (!warm && L.playing && soundT.current !== null) {
         for (const cue of cuesInWindow(events, soundT.current, t)) soundEngine().cue(cue);
         const song = songCueInWindow(events, soundT.current, t);
         const url = song?.kind === "goal" ? songUrl(songsRef.current, song) : null;
         if (url) soundEngine().playClubSong(url);
       }
-      soundT.current = t;
+      if (!warm) soundT.current = t;
       const slowNow = t >= clip.slowFrom && t < (clip.slowTo ?? clip.end);
       if (previousSlow !== slowNow) setSlow((previousSlow = slowNow));
       let count = 0;
@@ -371,6 +389,19 @@ function Replay3DViewer(props: Replay3DViewerProps) {
           snap: L.snap,
           cameraCut: cut,
         });
+        if (warm) {
+          warm = false;
+          gl = canvas.getContext("webgl2");
+          fence = gl?.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) ?? null;
+          if (fence) {
+            gl?.flush();
+            deadline = performance.now() + 15000;
+          } else setLoading(false);
+          wasPlaying = false;
+          dirty = true;
+          raf = requestAnimationFrame(draw);
+          return;
+        }
         if (!ended.current && L.playing) output.current?.(canvas);
         L.snap = false;
       }
@@ -388,12 +419,13 @@ function Replay3DViewer(props: Replay3DViewerProps) {
     ])
       .then(([{ createGoalScene }, assets]) => {
         if (cancelled) return;
-        setLoading(false);
+        setLoading(true);
         sceneRef.current = createGoalScene(
           canvas,
           {
             home,
             away,
+            derby,
             goalX,
             scorer: highlight,
             actions: aligned,
@@ -414,11 +446,13 @@ function Replay3DViewer(props: Replay3DViewerProps) {
       cancelled = true;
       document.removeEventListener("visibilitychange", visibility);
       cancelAnimationFrame(raf);
+      if (fence) gl?.deleteSync(fence);
       ro.disconnect();
       sceneRef.current?.dispose();
       sceneRef.current = null;
     };
   }, [
+    derby,
     atmosphere,
     mascots,
     clip,
@@ -456,6 +490,8 @@ function Replay3DViewer(props: Replay3DViewerProps) {
     setPlaying(true);
   };
   const visible = captions.slice(0, shown);
+  const replayGoal =
+    cheerT == null ? undefined : events.find((e) => e.type === "goal" && e.t === cheerT);
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
@@ -464,6 +500,14 @@ function Replay3DViewer(props: Replay3DViewerProps) {
         className="relative min-h-0 flex-1 overflow-hidden rounded-lg border border-border bg-[#0b1220]"
       >
         <canvas ref={canvasRef} className="block size-full" aria-label={label} />
+        {!loading && replayGoal && (
+          <ReplayRibbon
+            goal={replayGoal}
+            events={events}
+            lineups={lineups}
+            angle={slow ? "AĞIR ÇEKİM" : "GOL"}
+          />
+        )}
         {loading && (
           <span className="absolute inset-0 grid place-items-center text-sm text-muted">
             Stadyum hazırlanıyor…

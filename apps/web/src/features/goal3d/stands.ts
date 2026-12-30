@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { fanGeometry, fanMaterial, fanUniforms, farFan } from "./fans";
+import { fanGeometry, fanMaterial, fanUniforms, farFan, wideFan, wideFanMaterial } from "./fans";
 import type { CrowdMood } from "./crowd-mood";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Kit } from "./players";
@@ -138,6 +138,7 @@ export function crowdSeats(endGap = END_GAP): Seat[] {
       for (let i = 0; i < n; i++) {
         if (i % AISLE === 0 || hash(i, r, si + 7) >= OCCUPANCY) continue;
         const along = (i - SEATS + 0.5) * SEAT_SPACING;
+        if (side === "east" && Math.abs(along) > 29.5) continue;
         if (Math.abs(along) > rowLength(f.length, r) / 2 - 0.4) continue;
         const [x, z] = f.at(along, out);
         seats.push({
@@ -148,8 +149,8 @@ export function crowdSeats(endGap = END_GAP): Seat[] {
           yaw: f.yaw + (hash(i, r, si + 31) - 0.5) * 0.6,
           fan: fanOf(side),
           phase: hash(i, r, si + 53) * Math.PI * 2,
-          // Yan tribünlerde bir kısmı oturarak izler, kale arkası hep ayakta.
-          sit: f.horizontal && hash(i, r, si + 71) < 0.2 ? 1 : 0,
+          // Kale arkasında maraton tribününe göre daha fazla ayakta seyirci.
+          sit: hash(i, r, si + 71) < (f.horizontal ? 0.82 : 0.53) ? 1 : 0,
         });
       }
     }
@@ -162,7 +163,8 @@ export interface Stands {
   /** Seyircinin o anki havası (crowd-mood.ts). */
   update(mood: CrowdMood): void;
   /** Uzaktaki tribün bölümlerini sade figürle çiz (kameradan `distance` metre ötesi). */
-  setView(eye: THREE.Vector3, distance: number): void;
+  setView(eye: THREE.Vector3, distance: number, wideDistance?: number): void;
+  disposeInactive(): void;
 }
 
 /** Koltuk sırtlıkları: sıra boyunca tek yüzey, koltuk araları ve merdivenler kesilir. */
@@ -264,12 +266,14 @@ export function buildStands(
   const seats = [...crowdSeats(endGap), ...extra];
   const near = fanGeometry();
   const far = farFan();
+  const wide = wideFan();
   const colors = {
     home: [new THREE.Color(home.primary), new THREE.Color(home.secondary)],
     away: [new THREE.Color(away.primary), new THREE.Color(away.secondary)],
   };
   const uniforms = fanUniforms(colors.home[0]!, colors.away[0]!);
   const material = fanMaterial(uniforms);
+  const distantMaterial = wideFanMaterial(uniforms);
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
@@ -283,6 +287,7 @@ export function buildStands(
     mesh: THREE.InstancedMesh;
     near: THREE.BufferGeometry;
     far: THREE.BufferGeometry;
+    wide: THREE.BufferGeometry;
     center: THREE.Vector3;
   }[] = [];
   const local = new THREE.Vector3();
@@ -324,7 +329,8 @@ export function buildStands(
       3,
     );
     const simple = mine[0]?.sit === 2 ? g : far.clone();
-    for (const geo of [g, simple]) {
+    const tiny = simple === g ? g : wide.clone();
+    for (const geo of [g, simple, tiny]) {
       geo.setAttribute("aPhase", phase);
       geo.setAttribute("aScarf", scarf);
       geo.setAttribute("aSit", sit);
@@ -360,7 +366,7 @@ export function buildStands(
     mesh.computeBoundingSphere();
     if (mesh.boundingSphere) mesh.boundingSphere.radius += 0.9;
     group.add(mesh);
-    blocks.push({ mesh, near: g, far: simple, center: mesh.boundingSphere!.center });
+    blocks.push({ mesh, near: g, far: simple, wide: tiny, center: mesh.boundingSphere!.center });
   });
 
   return {
@@ -372,11 +378,23 @@ export function buildStands(
       uniforms.uTense.value.fromArray(mood.tense);
       uniforms.uBall.value.fromArray(mood.ball);
     },
-    setView(eye, distance) {
+    disposeInactive() {
+      if (!blocks.some((b) => b.mesh.material === distantMaterial)) distantMaterial.dispose();
+      if (!blocks.some((b) => b.mesh.material === material)) material.dispose();
+      for (const b of blocks)
+        for (const g of new Set([b.near, b.far, b.wide])) if (g !== b.mesh.geometry) g.dispose();
+    },
+    setView(eye, distance, wideDistance = Infinity) {
       group.worldToLocal(local.copy(eye));
       for (const b of blocks) {
-        const geometry = local.distanceTo(b.center) > distance ? b.far : b.near;
-        if (b.mesh.geometry !== geometry) b.mesh.geometry = geometry;
+        const d = local.distanceToSquared(b.center);
+        const nearEdge = distance * (b.mesh.geometry === b.near ? 1.04 : 0.96);
+        const farEdge = wideDistance * (b.mesh.geometry === b.wide ? 0.96 : 1.04);
+        const geometry = d < nearEdge ** 2 ? b.near : d > farEdge ** 2 ? b.wide : b.far;
+        if (b.mesh.geometry !== geometry) {
+          b.mesh.geometry = geometry;
+          b.mesh.material = geometry === b.wide ? distantMaterial : material;
+        }
       }
     },
   };

@@ -254,19 +254,19 @@ export function applyAtmosphere(kind: Atmosphere, ctx: AtmosphereContext): Atmos
     if (sky) sky.visible = false;
     scene.fog = null;
     scene.environmentIntensity = 0.12;
-    hemi.color.set(0x34507e);
+    hemi.color.set(0x6081ad);
     hemi.groundColor.set(0x0d1a0f);
-    hemi.intensity = 0.3;
+    hemi.intensity = 0.53;
     rim.color.set(0xd8e6ff);
-    rim.intensity = 0.55;
+    rim.intensity = 1.26;
     // Projektör ışığı: beyaz, güçlü. Üç yönden daha; biri gölgeli, ikisi gölgesiz dolgu.
     sun.color.set(0xf4f7ff);
-    sun.intensity = 2.55;
+    sun.intensity = 2.27;
     sunOffset.set(-58, 62, 44);
     const fills: [number, number, number, number, boolean][] = [
-      [58, 62, -44, 1.55, true],
-      [58, 62, 44, 0.75, false],
-      [-58, 62, -44, 0.75, false],
+      [58, 62, -44, 1.37, true],
+      [58, 62, 44, 0.59, false],
+      [-58, 62, -44, 0.59, false],
     ];
     for (const [x, y, z, intensity, shadow] of fills) {
       const l = new THREE.DirectionalLight(0xf4f7ff, intensity);

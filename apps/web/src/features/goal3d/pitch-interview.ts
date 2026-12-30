@@ -51,8 +51,10 @@ export function pitchInterview(scene: THREE.Scene, asset: GLTF, kit: Kit, info: 
     }),
   );
   hud.renderOrder = 9999;
-  scene.add(mic, hud);
-  const objects = [player.group, reporter.group, mic, hud];
+  const keyLight = new THREE.PointLight(0xffefda, 4.6, 4.5, 2);
+  keyLight.position.set(-0.15, 2.34, 24.52);
+  scene.add(mic, hud, keyLight);
+  const objects = [player.group, reporter.group, mic, hud, keyLight];
   const look = new THREE.Vector3(),
     axis = new THREE.Vector3(),
     up = new THREE.Vector3(0, 1, 0);

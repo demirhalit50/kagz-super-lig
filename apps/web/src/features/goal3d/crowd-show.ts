@@ -10,6 +10,7 @@ import { END_GAP, ROW_DEPTH, ROW_RISE, SIDE_GAP, STAND_ROWS } from "./stands";
  * Görseldir; oyun sonucuna ve seyirci modellerine dokunmaz.
  */
 export interface CrowdShowOptions {
+  derby?: boolean;
   home: Kit;
   away: Kit;
   teamNames?: { home?: string; away?: string };
@@ -27,7 +28,7 @@ export interface CrowdShow {
 const HALF_L = 52.5;
 
 /** Kartlarla yapılmış pankart: kulüp renginde şeritler, ortada arma ya da kısa ad. */
-function tifoTexture(kit: Kit, name: string): THREE.CanvasTexture {
+function tifoTexture(kit: Kit, name: string, derby: boolean, away: boolean): THREE.CanvasTexture {
   const cols = 160,
     rows = 40,
     cell = 8;
@@ -67,6 +68,30 @@ function tifoTexture(kit: Kit, name: string): THREE.CanvasTexture {
     g.textAlign = "center";
     g.textBaseline = "middle";
     g.fillText(name.slice(0, 3).toLocaleUpperCase("tr-TR"), cols * 0.5, rows * 0.54);
+  }
+  if (derby || away) {
+    const motto = away ? "DEPLASMAN" : "BU ŞEHİR BİZİM";
+    g.fillStyle = "#081427";
+    g.fillRect(0, 0, cols, rows);
+    for (let x = 0; x < cols; x += 4) {
+      const h = 4 + Math.round(9 * Math.abs(Math.sin(x * 0.08)));
+      g.fillStyle = x % 8 === 0 ? kit.primary : kit.secondary;
+      g.fillRect(x, 0, 4, h);
+      g.fillRect(x, rows - h, 4, h);
+    }
+    g.fillStyle = kit.primary;
+    g.fillRect(6, 9, 148, 22);
+    g.strokeStyle = "#f4faff";
+    g.lineWidth = 1;
+    g.strokeRect(6, 9, 148, 22);
+    g.font = "900 15px sans-serif";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.lineWidth = 2;
+    g.strokeStyle = "#04132d";
+    g.strokeText(motto, 80, 20, 139);
+    g.fillStyle = "white";
+    g.fillText(motto, 80, 20, 139);
   }
   // Her hücre bir kart: hafif ton farkı ve araları.
   const big = document.createElement("canvas");
@@ -110,8 +135,8 @@ function tifoTexture(kit: Kit, name: string): THREE.CanvasTexture {
 }
 
 /** Kale arkası tribünün eğimine yaslanan pankart (`sign` -1 batı/ev, +1 doğu/deplasman). */
-function tifo(kit: Kit, name: string, sign: number, endGap: number) {
-  const texture = tifoTexture(kit, name);
+function tifo(kit: Kit, name: string, sign: number, endGap: number, derby = false) {
+  const texture = tifoTexture(kit, name, derby, sign > 0);
   const material = new THREE.ShaderMaterial({
     uniforms: { uMap: { value: texture }, uTime: { value: 0 }, uWave: { value: 0 } },
     vertexShader: /* glsl */ `
@@ -140,7 +165,7 @@ function tifo(kit: Kit, name: string, sign: number, endGap: number) {
   const outer = HALF_L + endGap + STAND_ROWS * ROW_DEPTH - 0.4;
   const low = ROW_RISE + 1.62,
     high = STAND_ROWS * ROW_RISE + 1.98;
-  const width = 62;
+  const width = sign > 0 ? 55 : 62;
   const geo = new THREE.BufferGeometry();
   const x0 = sign * inner,
     x1 = sign * outer;
@@ -322,8 +347,8 @@ export function crowdShow(opts: CrowdShowOptions): CrowdShow {
   const group = new THREE.Group();
   group.name = "CrowdShow";
   const names = { home: opts.teamNames?.home ?? "EV", away: opts.teamNames?.away ?? "DEP" };
-  const homeTifo = tifo(opts.home, names.home, -1, endGap);
-  const awayTifo = tifo(opts.away, names.away, 1, endGap);
+  const homeTifo = tifo(opts.home, names.home, -1, endGap, opts.derby);
+  const awayTifo = tifo(opts.away, names.away, 1, endGap, opts.derby);
   group.add(homeTifo.mesh, awayTifo.mesh);
   const dot = softDot();
   const fire = flares(-1, endGap, opts.lowPower ? 6 : 10, opts.lowPower ? 18 : 44, dot);
@@ -370,7 +395,8 @@ export function crowdShow(opts: CrowdShowOptions): CrowdShow {
       const wave = since >= 0 && since < 8 ? Math.min(1, since / 0.4) * (1 - since / 8) : 0;
       for (const m of [homeTifo.material, awayTifo.material]) {
         m.uniforms.uTime!.value = t;
-        m.uniforms.uWave!.value = (m === awayTifo.material) === (scorer === "away") ? wave : 0;
+        m.uniforms.uWave!.value =
+          (m === awayTifo.material) === (scorer === "away") ? wave : opts.derby ? 0.68 : 0;
       }
       for (const bank of [fire, visitors]) {
         const boost = (bank === visitors) === (scorer === "away") ? wave : 0;
