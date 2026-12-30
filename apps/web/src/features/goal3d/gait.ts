@@ -105,10 +105,10 @@ export function dribbleStep(
   const leg = Math.round(step);
   const side = THREE.MathUtils.lerp(foot, Math.cos(Math.PI * step), moving);
   // Baskıda dış ayağa al, yön değişiminde topu kısa çek.
-  // Açık alanda iki kısa adımdan sonra tekrar hızlan.
+  // İki ayakta da temas sonrası açıl, sonraki adıma doğru kısalt.
   const escape = THREE.MathUtils.clamp(cut, -1, 1) * moving;
   const cover = pressure * moving * (1 - brake);
-  const cadence = Math.cos((Math.PI * step) / 2);
+  const cadence = Math.sin(2 * Math.PI * phase);
   const free = (1 - 0.65 * pressure) * (1 - 0.72 * brake) * (1 - 0.5 * Math.abs(cut));
   const preferred = (Math.floor(step) % 2 === 0 ? 1 : -1) === foot;
   // Açık alanda uzun dokunuşu kısa bir kontrol adımı izler.
