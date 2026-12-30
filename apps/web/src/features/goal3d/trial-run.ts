@@ -6,7 +6,7 @@ import {
   type MatchLineups,
 } from "@kagz/shared";
 import { trialBoard } from "./trial-board";
-import type { TrialPlan } from "@/mocks/trial";
+import type { TrialPlan, TrialVersion } from "@/mocks/trial";
 import { trialData } from "./trial-data";
 import { trialMotion, trialApproach } from "./trial-motion";
 import { loadGoalAssets } from "./assets";
@@ -38,10 +38,11 @@ export async function prepareTrial(
   canvas: HTMLCanvasElement,
   closed: () => boolean,
   board = false,
-  tactical = true,
+  version: TrialVersion = "v54",
   scenario: TrialPlan = "balanced",
   signal?: AbortSignal,
 ) {
+  const tactical = version !== "classic";
   const gl = board
     ? null
     : (canvas.getContext("webgl2", { antialias: true }) ??
@@ -49,7 +50,7 @@ export async function prepareTrial(
   if (!board && !gl) throw Error("Tarayıcı WebGL 2 oturumu açamadı.");
   const [assets, data] = await Promise.all([
     board ? null : loadGoalAssets(),
-    trialData(tactical, scenario, signal),
+    trialData(version, scenario, signal),
   ]);
   if (!data) return;
   if (closed()) return;
@@ -93,6 +94,7 @@ export async function prepareTrial(
     review: {
       adjustments,
       half: events.find((e) => e.type === "halfTime")?.t ?? Infinity,
+      xg: events.reduce((sum, e) => (e.type === "shot" ? sum + (e.xg ?? 0) : sum), 0),
       marks: events
         .filter((e) => ["dribble", "cross", "shot", "pass", "tackle", "goal"].includes(e.type))
         .map((e) => ({ t: e.t, kind: e.type, side: e.side })),

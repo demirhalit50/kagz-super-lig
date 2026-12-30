@@ -117,6 +117,19 @@ export function decide(c: MatchContext, w: Record<Action, number>) {
     w.dribble *= clamp(0.9 + touch * 0.35 - pressure * 0.72, 0.32, 1.25);
     w.pass *= 1 + pressure * read * 0.53;
   }
+  if (
+    c.cfg.trialFinishing &&
+    c.zone.band >= 1 &&
+    c.zone.band <= 3 &&
+    pressure < 0.52 &&
+    finish > 22
+  ) {
+    const runway = corridor(ball, [ball[0] + 9, ball[1]], rivals);
+    if (runway.room > 3 && runway.lane > 2) {
+      w.dribble *= 1.6 + touch;
+      w.pass *= patient ? 0.9 : 0.72;
+    }
+  }
   if (c.zone.band < 3) return;
   if (wide) {
     // Boş ceza sahasına otomatik orta yerine geriden gelen desteği bekle.
@@ -126,6 +139,7 @@ export function decide(c: MatchContext, w: Record<Action, number>) {
       const [u, v] = scan.teammate(i);
       if (u > 74 && Math.abs(v - 34) < 17) runners++;
     }
+    if (c.cfg.trialFinishing && !runners) w.cross *= 0.24;
     if (!runners || (!early && patient && !broken && streak < 2)) {
       w.cross *= 0.4;
       w.pass *= 1.65;
@@ -182,6 +196,29 @@ export function decide(c: MatchContext, w: Record<Action, number>) {
     w.pass *= 0.77;
     w.shot *= 1.23;
   }
+
+  if (!c.cfg.trialFinishing || last?.type === "longBall") return;
+  if (w.shot > 0 && shotOpening(ball, rivals, pressure)) {
+    w.pass *= patient ? 0.52 : 0.32;
+    w.shot *= 1.65 + read + p.technical.shooting / 20;
+  } else if (
+    !wide &&
+    finish >= 7 &&
+    finish <= 19 &&
+    Math.abs(ball[1] - 34) < 9 &&
+    pressure < 0.94
+  ) {
+    // Ceza alanında dar bir vuruş aralığı bile yeterli olabilir.
+    if (corridor(ball, [105, 34], rivals).lane > 0.9) {
+      w.shot *= 1.8;
+      w.pass *= 0.6;
+    }
+  }
+  if (!wide && finish > 24 && finish < 31 && pressure < 0.6 && ahead < 4) {
+    // Uzak şut yerine boş yaya kontrollü yaklaş.
+    w.dribble *= 2.1;
+    w.pass *= 0.74;
+  }
 }
 
 // Koşu yolunu, araya girebilecek oyuncuları ve hedefteki baskıyı birlikte değerlendir.
@@ -230,6 +267,15 @@ export function rankOutlets(
       free > 0.28
     )
       score *= 1.65;
+    if (
+      c.cfg.trialFinishing &&
+      previous > 0 &&
+      i === previous &&
+      pressure < 0.55 &&
+      target[0] <= ball[0] + 1 &&
+      c.zone.band < 4
+    )
+      score *= 0.32;
     if (length > 35 && !c.onCounter) score *= 0.36;
     weights[i]! *= 1 + (0.36 + 0.6 * read) * (clamp(score, 0.06, 4) - 1);
   }
@@ -252,5 +298,74 @@ export function outletLanes(c: MatchContext, weights: number[]) {
     const score = clamp(room / 5) * clamp(lane / 2.7) * clamp((range + 14 - length) / 14);
     best[j] = Math.max(best[j]!, score);
   }
+  // Merkezdeki serbest bağlantıyı kaçırma.
+  // Orta talimatında çizgiye çıkış hâlâ öncelikli.
+  if (c.cfg.trialFinishing && c.zone.band >= 2 && best[1]! > 0.35) {
+    const inside = a.ins.finalThird === "cross" || a.ins.transition === "direct" ? 0.65 : 1.25;
+    weights[1]! *= 1 + inside * best[1]!;
+  }
   for (let i = 0; i < 3; i++) weights[i]! *= 1 + (best[i]! - 0.45) * (0.45 + scan.read * 0.65);
+}
+// Kaleciyi saha oyuncusu gibi blok sayma. Merkez kapalıysa iki direğin
+// içindeki hedefleri de kontrol et. Kontrol edilmemiş uzun topu zorlama.
+export function shotOpening(ball: Point, rivals: Point[], pressure: number) {
+  const depth = 105 - ball[0];
+  if (
+    depth < 6 ||
+    Math.abs(ball[1] - 34) > Math.min(13, depth * 0.86) ||
+    distance(ball, [105, 34]) > 24 ||
+    pressure > 0.7
+  )
+    return false;
+  return [34, 31.5, 36.5].some((y) => corridor(ball, [105, y], rivals).lane > 1.55);
+}
+
+// Yatay pas kararı verildiğinde bir sonraki hatta ulaşılabilir, boş
+// bir alıcı varsa onun koridorunu kullan. Başarı ve ofsayt kontrolü aynen işler.
+export function advanceOutlet(c: MatchContext, to: Zone): Zone {
+  const from = c.zone.band;
+  const finalPass = from >= 3 && (to.band <= from || to.lane !== 1);
+  if (
+    from === 0 ||
+    (from === 4 && c.zone.lane === 1) ||
+    (!finalPass && (to.band !== from || c.pending.at(-1)?.type !== "pass"))
+  )
+    return to;
+  const scan = sight(c);
+  if (!scan || scan.pressure > (finalPass ? 0.9 : 0.72)) return to;
+  const { ball, rivals, teammate } = scan,
+    a = attacking(c);
+  let best = 0;
+  let next = to;
+  for (let i = 1; i <= 10; i++) {
+    if (i === c.holder || a.sentOffAt[i]! <= c.t) continue;
+    const t = teammate(i);
+    if (t[0] < ball[0] + (finalPass ? -5 : 4) || (t[0] > 52.5 && rivals.every((r) => r[0] < t[0])))
+      continue;
+    const zone: Zone = {
+      band: from === 1 ? 2 : from === 2 ? 3 : 4,
+      lane: t[1] < 22.67 ? 0 : t[1] > 45.33 ? 2 : 1,
+    };
+    if (finalPass && zone.lane !== 1) continue;
+    const [u, v] = zoneNearest(zone, t[0] / 105, t[1] / 68);
+    const target: Point = [u * 105, v * 68];
+    const gap = distance(t, target),
+      length = distance(ball, target);
+    if (
+      gap > (finalPass ? 8 : 6) ||
+      length < 5 ||
+      length > (a.ins.passingStyle <= 2 ? 21 : 29) ||
+      target[0] < ball[0] + (finalPass ? -5 : 4)
+    )
+      continue;
+    const { room, lane } = corridor(ball, target, rivals);
+    if (room < (finalPass ? 2 : 2.8) || lane < (finalPass ? 1.4 : 1.75)) continue;
+    const score =
+      Math.min(lane, 5) + Math.min(room, 6) - gap * 0.55 + (zone.lane === to.lane ? 2 : 0);
+    if (score > best) {
+      best = score;
+      next = zone;
+    }
+  }
+  return next;
 }

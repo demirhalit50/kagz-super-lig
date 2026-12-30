@@ -115,3 +115,14 @@ it("yeni kararlar aynı oyuncularla farklı hücumlar üretir ve ilk yarı gelec
   }
   expect(changed).toBeGreaterThan(10);
 }, 60000);
+
+it("dengeli taslakta aynı kadro ve tohumla V5.3'e göre daha az pas ve daha çok şut", () => {
+  const previous = trialMatch(true, "balanced", false);
+  const next = trialMatch(true, "balanced", true);
+  expect(next.lineups).toEqual(previous.lineups);
+  expect(next.meta.seed).toEqual(previous.meta.seed);
+  const count = (match: typeof next, kind: "shot" | "pass") =>
+    match.events.filter((e) => e.type === kind).length;
+  expect(count(next, "shot")).toBeGreaterThan(count(previous, "shot"));
+  expect(count(next, "pass")).toBeLessThan(count(previous, "pass"));
+}, 60000);

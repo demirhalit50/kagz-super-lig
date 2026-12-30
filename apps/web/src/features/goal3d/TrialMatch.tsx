@@ -2,7 +2,8 @@ import { OPENING } from "./opening-trial";
 import { useEffect, useRef, useState } from "react";
 import { frameStats, prepareTrial, type TrialMode } from "./trial-run";
 
-import type { TrialPlan } from "@/mocks/trial";
+import type { TrialPlan, TrialVersion } from "@/mocks/trial";
+const versions = { classic: "Önceki kararlar", v53: "V5.3", v54: "Yeni oyun" };
 const options = {
   balanced: "Dengeli oyun",
   press: "Kısa pas × Önde pres",
@@ -34,7 +35,7 @@ export default function TrialMatch() {
   });
   const [view, setView] = useState(zero);
   const [info, setInfo] = useState<{ end: number; goals: number[]; review: Review }>();
-  const [tactical, setTactical] = useState(true);
+  const [version, setVersion] = useState<TrialVersion>("v54");
   const [scenario, setScenario] = useState<TrialPlan>("balanced");
   const [focus, setFocus] = useState<number | null>(null);
   const [error, fail] = useState("");
@@ -169,7 +170,7 @@ export default function TrialMatch() {
     el.addEventListener("trialchange", wake);
     el.addEventListener("webglcontextlost", lost);
     document.addEventListener("visibilitychange", visible);
-    void prepareTrial(el, () => closed, !!fallback, tactical, scenario, abort.signal)
+    void prepareTrial(el, () => closed, !!fallback, version, scenario, abort.signal)
       .then((g) => {
         if (!g || closed) return;
         game = g;
@@ -208,7 +209,7 @@ export default function TrialMatch() {
       document.removeEventListener("visibilitychange", visible);
       game?.scene.dispose();
     };
-  }, [retry, fallback, tactical, scenario]);
+  }, [retry, fallback, version, scenario]);
   function update(next: Partial<typeof controls.current>) {
     const c = Object.assign(controls.current, next);
     if (next.time !== undefined && next.time < 0) setFocus(null);
@@ -218,8 +219,8 @@ export default function TrialMatch() {
     setSpeed(c.speed);
     canvas.current?.dispatchEvent(new Event("trialchange"));
   }
-  function switchMatch(next: boolean, plan: TrialPlan) {
-    if (next === tactical && plan === scenario) return;
+  function switchMatch(next: TrialVersion, plan: TrialPlan) {
+    if (next === version && plan === scenario) return;
     const c = controls.current;
     if (plan !== scenario) {
       c.time = -OPENING;
@@ -236,7 +237,7 @@ export default function TrialMatch() {
     fail("");
     notify("");
     setScenario(plan);
-    setTactical(next);
+    setVersion(next);
     reload((n) => n + 1);
   }
   const review = info?.review;
@@ -262,12 +263,12 @@ export default function TrialMatch() {
         disabled={testing}
         className="flex flex-wrap items-center gap-2 border-y border-slate-700 bg-slate-900 px-4 py-2"
       >
-        <strong className="mr-auto text-xs tracking-wider text-teal-300">V5.3 · OYNANIŞ</strong>
+        <strong className="mr-auto text-xs tracking-wider text-teal-300">V5.4 · OYNANIŞ</strong>
         <select
           aria-label="Taktik eşleşmesi"
           className={button}
           value={scenario}
-          onChange={(e) => switchMatch(tactical, e.target.value as TrialPlan)}
+          onChange={(e) => switchMatch(version, e.target.value as TrialPlan)}
         >
           {Object.entries(options).map(([id, label]) => (
             <option key={id} value={id}>
@@ -275,25 +276,27 @@ export default function TrialMatch() {
             </option>
           ))}
         </select>
-        <div className="flex gap-1 rounded-lg bg-slate-950 p-1">
-          {[false, true].map((v) => (
+        <div className="flex flex-wrap gap-1 rounded-lg bg-slate-950 p-1">
+          {(Object.keys(versions) as TrialVersion[]).map((v) => (
             <button
               key={String(v)}
-              aria-pressed={tactical === v}
+              aria-pressed={version === v}
               className={
                 "min-h-9 rounded-md px-3 text-sm font-semibold " +
-                (tactical === v ? "bg-teal-300 text-slate-950" : "text-slate-300 hover:text-white")
+                (version === v ? "bg-teal-300 text-slate-950" : "text-slate-300 hover:text-white")
               }
               onClick={() => switchMatch(v, scenario)}
             >
-              {v ? "Yeni oyun" : "Önceki kararlar"}
+              {versions[v]}
             </button>
           ))}
         </div>
         <p className="w-full text-xs text-slate-300">
-          {tactical
-            ? "Saha konumuna göre kararlar ve devre arası uyarlaması."
-            : "Önceki karar motoru ve sabit talimatlar."}{" "}
+          {version === "v54"
+            ? "V5.4 · Açık şut hattı, ileri pas ve boş alana taşıma."
+            : version === "v53"
+              ? "Saha konumuna göre kararlar ve devre arası uyarlaması."
+              : "Önceki karar motoru ve sabit talimatlar."}{" "}
           Aynı kadrolar ve başlangıç tohumu. Geçişte süre korunur, pozisyonlar değişebilir.
         </p>
       </fieldset>
@@ -443,7 +446,9 @@ export default function TrialMatch() {
           >
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <strong className="text-sm">Sonraki pozisyona git</strong>
-              <span className="text-xs text-slate-300">Sayılar maç toplamıdır</span>
+              <span className="text-xs text-slate-300">
+                Maç toplamı · {review.xg.toFixed(2).replace(".", ",")} xG
+              </span>
             </div>
             <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
               {moments.map(([kind, label]) => {
