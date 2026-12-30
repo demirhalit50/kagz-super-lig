@@ -183,7 +183,11 @@ export function MatchStage({
   extraPanel,
   seekKey,
 }: MatchStageProps) {
-  const [show3D, setShow3D] = useState(() => typeof WebGL2RenderingContext !== "undefined");
+  const [show3D, setShow3D] = useState(
+    () =>
+      typeof WebGL2RenderingContext !== "undefined" ||
+      typeof CanvasRenderingContext2D !== "undefined",
+  );
   const [failed, setFailed] = useState(false);
   // Maçın donmuş stadyum süsleri: 3D sahneye iletilir.
   const decor = useContext(MatchDecorContext);

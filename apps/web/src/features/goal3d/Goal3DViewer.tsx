@@ -1,3 +1,5 @@
+import { openMatchGL } from "./display";
+import { trialBoard } from "./trial-board";
 import { useSponsors } from "@/hooks/queries";
 import { replayStepper } from "./replay-step";
 import type { MatchEvent, MatchLineups, PositionFrame, Side } from "@kagz/shared";
@@ -46,15 +48,11 @@ const BRAWL_CAMERAS: { mode: CameraMode; label: string }[] = [
 ];
 type Speed = 1 | 0.5;
 
-/** Tarayıcı WebGL çizebiliyor mu (eski telefon, kapalı donanım hızlandırma, test ortamı). */
-export function hasWebGL(): boolean {
-  try {
-    const c = document.createElement("canvas");
-    return !!(c.getContext("webgl2") ?? c.getContext("webgl"));
-  } catch {
-    return false;
-  }
-}
+const COMPAT_CAMERAS: typeof GOAL_CAMERAS = [
+  { mode: "broadcast", label: "Yayın" },
+  { mode: "behindGoal", label: "Kale arkası" },
+  { mode: "close", label: "Yakın" },
+];
 
 interface ReplayData {
   events: MatchEvent[];
@@ -258,11 +256,11 @@ function Replay3DViewer(props: Replay3DViewerProps) {
     return now;
   }, [lineups, events, clip]);
   const [loading, setLoading] = useState(true);
-  const [supported] = useState(hasWebGL);
+  const [compatible, setCompatible] = useState(false);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    if (failed || !supported) onUnavailable?.();
-  }, [failed, supported, onUnavailable]);
+    if (failed) onUnavailable?.();
+  }, [failed, onUnavailable]);
   const [playing, setPlaying] = useState(true);
   const pauseOutput = props.onReplayPause;
   useEffect(() => {
@@ -299,7 +297,7 @@ function Replay3DViewer(props: Replay3DViewerProps) {
   songsRef.current = songs;
 
   useEffect(() => {
-    if (!supported || !canvasRef.current || !boxRef.current) return;
+    if (failed || !canvasRef.current || !boxRef.current) return;
     let raf = 0;
     let cancelled = false;
     const advance = replayStepper();
@@ -316,10 +314,26 @@ function Replay3DViewer(props: Replay3DViewerProps) {
     const total = clipRealDuration(clip);
     const box = boxRef.current;
     const canvas = canvasRef.current;
-    const ro = new ResizeObserver(() => {
+    const fail = () => {
+      if (cancelled) return;
+      if (compatible) setFailed(true);
+      else {
+        setMode("broadcast");
+        setCompatible(true);
+      }
+    };
+    const timer = window.setTimeout(fail, 20000);
+    canvas.addEventListener("webglcontextlost", fail);
+    const resize = () => {
+      if (cancelled || !box.clientWidth || !box.clientHeight) return;
       dirty = true;
-      sceneRef.current?.resize(box.clientWidth, box.clientHeight);
-    });
+      try {
+        sceneRef.current?.resize(box.clientWidth, box.clientHeight);
+      } catch {
+        fail();
+      }
+    };
+    const ro = new ResizeObserver(resize);
 
     const draw = (now: number) => {
       const s = sceneRef.current;
@@ -361,16 +375,21 @@ function Replay3DViewer(props: Replay3DViewerProps) {
       if (s && frame) {
         const recorded = recordsHeight ? (frame.ballHeight ?? 0) / 10 : undefined;
         const height = ballHeight(events, t, recorded, flights);
-        s.render({
-          frame,
-          contacts,
-          movement: { frames, interval: frameInterval, events, lineups },
-          t,
-          ballHeight: height,
-          mode: L.mode,
-          snap: L.snap,
-          cameraCut: cut,
-        });
+        try {
+          s.render({
+            frame,
+            contacts,
+            movement: { frames, interval: frameInterval, events, lineups },
+            t,
+            ballHeight: height,
+            mode: L.mode,
+            snap: L.snap,
+            cameraCut: cut,
+          });
+        } catch {
+          fail();
+          return;
+        }
         if (!ended.current && L.playing) output.current?.(canvas);
         L.snap = false;
       }
@@ -380,38 +399,44 @@ function Replay3DViewer(props: Replay3DViewerProps) {
       raf = requestAnimationFrame(draw);
     };
 
-    // Sahne kodu ve dosyalar (model, stadyum, çim) yalnızca burada yüklenir.
-    Promise.all([
-      import("./scene"),
-      import("./assets").then((m) => m.loadGoalAssets()),
-      import("./kit-ready").then((m) => m.prepareKits([home, away], false)),
-    ])
-      .then(([{ createGoalScene }, assets]) => {
+    async function open(canvas: HTMLCanvasElement) {
+      const options = {
+        home,
+        away,
+        goalX,
+        scorer: highlight,
+        actions: aligned,
+        lineup,
+        cheerT,
+        atmosphere,
+        mascots,
+      };
+      if (compatible) {
+        sceneRef.current = trialBoard(canvas, aligned, options);
+      } else {
+        if (!openMatchGL(canvas, false)) return fail();
+        const [{ createGoalScene }, assets] = await Promise.all([
+          import("./scene"),
+          import("./assets").then((m) => m.loadGoalAssets()),
+          import("./kit-ready").then((m) => m.prepareKits([home, away], false)),
+        ]);
         if (cancelled) return;
-        setLoading(false);
-        sceneRef.current = createGoalScene(
-          canvas,
-          {
-            home,
-            away,
-            goalX,
-            scorer: highlight,
-            actions: aligned,
-            lineup,
-            cheerT,
-            atmosphere,
-            mascots,
-          },
-          assets,
-        );
-        sceneRef.current.resize(box.clientWidth, box.clientHeight);
-        ro.observe(box);
-        raf = requestAnimationFrame(draw);
-      })
-      .catch(() => setFailed(true));
+        sceneRef.current = createGoalScene(canvas, options, assets);
+      }
+      window.clearTimeout(timer);
+      live.current.snap = true;
+      resize();
+      ro.observe(box);
+      setLoading(false);
+      raf = requestAnimationFrame(draw);
+    }
+    setLoading(true);
+    void open(canvas).catch(fail);
 
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
+      canvas.removeEventListener("webglcontextlost", fail);
       document.removeEventListener("visibilitychange", visibility);
       cancelAnimationFrame(raf);
       ro.disconnect();
@@ -422,7 +447,8 @@ function Replay3DViewer(props: Replay3DViewerProps) {
     atmosphere,
     mascots,
     clip,
-    supported,
+    compatible,
+    failed,
     frames,
     frameInterval,
     events,
@@ -440,10 +466,18 @@ function Replay3DViewer(props: Replay3DViewerProps) {
     cheerT,
   ]);
 
-  if (!supported || failed) {
+  const retry = () => {
+    setFailed(false);
+    setCompatible(false);
+    setMode(cameras[0]!.mode);
+  };
+  if (failed) {
     return (
       <p role="alert" className="rounded-lg border border-border p-3 text-sm text-muted">
-        Bu cihaz ya da tarayıcı 3D çizemiyor. {fallback}
+        Görüntü açılamadı. {fallback}{" "}
+        <Button size="sm" onClick={retry}>
+          Yeniden dene
+        </Button>
       </p>
     );
   }
@@ -463,7 +497,21 @@ function Replay3DViewer(props: Replay3DViewerProps) {
         ref={boxRef}
         className="relative min-h-0 flex-1 overflow-hidden rounded-lg border border-border bg-[#0b1220]"
       >
-        <canvas ref={canvasRef} className="block size-full" aria-label={label} />
+        <canvas
+          key={compatible ? "compat" : "webgl"}
+          ref={canvasRef}
+          className="block size-full"
+          aria-label={compatible ? label.replace("3D", "Uyumlu") : label}
+        />
+        {compatible && !loading && (
+          <button
+            type="button"
+            onClick={retry}
+            className="absolute right-2 top-2 z-10 rounded-lg bg-slate-950/85 px-3 py-2 text-xs font-semibold text-white"
+          >
+            Uyumlu yayın · 3D’yi yeniden dene
+          </button>
+        )}
         {loading && (
           <span className="absolute inset-0 grid place-items-center text-sm text-muted">
             Stadyum hazırlanıyor…
@@ -530,7 +578,7 @@ function Replay3DViewer(props: Replay3DViewerProps) {
         </Button>
         <span className="flex-1" />
         <div role="group" aria-label="Kamera" className="flex gap-1">
-          {cameras.map((c) => (
+          {(compatible ? COMPAT_CAMERAS : cameras).map((c) => (
             <Button
               key={c.mode}
               size="sm"

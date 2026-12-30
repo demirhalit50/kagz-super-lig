@@ -1,13 +1,17 @@
 import { ACTION_LEAD, type ClipAction } from "./clip";
 import type { PlayFrame } from "./play-track";
-import type { RenderState } from "./scene";
+import type { GoalScene, SceneOptions, RenderState } from "./scene";
 
 // CPU perspektif kamerası. Dünya eksenleri: kale yönü, taç yönü, yükseklik (m).
 type V = [number, number, number];
 type Point = { x: number; y: number; scale: number; depth: number };
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 const tau = 2 * Math.PI;
-export function trialBoard(canvas: HTMLCanvasElement, actions: ClipAction[]) {
+export function trialBoard(
+  canvas: HTMLCanvasElement,
+  actions: ClipAction[],
+  options?: Pick<SceneOptions, "home" | "away" | "lineup" | "goalX" | "scorer">,
+): GoalScene {
   const ctx = canvas.getContext("2d");
   if (!ctx) throw Error("Tarayıcı çizim alanı açamadı.");
   const g = ctx;
@@ -40,7 +44,12 @@ export function trialBoard(canvas: HTMLCanvasElement, actions: ClipAction[]) {
     }
     return g.createPattern(tile, "repeat")!;
   }
-  const crowd = [terrace("#105ac4"), terrace("#e05a21")];
+  const crowd = [
+    terrace(options?.home.primary ?? "#105ac4"),
+    terrace(options?.away.primary ?? "#e05a21"),
+  ];
+  const targets: { side: "home" | "away"; slot: number; x: number; y: number; radius: number }[] =
+    [];
   const pose = Array.from({ length: 22 }, () => ({
     x: 0,
     z: 0,
@@ -59,6 +68,8 @@ export function trialBoard(canvas: HTMLCanvasElement, actions: ClipAction[]) {
     canvas.height = Math.round(h * scale);
   }
   function render({ frame, live, t, mode, snap, walkout, ceremony, ballHeight }: RenderState) {
+    targets.length = 0;
+    if (!canvas.width || !canvas.height) return;
     const W = canvas.width,
       H = canvas.height;
     const bx = frame.ball[0] / 10,
@@ -71,22 +82,50 @@ export function trialBoard(canvas: HTMLCanvasElement, actions: ClipAction[]) {
     tz += (clamp(bz, 4, 64) - tz) * ease;
     const high = mode === "stand",
       wide = mode === "wide",
-      bench = mode === "homeBench";
+      bench = mode === "homeBench" || mode === "awayBench",
+      behind = mode === "behindGoal",
+      close = mode === "close";
     const targetX = wide ? 52.5 : tx * 0.89 + 52.5 * 0.11,
       targetZ = wide ? 34 : tz;
-    const cx = wide ? 52.5 : bench ? 46 : 52.5 + (tx - 52.5) * 0.63;
-    const cz = ceremony
-        ? 58
+    const cx = behind
+      ? options?.goalX
+        ? 118
+        : -13
+      : wide
+        ? 52.5
+        : bench
+          ? mode === "homeBench"
+            ? 43
+            : 62
+          : 52.5 + (tx - 52.5) * 0.63;
+    const cz = behind
+        ? 34
+        : ceremony
+          ? 58
+          : walkout !== undefined
+            ? 23
+            : wide
+              ? 128
+              : bench
+                ? 73
+                : high
+                  ? 88
+                  : 79,
+      cy = ceremony
+        ? 2.6
         : walkout !== undefined
-          ? 23
+          ? 4
           : wide
-            ? 128
+            ? 65
             : bench
-              ? 73
+              ? 2.05
               : high
-                ? 88
-                : 79,
-      cy = ceremony ? 2.6 : walkout !== undefined ? 4 : wide ? 65 : bench ? 2.05 : high ? 32 : 17;
+                ? 32
+                : behind
+                  ? 7
+                  : close
+                    ? 12
+                    : 17;
     const dx = targetX - cx,
       dz = targetZ - cz,
       dist = Math.hypot(dx, dz);
@@ -95,13 +134,17 @@ export function trialBoard(canvas: HTMLCanvasElement, actions: ClipAction[]) {
     const pitch = Math.atan2(cy - (bench ? 1.2 : 0.75), dist);
     const cp = Math.cos(pitch),
       sp = Math.sin(pitch);
-    const f = wide
-      ? W * 0.76
-      : bench
-        ? W * 0.86
-        : high
-          ? W * 1.07
-          : W * clamp(dist / 46, 0.82, 1.5);
+    const f = behind
+      ? W * 0.84
+      : close
+        ? W * clamp(dist / 32, 0.94, 2.1)
+        : wide
+          ? W * 0.76
+          : bench
+            ? W * 0.86
+            : high
+              ? W * 1.07
+              : W * clamp(dist / 46, 0.82, 1.5);
     function project([x, z, y]: V): Point {
       const u = x - cx,
         v = z - cz,
@@ -253,6 +296,7 @@ export function trialBoard(canvas: HTMLCanvasElement, actions: ClipAction[]) {
       }
     }
     stand(-7, -5, 1, 0, 119);
+    if (behind) stand(112, 73, -1, 0, 119);
     stand(-7, 73, 0, -1, 78);
     stand(112, -5, 0, 1, 78);
     const draw: { depth: number; paint: () => void }[] = [];
@@ -288,7 +332,7 @@ export function trialBoard(canvas: HTMLCanvasElement, actions: ClipAction[]) {
       const home = side === "home";
       for (let j = 0; j < 11; j++) {
         const q = pose[(home ? 0 : 11) + j]!,
-          p = live?.lineups?.[side][j];
+          p = (live?.lineups ?? options?.lineup)?.[side][j];
         const x = frame[side][2 * j]! / 10,
           z = frame[side][2 * j + 1]! / 10;
         if (!Number.isFinite(x + z) || x < 0 || z < 0 || (p && live?.sentOff.has(p.playerId)))
@@ -339,6 +383,16 @@ export function trialBoard(canvas: HTMLCanvasElement, actions: ClipAction[]) {
         q.z = z;
         if (a.depth < 1 || a.x < -70 || a.x > W + 70 || a.y < 0 || a.y > H + a.scale * 2.3)
           continue;
+        if (options)
+          targets.push({
+            side,
+            slot: j,
+            x: a.x,
+            y: a.y - 0.9 * a.scale,
+            radius: Math.max((12 * W) / Math.max(1, canvas.clientWidth), a.scale),
+          });
+        if (options?.scorer?.side === side && options.scorer.slot === j)
+          ellipse(a, 0.58, 0.18, "#ffda45");
         ellipse(a, 0.43, 0.125, "#00172966");
         line([x, z, 0.01], [x + 0.65, z + 0.33, 0.01], 0.24, "#12263645");
         draw.push({
@@ -347,9 +401,15 @@ export function trialBoard(canvas: HTMLCanvasElement, actions: ClipAction[]) {
             const cs = Math.cos(q.angle),
               sn = Math.sin(q.angle),
               step = Math.sin(q.phase) * q.tempo;
-            const shirt = j === 0 ? (home ? "#f3ce32" : "#2cd4ba") : home ? "#1665ee" : "#fa4816";
-            const shade = j === 0 ? "#183539" : home ? "#082579" : "#a42611",
-              shorts = home ? "#ecf4ff" : "#20293c";
+            const kit = options?.[side];
+            const shirt =
+              j === 0
+                ? home
+                  ? "#f3ce32"
+                  : "#2cd4ba"
+                : (kit?.primary ?? (home ? "#1665ee" : "#fa4816"));
+            const shade = j === 0 ? "#183539" : kit ? "#172033" : home ? "#082579" : "#a42611",
+              shorts = kit?.secondary ?? (home ? "#ecf4ff" : "#20293c");
             const skin = ["#b9764b", "#754731", "#e1a678", "#87533a"][j % 4]!;
             const at = (ahead: number, side: number, y: number): V => [
               x + ahead * cs - (side + Math.max(0, y - 0.93) * q.bank * 0.23) * sn,
@@ -410,7 +470,7 @@ export function trialBoard(canvas: HTMLCanvasElement, actions: ClipAction[]) {
             ellipse(project(at(lean + 0.012, 0, hip + 0.747)), 0.127, 0.09, "#241e20");
             const number = project(at(lean * 0.6, 0, hip + 0.276));
             if (a.scale > 10 && j) {
-              g.fillStyle = "white";
+              g.fillStyle = kit?.numberColor ?? "white";
               g.textAlign = "center";
               g.font = "bold " + a.scale * 0.21 + "px Arial";
               g.fillText(String(p?.shirtNumber ?? j + 1), number.x, number.y + 0.08 * a.scale);
@@ -437,6 +497,20 @@ export function trialBoard(canvas: HTMLCanvasElement, actions: ClipAction[]) {
   return {
     resize,
     render,
+    pick(x, y) {
+      const px = (x * canvas.width) / canvas.clientWidth,
+        py = (y * canvas.height) / canvas.clientHeight;
+      let best = Infinity,
+        hit = null;
+      for (const target of targets) {
+        const dist = Math.hypot(px - target.x, py - target.y);
+        if (dist <= target.radius && dist < best) {
+          best = dist;
+          hit = { side: target.side, slot: target.slot };
+        }
+      }
+      return hit;
+    },
     dispose() {
       canvas.width = 0;
     },
