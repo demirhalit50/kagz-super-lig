@@ -68,7 +68,7 @@ export default function TrialMatch() {
     const lost = () => {
       cancelAnimationFrame(raf);
       reset();
-      recover(fallback ? "2D çizim kesildi." : "3D görüntü kesildi.");
+      recover(fallback ? "İşlemci çizimi kesildi." : "3D görüntü kesildi.");
       closed = true;
     };
     const loop = (now: number) => {
@@ -218,7 +218,7 @@ export default function TrialMatch() {
           className="flex flex-wrap items-center justify-between gap-2 bg-amber-950 p-3 text-sm text-amber-100"
         >
           <span>
-            <strong>2D yedek yayın</strong> · {fallback} 3D FPS testi kapalı.
+            <strong>3D · İşlemci modu</strong> · {fallback} Sade modeller kullanılıyor.
           </span>
           <button
             className={button}
@@ -231,7 +231,7 @@ export default function TrialMatch() {
               reload((n) => n + 1);
             }}
           >
-            3D’yi yeniden dene
+            WebGL’yi yeniden dene
           </button>
         </div>
       )}
@@ -240,7 +240,7 @@ export default function TrialMatch() {
           key={retry}
           ref={canvas}
           className="block size-full"
-          aria-label={fallback ? "Taslak maç 2D" : "Taslak maç 3D"}
+          aria-label={fallback ? "Taslak maç işlemci 3D" : "Taslak maç 3D"}
         />
         {(!info || error) && (
           <div className="absolute inset-0 grid place-content-center p-3 text-center text-sm">
@@ -267,7 +267,7 @@ export default function TrialMatch() {
           <span>{view.size}</span>
           <span>
             {fallback
-              ? "2D"
+              ? "CPU 3D"
               : testing
                 ? view.remaining > 30
                   ? "Isınıyor…"
@@ -307,7 +307,7 @@ export default function TrialMatch() {
             <select
               className={button}
               aria-label="Kamera"
-              hidden={!!fallback}
+
               value={mode}
               onChange={(e) => update({ mode: e.target.value as TrialMode, jump: true })}
             >
@@ -343,39 +343,41 @@ export default function TrialMatch() {
             </button>
           </div>
         </fieldset>
-        {!fallback && (
-          <div className="rounded-xl bg-slate-900 p-3">
-            <button
-              disabled={!info || !!error}
-              className="rounded-lg bg-teal-300 px-4 py-3 text-sm font-bold text-slate-950 disabled:opacity-50"
-              onClick={() => {
-                notify("");
-                update({ test: !testing, jump: true, pause: false, speed: 1, mode: "broadcast" });
-              }}
+        <div className="rounded-xl bg-slate-900 p-3">
+          <button
+            disabled={!info || !!error}
+            className="rounded-lg bg-teal-300 px-4 py-3 text-sm font-bold text-slate-950 disabled:opacity-50"
+            onClick={() => {
+              notify("");
+              update({ test: !testing, jump: true, pause: false, speed: 1, mode: "broadcast" });
+            }}
+          >
+            {testing
+              ? "Testi durdur"
+              : fallback
+                ? "30 saniyelik CPU 3D testi"
+                : "30 saniyelik FPS testi"}
+          </button>
+          <p className="mt-2 text-xs leading-5 text-slate-300">
+            {fallback && "İşlemci modu sonuçları WebGL ile karşılaştırılamaz. "}3 sn ısınma sonrası
+            aynı atağı yayın kamerasında ölçer. P95, karelerin %95’inin tamamlandığı süredir. Düşük
+            olması daha iyi. Sonuçlar yalnızca bu ekran açıkken tutulur.
+          </p>
+          <p role="status" className="text-sm text-teal-300">
+            {note}
+          </p>
+          {history.map((h, i) => (
+            <div
+              key={i}
+              className="mt-2 flex flex-wrap gap-3 border-t border-slate-700 pt-2 text-sm tabular-nums"
             >
-              {testing ? "Testi durdur" : "30 saniyelik FPS testi"}
-            </button>
-            <p className="mt-2 text-xs leading-5 text-slate-300">
-              3 sn ısınma sonrası aynı atağı yayın kamerasında ölçer. P95, karelerin %95’inin
-              tamamlandığı süredir. Düşük olması daha iyi. Sonuçlar yalnızca bu ekran açıkken
-              tutulur.
-            </p>
-            <p role="status" className="text-sm text-teal-300">
-              {note}
-            </p>
-            {history.map((h, i) => (
-              <div
-                key={i}
-                className="mt-2 flex flex-wrap gap-3 border-t border-slate-700 pt-2 text-sm tabular-nums"
-              >
-                <b>{i ? i + " önce" : "Son test"}</b>
-                <span>{h.fps.toFixed(1)} FPS</span>
-                <span>P95 {h.p95.toFixed(1)} ms</span>
-                <span>{h.size}</span>
-              </div>
-            ))}
-          </div>
-        )}
+              <b>{i ? i + " önce" : "Son test"}</b>
+              <span>{h.fps.toFixed(1)} FPS</span>
+              <span>P95 {h.p95.toFixed(1)} ms</span>
+              <span>{h.size}</span>
+            </div>
+          ))}
+        </div>
         <p className="text-xs text-slate-400">
           İki kurgusal kadro · Puan, kondisyon, bütçe ve fikstür etkilenmez.
         </p>
