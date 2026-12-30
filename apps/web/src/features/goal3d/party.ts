@@ -1,3 +1,5 @@
+import { goalReaction } from "./goal-reaction";
+import type { Cheer } from "./cheer";
 import {
   matchPeriods,
   PITCH_LENGTH,
@@ -48,6 +50,7 @@ export interface Party {
   y: number;
   members: { slot: number; at: number; /** Golcüye sarılacak kadar yakın. */ near: boolean }[];
   seq: number;
+  reaction?: Cheer;
   /** Kameranın durduğu yan (`y` yönünün işareti): ikinci yarıda saha çevrilir. */
   front: 1 | -1;
 }
@@ -70,6 +73,9 @@ export function goalParties(
       .find((v) => v.type === "kickoff" || v.type === "halfTime" || v.type === "fullTime");
     const room = next ? next.t - e.t : 80;
     if (room < SHORTEST) return;
+    const reaction = goalReaction(events, i);
+    // Geri dönüşte köşeye koşmak ve santraya geç kalmak yerine yerinde çağrı.
+    if (reaction === "rally") return;
     const side = e.side;
     const now = at(e.t);
     const team = now[side];
@@ -155,7 +161,8 @@ export function goalParties(
       const angle = Math.PI * (front ? -0.08 + 1.16 * place : 0.12 + 0.76 * place);
       // Ortadaki iki arkadaşı golcüye sarılır, yanlardakiler bir adım açıkta.
       const near = front && (n === 1 || n === 2) && count === 4;
-      const r = near ? 6.4 : front ? 13 : 21;
+      const spread = reaction === "wings" || reaction === "surge";
+      const r = near ? (spread ? 10.5 : 6.4) : front ? (spread ? 17 : 13) : 21;
       const px = clamp(x + Math.cos(angle) * r, 6, PITCH_LENGTH - 6);
       const py = clamp(y - toward * Math.sin(angle) * r, 6, PITCH_WIDTH - 6);
       const at = join(k, px, py, 0.9 + 0.25 * (k % 3));
@@ -171,6 +178,7 @@ export function goalParties(
       y,
       members,
       seq: e.seq,
+      reaction,
       front: toward,
     });
   });
@@ -195,7 +203,13 @@ export function partyActions(parties: readonly Party[], start: number, end: numb
           slot: m.slot,
           kind: "celebrate",
           variant: p.seq + n + k,
-          cheer: n ? mateCheer(p.seq + 2 * n + k, m.near && k === 0) : scorerCheer(p.seq + k),
+          cheer: n
+            ? k === 0 && p.reaction === "surge" && !m.near
+              ? n % 2
+                ? "leap"
+                : "pump"
+              : mateCheer(p.seq + 2 * n + k, m.near && k === 0)
+            : ((k === 0 ? p.reaction : undefined) ?? scorerCheer(p.seq + k)),
           duration: Math.min(duration, p.until - t),
           // Golcü kameraya, arkadaşları golcüye bakar.
           toward: n ? { x: cx, z: cz } : { x: cx, z: cz + 12 * p.front },

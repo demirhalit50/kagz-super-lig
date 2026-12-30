@@ -83,12 +83,12 @@ export function applyHaircut(
 ) {
   const cut = CUTS[HAIRCUTS[style] ?? "buzz"];
   const vary = (k: number) => Math.sin(seed * k);
-  const lift = 0.008 * vary(3.1);
+  const lift = 0.011 * vary(3.1);
   uniforms.uCut.value.set(
     hairline,
     cut.fade[0] + lift,
     cut.fade[1] + lift * 0.6,
-    cut.top * (1 + 0.24 * vary(7.7)),
+    cut.top * (1 + 0.29 * vary(7.7)),
   );
   uniforms.uComb.value.set(cut.side * (1 + 0.25 * vary(5.3)), cut.texture, seed, cut.front);
   // Ayrığın hangi yandan başlayacağı oyuncuya göre değişir.
@@ -207,6 +207,8 @@ export function shellMaterial(profile: Record<string, THREE.IUniform>) {
           `
     vRoot=position;vTip=layer;
     float len=hairLength(position);
+    float ridge=sin(380.*position.x+62.*position.z+uComb.z)*sin(241.*position.z+uComb.z);
+    len*=1.+.095*ridge*layer;
     vCurl=position+grow*len*layer;
     vec3 lay=uSweep-grow*dot(uSweep,grow);
     // Kökte dik çıkan tel, ucuna doğru tarandığı yöne yatar.

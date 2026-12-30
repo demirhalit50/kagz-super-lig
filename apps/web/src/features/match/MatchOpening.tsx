@@ -1,3 +1,6 @@
+import { LockerTalk, TALK_MS } from "./LockerTalk";
+import { ArrivalScreen } from "./ArrivalScreen";
+import { ARRIVAL_MS } from "./arrival-time";
 import {
   FORMATION_LAYOUTS,
   POSITION_LABELS,
@@ -19,7 +22,7 @@ import { withUploadedImages } from "./worn-kits";
 import { formationOf } from "./formation-of";
 import { soundEngine } from "@/lib/audio/engine";
 import { useMatchSoundscape } from "../audio/hooks";
-import { EXIT_SECONDS } from "../goal3d/entrance-motion";
+import { EXIT_SECONDS, WARMUP_SECONDS } from "../goal3d/entrance-motion";
 import { useEntrance } from "./useEntrance";
 import "./opening.css";
 
@@ -31,8 +34,26 @@ export interface OpeningData {
   lineups: MatchLineups;
   probable?: Partial<Record<Side, boolean>>;
 }
-const stages = ["teams", "home", "away", "entrance"] as const;
-export const INTRO_MS = [3000, 5000, 5000, EXIT_SECONDS * 1000] as const;
+const fullStages = [
+  "teams",
+  "arrival",
+  "home",
+  "away",
+  "warm",
+  "homeRoom",
+  "awayRoom",
+  "entrance",
+] as const;
+export const INTRO_MS = [
+  3000,
+  ARRIVAL_MS,
+  5000,
+  5000,
+  WARMUP_SECONDS * 1000,
+  TALK_MS,
+  TALK_MS,
+  EXIT_SECONDS * 1000,
+] as const;
 const sideLabel = { home: "Ev sahibi", away: "Deplasman" };
 const labels = {
   friendly: "Dostluk maçı",
@@ -208,45 +229,53 @@ function Eleven({ data, side }: { data: OpeningData; side: Side }) {
   );
 }
 
+const shortStages = ["teams", "home", "away", "entrance"] as const;
+const shortTimes = [3000, 5000, 5000, EXIT_SECONDS * 1000] as const;
 export function MatchOpening({
   data,
   onFinish,
   inline = false,
+  extended = inline,
 }: {
   data: OpeningData;
   onFinish: () => void;
   inline?: boolean;
+  extended?: boolean;
 }) {
+  const stages = extended ? fullStages : shortStages;
+  const timing = extended ? INTRO_MS : shortTimes;
   const [step, setStep] = useState(0);
   const [paused, setPaused] = useState(false);
   const current = stages[step]!;
-  const { canvas, ready } = useEntrance(data, current === "entrance", paused);
+  const warming = current === "warm";
+  const field = warming || current === "entrance";
+  const { canvas, ready } = useEntrance(data, field, paused, warming);
   const count = ready ? stages.length : stages.length - 1;
   const end = step >= count - 1;
   useMatchSoundscape(!paused);
   const [seek, setSeek] = useState<{ index: number } | null>(null);
   const position = useRef(0);
   useEffect(() => {
-    if (seek !== null) position.current = INTRO_MS.slice(0, seek.index).reduce((a, b) => a + b, 0);
-  }, [seek]);
+    if (seek !== null) position.current = timing.slice(0, seek.index).reduce((a, b) => a + b, 0);
+  }, [seek, timing]);
   useEffect(() => {
     if (paused) return;
     const start = performance.now();
     const stop = soundEngine().startOpening(
       position.current / 1000,
-      (INTRO_MS[0] + INTRO_MS[1] + INTRO_MS[2]) / 1000,
-      INTRO_MS.reduce((a, b) => a + b, 0) / 1000,
+      timing.slice(0, -1).reduce((a, b) => a + b, 0) / 1000,
+      timing.reduce((a, b) => a + b, 0) / 1000,
     );
     return () => {
       position.current += performance.now() - start;
       stop();
     };
-  }, [paused, seek]);
+  }, [paused, seek, timing]);
   const complete = useRef(onFinish);
-  const remaining = useRef<number>(INTRO_MS[0]);
+  const remaining = useRef<number>(timing[0]);
   useEffect(() => {
-    remaining.current = INTRO_MS[step]!;
-  }, [step]);
+    remaining.current = timing[step]!;
+  }, [step, timing]);
   const finished = useRef(false);
   useEffect(() => {
     complete.current = onFinish;
@@ -301,7 +330,17 @@ export function MatchOpening({
           <span className="bo-brand">
             KAGZ <b>TV</b>
           </span>
-          <span className="bo-caption">{current === "entrance" ? "Sahaya çıkış" : "Maç önü"}</span>
+          <span className="bo-caption">
+            {warming
+              ? "Sahada ısınma"
+              : current === "entrance"
+                ? "Sahaya çıkış"
+                : current === "arrival"
+                  ? "Stadyuma geliş"
+                  : current === "homeRoom" || current === "awayRoom"
+                    ? "Soyunma odası"
+                    : "Maç önü"}
+          </span>
           <div className="bo-steps" aria-hidden>
             {stages.slice(0, count).map((name, i) => (
               <i key={name} className={i <= step ? "bo-on" : ""} />
@@ -311,11 +350,26 @@ export function MatchOpening({
         <div className="bo-body" data-scene={current}>
           <canvas
             className="bo-entrance"
-            aria-label="Takımlar sahaya çıkıyor"
+            aria-label={warming ? "Takımlar ısınıyor" : "Takımlar sahaya çıkıyor"}
+            style={{ visibility: field && ready ? "visible" : "hidden" }}
             ref={canvas}
-            aria-hidden={current !== "entrance"}
+            aria-hidden={!field || !ready}
           />
-          {current === "teams" ? (
+          {warming ? (
+            ready ? null : (
+              <Teams data={data} />
+            )
+          ) : current === "homeRoom" || current === "awayRoom" ? (
+            <LockerTalk
+              key={current}
+              layout={pitchPlaces}
+              side={current === "homeRoom" ? "home" : "away"}
+              data={data}
+              paused={paused}
+            />
+          ) : current === "arrival" ? (
+            <ArrivalScreen data={data} paused={paused} skip={() => jump(step + 1)} />
+          ) : current === "teams" ? (
             <Teams data={data} />
           ) : current !== "entrance" ? (
             <Eleven key={current} data={data} side={current} />

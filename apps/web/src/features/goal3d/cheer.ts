@@ -6,7 +6,15 @@
  */
 export const SCORER_CHEERS = ["fists", "sky", "punch", "ears", "slide", "calm"] as const;
 export const MATE_CHEERS = ["hug", "clap", "leap", "pump", "wave", "point"] as const;
-export type Cheer = (typeof SCORER_CHEERS)[number] | (typeof MATE_CHEERS)[number];
+export type Cheer =
+  | "wings"
+  | "rally"
+  | "salute"
+  | "crest"
+  | "thanks"
+  | "surge"
+  | (typeof SCORER_CHEERS)[number]
+  | (typeof MATE_CHEERS)[number];
 export const CHEER_SECONDS = 4.6;
 
 type Dir = [number, number, number];
@@ -78,6 +86,78 @@ export function cheerPose(cheer: Cheer, s: number, seed: number): CheerPose {
   const pace = 0.9 + 0.25 * seed;
   const pose = ((): CheerPose => {
     switch (cheer) {
+      case "wings": {
+        // Kolları açıp tribüne döner, ardından iki kolunu yukarı kaldırır.
+        const up = ramp(1.9, 2.72, s) * (1 - ramp(3.42, 4.4, s));
+        const tilt = 0.28 * wave(s, 0.42, seed);
+        return {
+          ...still,
+          left: {
+            upper: [1 - 0.65 * up, 0.1 + tilt + 0.93 * up, 0.12],
+            fore: [1 - up, 0.08 + tilt + up, 0.12],
+          },
+          right: {
+            upper: [-1 + 0.65 * up, 0.1 - tilt + 0.93 * up, 0.12],
+            fore: [-1 + up, 0.08 - tilt + up, 0.12],
+          },
+          spine: [0.09 - 0.27 * up, 0.38 * wave(s, 0.34, seed)],
+          neck: [-0.11 - 0.2 * up, 0.25 * wave(s, 0.34, seed)],
+          crouch: 0.07 + 0.08 * (1 + wave(s, 0.65)),
+        };
+      }
+      case "crest": {
+        const show = ramp(1.47, 2.2, s);
+        const tap = 0.12 * wave(s, 1.7);
+        return {
+          ...still,
+          left: { upper: [0.66, -0.54 + 0.81 * show, 0.25], fore: [0.46, 0.08 + 0.68 * show, 0.6] },
+          right: { upper: [-0.12, -0.68, 0.58], fore: [0.9, 0.56, -0.24 + tap] },
+          spine: [0.14 - 0.26 * show, -0.22],
+          neck: [0.38 - 0.61 * show, 0.18],
+          crouch: 0.13 * (1 - show),
+        };
+      }
+      case "salute": {
+        const raise = ramp(0.16, 0.74, s) * (1 - ramp(2.56, 3.18, s));
+        return {
+          ...still,
+          left: { upper: [0.32, -0.9, 0.09], fore: [-0.27, -0.65, 0.51] },
+          right: {
+            upper: [-0.92, -0.52 + 0.86 * raise, 0.53],
+            fore: [0.75 * raise, 0.42 + 0.29 * raise, 0.85 - 0.8 * raise],
+          },
+          spine: [-0.08, 0.23 * wave(s, 0.22)],
+          neck: [0.05, 0.26 * wave(s, 0.22)],
+        };
+      }
+      case "rally": {
+        const pull = 0.5 + 0.5 * wave(s, 1.38 * pace);
+        return {
+          ...still,
+          left: { upper: [0.33, -0.25, 0.98], fore: [0.15, 0.12, 0.99] },
+          right: {
+            upper: [-0.82, -0.22 + 0.69 * pull, 0.63],
+            fore: [0.06, 0.32 + 0.54 * pull, 0.78 - 1.4 * pull],
+          },
+          neck: [0.04, -0.52 + 0.22 * pull],
+          spine: [0.18, -0.36],
+          crouch: 0.2 * pull,
+        };
+      }
+      case "surge": {
+        // Tek sıçrama, inişte dizleri kır ve yumrukları göğse çek.
+        const j = jump(Math.min(1.23, s), 1.25, 0.33);
+        const up = j.up * (1 - ramp(0.74, 1.11, s));
+        const beat = Math.max(0, wave(s, 1.23, seed)) * ramp(1.1, 1.5, s);
+        return {
+          ...still,
+          ...both([0.63, -0.69 + up * 1.62 + 0.69 * beat, 0.34], [0.07, 0.89, 0.34]),
+          hop: j.hop,
+          crouch: j.crouch + 0.19 * beat,
+          spine: [0.19 - 0.39 * up - 0.28 * beat, 0.14 * wave(s, 0.72)],
+          neck: [-0.24, 0.08],
+        };
+      }
       case "fists": {
         // Yumruklar sıkılı, göğüs önde: haykırır.
         const shake = 0.1 * wave(s, 2.6 * pace);
@@ -156,6 +236,22 @@ export function cheerPose(cheer: Cheer, s: number, seed: number): CheerPose {
           neck: [0.12, 0.5 * (seed > 0.5 ? 1 : -1)],
           spine: [0.2 + 0.03 * wave(s, 1.1), 0.08 * wave(s, 0.6)],
           crouch: 0.1 + 0.08 * wave(s, 1.4 * pace),
+        };
+      }
+      case "thanks": {
+        // Tribüne hafifçe eğil, doğrulurken kolları kaldır ve alkışla.
+        const bow = ramp(0.1, 0.72, s) * (1 - ramp(0.8, 1.48, s));
+        const up = ramp(1, 1.85, s);
+        const open = 0.5 + 0.5 * wave(s, 1.65 * pace, seed);
+        return {
+          ...still,
+          ...both(
+            [0.24 + 0.18 * open * up, -0.87 + 1.65 * up, 0.41],
+            [-0.36 + up * (-0.32 + 0.69 * open), 0.28 + 0.48 * up, 0.86 - 0.5 * up],
+          ),
+          spine: [0.52 * bow - 0.08 * up, 0.14 * wave(s, 0.32, seed)],
+          neck: [0.25 * bow - 0.19 * up, 0.16 * wave(s, 0.27, seed)],
+          crouch: 0.1 * bow,
         };
       }
       case "clap": {

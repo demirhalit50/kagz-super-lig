@@ -34,11 +34,11 @@ export function armAim(root: THREE.Object3D) {
       for (const [bone, q] of saved.splice(0)) bone.quaternion.copy(q);
     },
     /** Kolu uzatır; `hand` verilirse elin dünyadaki yeri oraya yazılır. */
-    point(side: "l" | "r", aim: THREE.Vector3, weight: number) {
+    point(side: "l" | "r", aim: THREE.Vector3, weight: number, forearm = aim) {
       const [upper, lower, hand] = arms[side];
       if (!upper || !lower || !hand || weight <= 0) return;
       swing(upper, lower, aim, weight);
-      swing(lower, hand, aim, weight);
+      swing(lower, hand, forearm, weight);
     },
     /** Elin yeri ve ön kolun yönü (dünya). */
     grip(side: "l" | "r", position: THREE.Vector3, direction: THREE.Vector3) {

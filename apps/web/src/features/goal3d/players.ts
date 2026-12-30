@@ -38,6 +38,8 @@ import {
  */
 
 export interface Kit {
+  sponsor?: string;
+  sponsorMap?: THREE.Texture;
   primary: string;
   secondary: string;
   pattern?: KitPattern;
@@ -1354,7 +1356,9 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         const cheer = act.cheer ?? scorerCheer(act.variant ?? 0);
         // Koşarak gelen oyuncu durunca sevinir.
         const w =
-          smooth(0, 0.3, el) * (1 - smooth(dur - 0.35, dur, el)) * (1 - smooth(1.2, 3, speed));
+          smooth(0, 0.3, el) *
+          (1 - smooth(dur - 0.35, dur, el)) *
+          (cheer === "rally" ? 1 - smooth(3, 7, speed) : 1 - smooth(1.2, 3, speed));
         football.cheer(cheerPose(cheer, el, (variant * 0.29) % 1), w);
       }
       if (aerial?.weight) football.aerial(aerial);

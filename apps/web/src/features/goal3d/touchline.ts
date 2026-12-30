@@ -1,3 +1,4 @@
+import { rushAt, rushPose } from "./bench-rush";
 import type { MatchEvent, MatchLineups, PositionFrame, Side } from "@kagz/shared";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import * as THREE from "three";
@@ -250,8 +251,11 @@ export function touchline(
       const { ball } = frame;
       const count = eventCountAt(events as MatchEvent[], t);
       const [bx, bz] = toWorld(ball[0], ball[1]);
-      for (const { side, rig } of coaches)
-        stand(rig, coachAt(events, count, side, t, m * bx, m * bz), t, dt, snap);
+      const rush = rushAt(events, count, t);
+      for (const { side, rig } of coaches) {
+        const normal = coachAt(events, count, side, t, m * bx, m * bz);
+        stand(rig, rush?.side === side ? rushPose(rush, t, -1, normal) : normal, t, dt, snap);
+      }
 
       const care = medicsAt(track.cares, t, (c) => [
         frame[c.side][2 * c.slot]!,
@@ -364,13 +368,15 @@ export function touchline(
       const used = new Set<string>();
       for (let i = 0; i < count; i++) {
         const e = events[i]!;
-        if (e.type === "substitution" && e.playerId) used.add(e.playerId);
+        if ((e.type === "substitution" || e.type === "redCard") && e.playerId) used.add(e.playerId);
       }
       for (const s of track.swaps) if (t > s.t - 14) used.add(s.after.playerId);
       const over = track.finale && t > track.finale.t;
       for (const side of ["home", "away"] as const) {
         const ready =
-          lowPower || over || t < WARMUP_FROM ? [] : warmups(kits.lineup ?? null, used, side);
+          (lowPower && rush?.side !== side) || over || t < WARMUP_FROM
+            ? []
+            : warmups(kits.lineup ?? null, used, side);
         [...free]
           .filter((w) => w.side === side)
           .forEach((w, i) => {
@@ -388,7 +394,14 @@ export function touchline(
             w.rig.setNumber?.(player.shirtNumber ?? undefined);
             // Isınırken eşofman ve yelek; oyuna girerken forması.
             w.rig.setWear?.("bib");
-            stand(w.rig, warmupAt(side, i, t), t, dt, snap);
+            const normal = warmupAt(side, i, t);
+            stand(
+              w.rig,
+              rush?.side === side ? rushPose(rush, t, i, normal, lowPower) : normal,
+              t,
+              dt,
+              snap,
+            );
           });
       }
     },

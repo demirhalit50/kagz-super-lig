@@ -87,7 +87,10 @@ vec3 sculpt(vec3 p){
    float wrist=smoothstep(.55,.685,x)*(1.-smoothstep(.69,.735,x));
    // Deltoid ve dirsek arasında kolun en kalın yeri, bileğe doğru incelme.
    float biceps=smoothstep(.265,.345,x)*(1.-smoothstep(.35,.43,x));
-   muscle+=.067*biceps-.13*wrist;
+   float triceps=smoothstep(.28,.36,x)*(1.-smoothstep(.365,.441,x));
+   muscle+=.108*biceps-.16*wrist+.041*forearm;
+   p.z-=.009*triceps*(1.-smoothstep(-.09,-.045,p.z));
+   p.y+=.006*biceps*smoothstep(1.43,1.5,y);
    p.z+=.005*biceps;
    p.z+=.006*forearm-.005*smoothstep(.32,.4,x)*(1.-smoothstep(.4,.49,x));
    p.y+=(y-1.455)*muscle;
@@ -119,7 +122,10 @@ vec3 sculpt(vec3 p){
    vec2 q=vec2(p.x/mould.x,(p.z-SPINE)/(p.z>SPINE?mould.y:mould.z));
    float r=pow(pow(abs(q.x),2.3)+pow(abs(q.y),2.3),1./2.3);
    float fit=mix(1.,1./max(r,.2),cloth*(r<1.?.96:.6));
-   p.x*=fit;
+   float rib=smoothstep(1.12,1.32,y)*(1.-smoothstep(1.38,1.47,y));
+   float waist=smoothstep(.98,1.075,y)*(1.-smoothstep(1.09,1.26,y));
+   p.x*=fit*(1.+.042*rib-.035*waist);
+   p.z+=.011*rib*smoothstep(.0,.062,p.z)*smoothstep(.004,.066,x);
    p.z=SPINE+(p.z-SPINE)*fit;
    vec2 radial=vec2(p.x,p.z-SPINE);
    p.xz+=radial/max(.045,length(radial))*.4*clothHeight(rest);

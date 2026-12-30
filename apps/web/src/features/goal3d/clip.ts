@@ -1,3 +1,4 @@
+import { goalReaction } from "./goal-reaction";
 import { releaseLead } from "./finishing";
 import type { Cheer } from "./cheer";
 import { planIntervention, openFinish, type KeeperPlan } from "./keeper-plan";
@@ -573,6 +574,10 @@ export function clipActions(
     const add = (t: number, side: Side, slot: number | null, kind: ActionKind) => {
       if (slot === null) return;
       const action: ClipAction = { t: t - ACTION_LEAD[kind], side, slot, kind, variant: e.seq };
+      if (kind === "celebrate") {
+        action.cheer = goalReaction(events, k);
+        if (action.cheer === "rally") action.toward = { x: 0, z: 0 };
+      }
       if (
         e.type === "shot" &&
         next &&
@@ -1790,8 +1795,8 @@ export function alignActions(
     if (!fullDive(a.kind, a.reach.lateral, a.keeperPlan, a.followUp)) continue;
     const hit = a.t + ACTION_LEAD[a.kind];
     let free = Infinity;
+    // Elden ya da ayaktan oyuna sokuş kalkışı bekler; onların anını topun çıkışı belirler.
     for (const b of aligned)
-      // Elden ya da ayaktan oyuna sokuş kalkışı bekler; onların anını topun çıkışı belirler.
       if (b !== a && b.side === a.side && b.slot === 0 && b.t > a.t && b.saveOrigin)
         free = Math.min(free, (b.reactAt ?? b.t) - hit);
     // Tuttuğu top elinden çıkmadan ya da kayıtta yerinden uzaklaşmadan önce ayakta olmalıdır.

@@ -100,7 +100,7 @@ export function LiveMatchViewer({
   return (
     <div ref={rootRef} className="relative h-full">
       {state?.phase === "waiting" && opening && !introDone && (
-        <MatchOpening data={opening} onFinish={() => setIntroDone(true)} />
+        <MatchOpening extended data={opening} onFinish={() => setIntroDone(true)} />
       )}
       <MatchStage
         events={store.events}
