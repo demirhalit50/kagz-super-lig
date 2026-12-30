@@ -1,3 +1,4 @@
+import { openingPose, LINEUP_AT } from "./opening-trial";
 import { printSponsor } from "./sponsor-print";
 import type { Interview } from "./interview";
 import { pitchInterview } from "./pitch-interview";
@@ -127,6 +128,7 @@ export interface RenderState {
   /** Maç içi ağır çekim tekrar (replays.ts): kamera bu açıdan bakar, yönetmen planları susar. */
   replay?: ReplayCamera;
   walkout?: number;
+  ceremony?: boolean;
 }
 
 export interface GoalScene {
@@ -761,6 +763,7 @@ export function createGoalScene(
       cameraCut = false,
       replay,
       walkout,
+      ceremony,
     }) {
       if (monitor) monitor.group.visible = false;
       if (interviewSet) for (const o of interviewSet.objects) o.visible = false;
@@ -805,6 +808,13 @@ export function createGoalScene(
         camera.fov = Math.min(82, (36 + lift * 6) * Math.max(1, 1.46 / camera.aspect));
         camera.updateProjectionMatrix();
         camera.lookAt(0, 1.15, forward - 2.3);
+        if (ceremony) {
+          const pan = Math.sin((walkout - LINEUP_AT - 2.5) * 0.56) * 5;
+          camera.position.set(pan, 2.5, Math.max(16, 28 / camera.aspect));
+          camera.fov = 54;
+          camera.updateProjectionMatrix();
+          camera.lookAt(pan * 0.55, 1, -4.5);
+        }
         gazePoint.set(0, 1, 0);
         let n = 0;
         for (const side of ["home", "away"] as const)
@@ -815,13 +825,15 @@ export function createGoalScene(
               rig.setNumber?.(p.shirtNumber ?? undefined);
             }
             const pose = entranceStep(side, entranceRank(i), exitTime);
-            const x = pose.x,
-              z = pose.z - 34.4;
+            const { x, z } = ceremony
+              ? openingPose(side, i, walkout)
+              : { x: pose.x, z: pose.z - 34.4 };
             gazePoint.set(
               x + Math.sin(pose.yaw + pose.glance) * 4,
               1.5,
               z + Math.cos(pose.yaw + pose.glance) * 4,
             );
+            if (ceremony) gazePoint.set(x, 1.6, z + 6);
             rig.group.visible = z >= -38.4;
             rig.setDistant?.(false);
             rig.update(x, z, walkout, dt, gazePoint, snap, undefined, undefined, false);
@@ -1050,6 +1062,13 @@ export function createGoalScene(
         bed = { x, z };
         if (ballHeight < 0.6 && !held) [bx, bz] = apart(bx, bz, bed, ROOM.ball, lying.weight);
       }
+      const fixedBall = (record as PlayFrame).locked;
+      if (fixedBall) {
+        bx = record.ball[0] / 10 - 52.5;
+        bz = record.ball[1] / 10 - 34;
+        ballHeight = 0;
+        footInfluence = 0;
+      }
       const radius = BALL_R * ball.mesh.scale.x;
       // Oyun durmuşken top kendiliğinden yerine kaymaz: yeni top duran topun yerine konur.
       // Tribüne giden top gözden kaybolur, aut için yenisi konur.
@@ -1142,7 +1161,7 @@ export function createGoalScene(
             guard,
           );
           const c = rig.contact;
-          if (c && c.weight > 0) {
+          if (!fixedBall && c && c.weight > 0) {
             // Görsel düzeltme yalnızca yakın temasta. Diğer oyuncuların baktığı top ve kayıt değişmez.
             // Temastan sonra sadece krampon ile çıkış noktası arasındaki
             // farkı söndür. Serbest uçuş mesafesini tekrar ayağa çekme.

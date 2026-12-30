@@ -104,6 +104,11 @@ export function dribbleStep(
   const phase = step % 1;
   const leg = Math.round(step);
   const side = THREE.MathUtils.lerp(foot, Math.cos(Math.PI * step), moving);
+  // Baskıda dış ayağa al, yön değişiminde topu kısa çek.
+  // Açık alanda iki kısa adımdan sonra tekrar hızlan.
+  const escape = THREE.MathUtils.clamp(cut, -1, 1) * moving;
+  const cover = pressure * moving * (1 - brake);
+  const cadence = Math.cos((Math.PI * step) / 2);
   const free = (1 - 0.65 * pressure) * (1 - 0.72 * brake) * (1 - 0.5 * Math.abs(cut));
   const preferred = (Math.floor(step) % 2 === 0 ? 1 : -1) === foot;
   // Açık alanda uzun dokunuşu kısa bir kontrol adımı izler.
@@ -113,8 +118,16 @@ export function dribbleStep(
   const roll = 4 * phase * (1 - phase) * (1.16 - 0.32 * phase);
   const touch = 1 - THREE.MathUtils.smoothstep(Math.abs(step - leg), 0.028, 0.205);
   return {
-    side,
-    reach: 0.54 + 0.14 * sprint + push * roll - 0.17 * brake - 0.09 * pressure,
+    side: THREE.MathUtils.lerp(side, foot, cover * 0.58) + escape * 0.42 * roll,
+    reach: Math.max(
+      0.26,
+      0.54 +
+        0.14 * sprint +
+        push * roll * (1 + 0.29 * cadence * jog) -
+        0.17 * brake -
+        0.09 * pressure -
+        0.13 * Math.abs(escape) * roll,
+    ),
     touch,
   };
 }

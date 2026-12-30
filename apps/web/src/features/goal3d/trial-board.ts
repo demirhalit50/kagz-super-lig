@@ -1,3 +1,5 @@
+import { ACTION_LEAD, type ClipAction } from "./clip";
+import type { PlayFrame } from "./play-track";
 import type { RenderState } from "./scene";
 
 // CPU perspektif kamerası. Dünya eksenleri: kale yönü, taç yönü, yükseklik (m).
@@ -5,7 +7,7 @@ type V = [number, number, number];
 type Point = { x: number; y: number; scale: number; depth: number };
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 const tau = 2 * Math.PI;
-export function trialBoard(canvas: HTMLCanvasElement) {
+export function trialBoard(canvas: HTMLCanvasElement, actions: ClipAction[]) {
   const ctx = canvas.getContext("2d");
   if (!ctx) throw Error("Tarayıcı çizim alanı açamadı.");
   const g = ctx;
@@ -48,7 +50,7 @@ export function trialBoard(canvas: HTMLCanvasElement) {
     canvas.width = Math.round(w * scale);
     canvas.height = Math.round(h * scale);
   }
-  function render({ frame, live, t, mode, snap, ballHeight }: RenderState) {
+  function render({ frame, live, t, mode, snap, walkout, ceremony, ballHeight }: RenderState) {
     const W = canvas.width,
       H = canvas.height;
     const bx = frame.ball[0] / 10,
@@ -65,8 +67,18 @@ export function trialBoard(canvas: HTMLCanvasElement) {
     const targetX = wide ? 52.5 : tx * 0.89 + 52.5 * 0.11,
       targetZ = wide ? 34 : tz;
     const cx = wide ? 52.5 : bench ? 46 : 52.5 + (tx - 52.5) * 0.63;
-    const cz = wide ? 128 : bench ? 73 : high ? 88 : 79,
-      cy = wide ? 65 : bench ? 2.05 : high ? 32 : 17;
+    const cz = ceremony
+        ? 58
+        : walkout !== undefined
+          ? 23
+          : wide
+            ? 128
+            : bench
+              ? 73
+              : high
+                ? 88
+                : 79,
+      cy = ceremony ? 2.6 : walkout !== undefined ? 4 : wide ? 65 : bench ? 2.05 : high ? 32 : 17;
     const dx = targetX - cx,
       dz = targetZ - cz,
       dist = Math.hypot(dx, dz);
@@ -278,7 +290,30 @@ export function trialBoard(canvas: HTMLCanvasElement) {
           vz = z - q.z,
           length = Math.hypot(vx, vz);
         const speed = cut ? 0 : Math.min(1, length / dt / 5);
-        const turn = speed > 0.15 ? Math.atan2(vz, vx) : Math.atan2(bz - z, bx - x);
+        const kick =
+          walkout === undefined
+            ? actions.find(
+                (a) =>
+                  a.side === side &&
+                  a.slot === j &&
+                  a.toward &&
+                  ["kick", "kickLong", "keeperPass", "strike", "penaltyKick", "tackle"].includes(
+                    a.kind,
+                  ) &&
+                  Math.abs(t - a.t - ACTION_LEAD[a.kind]) < 0.45,
+              )
+            : undefined;
+        const age = kick ? t - kick.t - ACTION_LEAD[kick.kind] : 1;
+        const swingKick =
+          age < -0.2 ? 0 : age < 0 ? Math.cos(age * 17) * 0.99 : Math.max(0, 1 - age / 0.38);
+        const turn =
+          walkout !== undefined
+            ? Math.PI / 2
+            : kick?.toward
+              ? Math.atan2(kick.toward.z + 34 - z, kick.toward.x + 52.5 - x)
+              : speed > 0.23
+                ? Math.atan2(vz, vx)
+                : Math.atan2(bz - z, bx - x);
         if (cut) {
           q.angle = turn;
           q.phase = j;
@@ -318,7 +353,9 @@ export function trialBoard(canvas: HTMLCanvasElement) {
             };
             const near = cs * (cz - z) - sn * (cx - x) > 0 ? 1 : -1;
             function half(s: number) {
-              const swing = s * step,
+              const swing =
+                  s * step * (1 - Math.abs(swingKick)) +
+                  (s === (kick?.kick?.foot ?? 1) ? swingKick : 0),
                 lift = Math.max(0, -s * Math.cos(q.phase)) * q.tempo;
               const knee = at(0.095 + swing * 0.245, s * 0.106, 0.52 + 0.12 * lift);
               const foot = at(swing * 0.46 - 0.19 * lift, s * 0.123, 0.095 + 0.29 * lift);
@@ -362,16 +399,18 @@ export function trialBoard(canvas: HTMLCanvasElement) {
         });
       }
     }
-    const b = project([bx, bz, 0.12 + Math.max(0, ballHeight)]);
-    ellipse(project([bx, bz, 0]), 0.17, 0.06, "#001c3170");
-    draw.push({
-      depth: b.depth - 0.17,
-      paint: () => {
-        ellipse(b, 0.158, 0.158, "#11202f");
-        ellipse(b, 0.131, 0.131, "white");
-        ellipse(b, 0.047, 0.047, "#102438");
-      },
-    });
+    if (walkout === undefined && !(frame as PlayFrame).hidden) {
+      const b = project([bx, bz, 0.12 + Math.max(0, ballHeight)]);
+      ellipse(project([bx, bz, 0]), 0.17, 0.06, "#001c3170");
+      draw.push({
+        depth: b.depth - 0.17,
+        paint: () => {
+          ellipse(b, 0.158, 0.158, "#11202f");
+          ellipse(b, 0.131, 0.131, "white");
+          ellipse(b, 0.047, 0.047, "#102438");
+        },
+      });
+    }
     draw.sort((a, b) => b.depth - a.depth);
     for (const o of draw) o.paint();
   }

@@ -405,6 +405,32 @@ export function chooseKind(s: StrikeContext, hurry: number): StrikeKind {
   }
   if (!s.penalty && range < 15 && hurry > 0.6 && s.nearest < 1.5 && s.height < 1.2 && seed > 0.8)
     return "toe";
+  // Kayıtlı hedefi, süreyi ve sonucu koru. Aynı mesafeden gelen
+  // vuruşlarda yaklaşma açısı ve baskıya göre bilek ve takip değişsin.
+  if (
+    !s.penalty &&
+    s.seed !== undefined &&
+    range >= 10 &&
+    range < 26 &&
+    s.distance > 8 &&
+    s.duration !== undefined
+  ) {
+    if (s.height < 0.62 && s.angle > 0.22 && s.lateral > 0.7 && s.offset > 0 && flair < 0.48)
+      return "outside";
+    if (
+      s.height >= 0.65 &&
+      s.height < 1.9 &&
+      s.nearest > 2.2 &&
+      hurry < 0.52 &&
+      s.angle > 0.14 &&
+      flair < 0.38
+    )
+      return "finesse";
+    if (s.height > 1.25 && s.speed > 3 && s.power > 0.78 && s.angle < 0.28 && flair < 0.31)
+      return "dip";
+    if (s.height < 0.45 && s.speed < 3 && hurry < 0.35 && s.nearest > 2 && flair < 0.45)
+      return "placed";
+  }
   // Top vuruş bacağının önünde ya da dışındayken uzaktan dış ayak falsosu.
   if (
     !s.penalty &&

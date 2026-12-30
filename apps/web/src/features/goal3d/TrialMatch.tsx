@@ -1,3 +1,4 @@
+import { OPENING } from "./opening-trial";
 import { useEffect, useRef, useState } from "react";
 import { frameStats, prepareTrial, type TrialMode } from "./trial-run";
 
@@ -8,7 +9,7 @@ const button =
 export default function TrialMatch() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const controls = useRef({
-    time: 0,
+    time: -OPENING,
     mode: "broadcast" as TrialMode,
     speed: 1,
     pause: false,
@@ -281,18 +282,26 @@ export default function TrialMatch() {
             min="0"
             max={info?.end ?? 1}
             step="0.1"
-            value={view.t}
+            value={Math.max(0, view.t)}
             aria-label="Maç zamanı"
             className="w-full accent-teal-400"
             onChange={(e) => update({ time: +e.target.value, jump: true })}
           />
           <div className="flex flex-wrap gap-2">
+            {view.t < 0 && (
+              <button
+                className={button}
+                onClick={() => update({ time: 0, jump: true, pause: false })}
+              >
+                Seremoniyi geç
+              </button>
+            )}
             <button
               className={button}
               onClick={() =>
                 update({
                   pause: playing,
-                  ...(info && view.t >= info.end ? { time: 0, jump: true } : {}),
+                  ...(info && view.t >= info.end ? { time: -OPENING, jump: true } : {}),
                 })
               }
             >
@@ -300,7 +309,7 @@ export default function TrialMatch() {
             </button>
             <button
               className={button}
-              onClick={() => update({ time: 0, jump: true, pause: false })}
+              onClick={() => update({ time: -OPENING, jump: true, pause: false })}
             >
               Baştan
             </button>
