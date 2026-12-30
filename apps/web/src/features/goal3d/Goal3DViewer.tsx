@@ -1,3 +1,5 @@
+import { useSponsors } from "@/hooks/queries";
+import { replayStepper } from "./replay-step";
 import type { MatchEvent, MatchLineups, PositionFrame, Side } from "@kagz/shared";
 import { Pause, Play, RotateCcw } from "lucide-react";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -66,6 +68,9 @@ interface ReplayData {
   awayClubId?: string;
   /** Tekrar sonuna gelince bir kez çağrılır (3D maç özeti sıradakine geçer). */
   onEnd?: () => void;
+  onReplayPause?: () => void;
+  onReplayFrame?: (canvas: HTMLCanvasElement) => void;
+  onUnavailable?: () => void;
 }
 
 export interface Goal3DViewerProps extends ReplayData {
@@ -180,6 +185,8 @@ export function Brawl3DViewer(props: Brawl3DViewerProps) {
   );
 }
 
+const NO_CAPTIONS: ReplayCaption[] = [];
+
 const CAPTION_CLASS: Record<ReplayCaption["tone"], string> = {
   brawl: "bg-black/70 text-foreground",
   yellow: "bg-black/70 text-foreground before:bg-warning",
@@ -206,8 +213,28 @@ interface Replay3DViewerProps extends ReplayData {
 
 /** 3D tekrar oynatıcısı (gol ve kavga): sahne, oynat / durdur, hız ve kamera. */
 function Replay3DViewer(props: Replay3DViewerProps) {
-  const { events, frames, frameInterval, home, away, clip, goalX, highlight, actions } = props;
-  const { cameras, captions = [], label, fallback, lineups, cheerT = null, onEnd } = props;
+  const { events, frames, frameInterval, clip, goalX, highlight, actions } = props;
+  const sponsors = useSponsors();
+  const homeBrand = props.homeClubId ? sponsors.get(props.homeClubId)?.brand : undefined;
+  const awayBrand = props.awayClubId ? sponsors.get(props.awayClubId)?.brand : undefined;
+  const home = useMemo(
+    () => ({ ...props.home, sponsor: homeBrand ?? props.home.sponsor }),
+    [props.home, homeBrand],
+  );
+  const away = useMemo(
+    () => ({ ...props.away, sponsor: awayBrand ?? props.away.sponsor }),
+    [props.away, awayBrand],
+  );
+  const {
+    cameras,
+    captions = NO_CAPTIONS,
+    label,
+    fallback,
+    lineups,
+    cheerT = null,
+    onEnd,
+    onUnavailable,
+  } = props;
   const atmosphere = useContext(MatchAtmosphereContext);
   const mascots = useContext(MatchMascotsContext);
   // Hareketler topun karelerdeki gerçek vuruş ve varış anına; şutun yayı gerçek uçuş süresine.
@@ -220,6 +247,8 @@ function Replay3DViewer(props: Replay3DViewerProps) {
   const recordsHeight = useMemo(() => frames.some((f) => (f.ballHeight ?? 0) > 0), [frames]);
   const onEndRef = useRef(onEnd);
   onEndRef.current = onEnd;
+  const output = useRef(props.onReplayFrame);
+  output.current = props.onReplayFrame;
   const ended = useRef(false);
   // Sırt numaraları: tekrarın başındaki kadro (oyuna giren yedek kendi numarasıyla).
   const lineup = useMemo(() => {
@@ -231,7 +260,20 @@ function Replay3DViewer(props: Replay3DViewerProps) {
   const [loading, setLoading] = useState(true);
   const [supported] = useState(hasWebGL);
   const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (failed || !supported) onUnavailable?.();
+  }, [failed, supported, onUnavailable]);
   const [playing, setPlaying] = useState(true);
+  const pauseOutput = props.onReplayPause;
+  useEffect(() => {
+    if (!pauseOutput) return;
+    const pauseWhenHidden = () => {
+      if (!playing || document.hidden) pauseOutput();
+    };
+    pauseWhenHidden();
+    document.addEventListener("visibilitychange", pauseWhenHidden);
+    return () => document.removeEventListener("visibilitychange", pauseWhenHidden);
+  }, [playing, pauseOutput]);
   const [speed, setSpeed] = useState<Speed>(1);
   const [mode, setMode] = useState<CameraMode>(cameras[0]!.mode);
   const [slow, setSlow] = useState(false);
@@ -260,20 +302,38 @@ function Replay3DViewer(props: Replay3DViewerProps) {
     if (!supported || !canvasRef.current || !boxRef.current) return;
     let raf = 0;
     let cancelled = false;
-    let last = performance.now();
+    const advance = replayStepper();
+    let dirty = true;
+    let previousMode = live.current.mode;
+    let wasPlaying = false;
+    let previousShown = -1;
+    let previousSlow: boolean | undefined;
+    const visibility = () => {
+      advance(performance.now(), false);
+      dirty = true;
+    };
+    document.addEventListener("visibilitychange", visibility);
     const total = clipRealDuration(clip);
     const box = boxRef.current;
     const canvas = canvasRef.current;
-    const ro = new ResizeObserver(() =>
-      sceneRef.current?.resize(box.clientWidth, box.clientHeight),
-    );
+    const ro = new ResizeObserver(() => {
+      dirty = true;
+      sceneRef.current?.resize(box.clientWidth, box.clientHeight);
+    });
 
     const draw = (now: number) => {
       const s = sceneRef.current;
       const L = live.current;
+      const cut = previousMode !== L.mode;
+      const step = advance(now, L.playing && !document.hidden, L.snap || !wasPlaying);
+      wasPlaying = L.playing;
+      if (document.hidden || (!dirty && !L.playing && !L.snap && !cut)) {
+        raf = requestAnimationFrame(draw);
+        return;
+      }
+      dirty = false;
+      previousMode = L.mode;
       if (L.playing) {
-        // Sekme arkadayken kare gelmez; dönünce tekrar sona atlamasın.
-        const step = Math.min(0.5, (now - last) / 1000);
         real.current = Math.min(total, real.current + step * L.speed);
         if (real.current >= total) {
           setPlaying(false);
@@ -283,7 +343,7 @@ function Replay3DViewer(props: Replay3DViewerProps) {
           }
         }
       }
-      last = now;
+
       const t = clipMatchTime(clip, real.current);
       if (L.playing && soundT.current !== null) {
         for (const cue of cuesInWindow(events, soundT.current, t)) soundEngine().cue(cue);
@@ -292,8 +352,11 @@ function Replay3DViewer(props: Replay3DViewerProps) {
         if (url) soundEngine().playClubSong(url);
       }
       soundT.current = t;
-      setSlow(t >= clip.slowFrom && t < (clip.slowTo ?? clip.end));
-      setShown(captions.filter((c) => c.t <= t).length);
+      const slowNow = t >= clip.slowFrom && t < (clip.slowTo ?? clip.end);
+      if (previousSlow !== slowNow) setSlow((previousSlow = slowNow));
+      let count = 0;
+      for (const cue of captions) if (cue.t <= t) count++;
+      if (count !== previousShown) setShown((previousShown = count));
       const frame = playFrame(frames, t, frameInterval);
       if (s && frame) {
         const recorded = recordsHeight ? (frame.ballHeight ?? 0) / 10 : undefined;
@@ -306,7 +369,9 @@ function Replay3DViewer(props: Replay3DViewerProps) {
           ballHeight: height,
           mode: L.mode,
           snap: L.snap,
+          cameraCut: cut,
         });
+        if (!ended.current && L.playing) output.current?.(canvas);
         L.snap = false;
       }
       if (progressRef.current) {
@@ -347,6 +412,7 @@ function Replay3DViewer(props: Replay3DViewerProps) {
 
     return () => {
       cancelled = true;
+      document.removeEventListener("visibilitychange", visibility);
       cancelAnimationFrame(raf);
       ro.disconnect();
       sceneRef.current?.dispose();
@@ -383,6 +449,7 @@ function Replay3DViewer(props: Replay3DViewerProps) {
   }
 
   const restart = () => {
+    soundT.current = null;
     real.current = 0;
     ended.current = false;
     live.current.snap = true;

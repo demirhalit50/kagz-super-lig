@@ -117,6 +117,13 @@ export function playerLook(id: string, position?: string) {
     asymmetry: random() * 2 - 1,
   };
   const look = { ...base, ...faceLook(base, random), girth: 1 };
+  look.jaw *= 1.26;
+  look.noseWidth *= 1.18;
+  look.chin *= 1.18;
+  look.browWeight = 1 + (look.browWeight - 1) * 1.35;
+  look.cheek *= 1.12;
+  look.bridge *= 1.14;
+  if (look.beard === 4 && look.seed % 3 < 1) look.beard = 5;
   // Mevkisi bilinmeyen eski kayıtlarda kimlikten üretilen ilk görünümü koru.
   if (!position || !Object.hasOwn(silhouettes, position)) return look;
   const shape = silhouettes[position as Position];
@@ -130,6 +137,9 @@ export function playerLook(id: string, position?: string) {
   look.arms = Math.min(0.1, look.arms * 0.66 - 0.035 + shape.shoulders * 0.36 + type.arms);
   look.neck = 1.01 + 0.58 * (look.neck - 0.99) + 0.22 * shape.shoulders + 0.9 * (type.girth - 1);
   look.build = 0.98 + 0.52 * (look.build - 0.995) + 0.46 * shape.waist;
+  look.shoulders = Math.max(-0.1, Math.min(0.17, look.shoulders * 1.28));
+  look.waist = Math.max(-0.12, Math.min(0.12, look.waist * 1.16 - 0.018));
+  look.arms = Math.max(-0.2, Math.min(0.13, look.arms * 1.14 + 0.02));
   return look;
 }
 
@@ -167,6 +177,8 @@ uniform vec3 uSleeve;
 uniform vec3 uCollarColor;
 uniform int uPattern;
 uniform int uCollar;
+uniform sampler2D uSponsor;
+uniform float uPrint;
 uniform sampler2D uCrestMap;
 uniform float uHasCrest;
 varying vec3 vKitPos;
@@ -454,6 +466,16 @@ vec3 outfit(vec3 p){
   return c*(.97+.1*fold+.035*cos(145.*x)*smoothstep(.04,.12,x));
 }
 // Ten mi kumaş mı (outfit ile aynı sınırlar): kumaş parlaması ve tenin ışığı buna göre.
+vec3 shirtPrint(vec3 c,vec3 p){
+ if(uPrint<.5||uWear!=0||p.z<.012)return c;
+ // Özel görselde orta göğüs tasarımını koru, yazıyı aşağı al.
+ float w=uCloth>.5?.219:.295;
+ vec2 uv=vec2(p.x,p.y-(uCloth>.5?1.125:1.318))/vec2(w,w*.25)+.5;
+ if(min(uv.x,uv.y)<=0.||max(uv.x,uv.y)>=1.)return c;
+ vec4 logo=texture2D(uSponsor,uv);
+ float fade=1.-smoothstep(.012,.032,fwidth(p.y));
+ return mix(c,logo.rgb*(1.+.084*clamp(85.*clothHeight(p),-1.,1.)),logo.a*fade);
+}
 float skinMask(vec3 p){
   float x=abs(p.x),y=p.y;
   if(uPart==1) return 0.;
@@ -512,6 +534,8 @@ export function dressPlayer(
     uNumberOn: { value: 0 },
     uNumberOnShorts: { value: 0 },
     uShortsInk: { value: shortsInk(kit) },
+    uSponsor: { value: wornKit.sponsorMap ?? EMPTY_CREST },
+    uPrint: { value: wornKit.sponsorMap ? 1 : 0 },
     uCrestMap: { value: (kit.crest && crestTextureNow(kit.crest)) || EMPTY_CREST },
     uHasCrest: { value: kit.crest && crestTextureNow(kit.crest) ? 1 : 0 },
     uHair: { value: new THREE.Color() },
@@ -742,7 +766,7 @@ export function dressPlayer(
           )
           .replace(
             "#include <color_fragment>",
-            "#include <color_fragment>\ndiffuseColor.rgb=outfit(vKitPos);\nfloat skinPart=skinMask(vKitPos);",
+            "#include <color_fragment>\ndiffuseColor.rgb=shirtPrint(outfit(vKitPos),vKitPos);\nfloat skinPart=skinMask(vKitPos);",
           )
           .replace(
             "#include <roughnessmap_fragment>",

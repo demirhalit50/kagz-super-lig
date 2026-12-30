@@ -199,6 +199,32 @@ export function coachAt(
         : { kind: "regret", weight: pulse(age - 1, 22), hand: 1 };
       break;
     }
+    if (
+      age < 8 &&
+      (e.type === "save" ||
+        e.type === "yellowCard" ||
+        e.type === "redCard" ||
+        e.type === "corner" ||
+        e.type === "penalty")
+    ) {
+      const weight = pulse(age - 0.15, 7.7);
+      const step = Math.sin((Math.PI * age) / 8) ** 2;
+      const hand = ballX > x ? 1 : -1;
+      if (e.type === "save")
+        gesture = mine
+          ? { kind: "raise", weight, hand, cheer: { kind: "clap", time: age / 2.6, seed: 0.38 } }
+          : { kind: "miss", weight, hand };
+      else if (e.type === "corner") gesture = { kind: mine ? "point" : "organize", hand, weight };
+      else if (e.type === "penalty") gesture = { kind: "offer", hand, weight };
+      else gesture = { kind: mine ? "appeal" : "point", hand, weight };
+      return {
+        x: x + hand * step * 0.82,
+        z: -36.9 + step * 1.26,
+        lookX: ballX,
+        lookZ: ballZ,
+        gesture,
+      };
+    }
     if (e.type === "miss" && mine && (events[i - 1]?.xg ?? 0) >= 0.12 && age < 7) {
       gesture = { kind: "miss", weight: pulse(age - 0.4, 6), hand: 1 };
       break;

@@ -126,7 +126,10 @@ function tifo(kit: Kit, name: string, sign: number, endGap: number) {
         // Golde kartlar dalgalanır: yana doğru ilerleyen parıltı.
         float cellX = floor(vUv.x * 160.0), cellY = floor(vUv.y * 40.0);
         float wave = sin(cellX * 0.35 - uTime * 6.0 + cellY * 0.2);
-        c.rgb *= 1.0 + uWave * 0.28 * wave;
+        float lane=abs(vUv.x-.5)*2.;
+        float crest=smoothstep(.48,.98,cos(14.*lane-uTime*2.8+vUv.y*2.));
+        c.rgb *= 1.0 + uWave * (.32*wave+.6*crest);
+        c.rgb+=uWave*crest*vec3(.13,.11,.065);
         gl_FragColor = vec4(c.rgb, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -324,7 +327,8 @@ export function crowdShow(opts: CrowdShowOptions): CrowdShow {
   group.add(homeTifo.mesh, awayTifo.mesh);
   const dot = softDot();
   const fire = flares(-1, endGap, opts.lowPower ? 6 : 10, opts.lowPower ? 18 : 44, dot);
-  group.add(fire.group);
+  const visitors = flares(1, endGap, opts.lowPower ? 4 : 8, opts.lowPower ? 15 : 36, dot);
+  group.add(fire.group, visitors.group);
   const paper = confetti(opts.lowPower ? 1400 : 3200);
   group.add(paper.points);
   let lastCheer: number | null = null;
@@ -366,17 +370,21 @@ export function crowdShow(opts: CrowdShowOptions): CrowdShow {
       const wave = since >= 0 && since < 8 ? Math.min(1, since / 0.4) * (1 - since / 8) : 0;
       for (const m of [homeTifo.material, awayTifo.material]) {
         m.uniforms.uTime!.value = t;
-        m.uniforms.uWave!.value = wave;
+        m.uniforms.uWave!.value = (m === awayTifo.material) === (scorer === "away") ? wave : 0;
       }
-      fire.smoke.uniforms.uTime!.value = t;
-      // Alev titrer.
-      const flicker = 0.85 + 0.15 * Math.sin(t * 23) * Math.sin(t * 7.1);
-      for (let i = 0; i < fire.sprites.length; i += 2) {
-        const f = flicker * (0.9 + 0.1 * Math.sin(t * 17 + i));
-        fire.sprites[i]!.scale.setScalar(0.7 * f);
-        fire.sprites[i + 1]!.scale.setScalar(7 * f);
+      for (const bank of [fire, visitors]) {
+        const boost = (bank === visitors) === (scorer === "away") ? wave : 0;
+        const strength = bank === visitors ? 0.52 + boost : 1 + 0.52 * boost;
+        bank.smoke.uniforms.uTime!.value = t;
+        // Alev titrer.
+        const flicker = 0.85 + 0.15 * Math.sin(t * 23) * Math.sin(t * 7.1);
+        for (let i = 0; i < bank.sprites.length; i += 2) {
+          const f = flicker * (0.9 + 0.1 * Math.sin(t * 17 + i));
+          bank.sprites[i]!.scale.setScalar(0.82 * strength * f);
+          bank.sprites[i + 1]!.scale.setScalar(7.7 * strength * f);
+        }
+        bank.light.intensity = opts.lowPower ? 0 : 60 * flicker * strength;
       }
-      fire.light.intensity = opts.lowPower ? 0 : 60 * flicker;
       if (cheerT !== lastCheer) {
         lastCheer = cheerT;
         if (cheerT !== null) throwConfetti(scorer ?? "home");
@@ -389,9 +397,11 @@ export function crowdShow(opts: CrowdShowOptions): CrowdShow {
         x.material.dispose();
         x.texture.dispose();
       }
-      fire.geo.dispose();
-      fire.smoke.dispose();
-      for (const sp of fire.sprites) sp.material.dispose();
+      for (const bank of [fire, visitors]) {
+        bank.geo.dispose();
+        bank.smoke.dispose();
+        for (const sp of bank.sprites) sp.material.dispose();
+      }
       paper.geo.dispose();
       paper.material.dispose();
       dot.dispose();

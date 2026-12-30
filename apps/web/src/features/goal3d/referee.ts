@@ -37,6 +37,7 @@ const smooth = (a: number, b: number, v: number) => {
 };
 
 export interface RefereePose {
+  reviewSign?: number;
   x: number;
   y: number;
   /** Baktığı yer: top, faulde yerdeki oyuncu. */
@@ -277,6 +278,21 @@ export function refereeRig(scene: THREE.Scene, gltf: GLTF, home: Kit, away: Kit)
       const [x, z] = toWorld(pose.x, pose.y);
       const [lx, lz] = toWorld(pose.lookX, pose.lookY);
       rig.update(m * x, m * z, t, dt, look.set(m * lx, 0.1, m * lz), snap);
+      if (pose.reviewSign !== undefined) {
+        const phase = pose.reviewSign;
+        const open = smooth(0, 0.3, phase) * (1 - smooth(0.63, 0.9, phase));
+        const high = 0.52 - 0.88 * smooth(0.3, 0.63, phase);
+        const w = smooth(0, 0.1, phase) * (1 - smooth(0.86, 1, phase));
+        for (const hand of ["l", "r"] as const) {
+          const across = (hand === "l" ? 1 : -1) * (-0.27 + 0.59 * open);
+          aim
+            .set(across, high, 1)
+            .normalize()
+            .applyAxisAngle(direction.set(0, 1, 0), rig.group.rotation.y);
+          arm.point(hand, aim, w);
+        }
+        return;
+      }
       const weight = Math.max(pose.point, pose.raise);
       if (weight <= 0) return;
       if (pose.raise > pose.point) aim.set(0, 1, 0);

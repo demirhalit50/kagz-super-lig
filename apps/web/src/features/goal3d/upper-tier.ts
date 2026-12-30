@@ -273,12 +273,12 @@ export function supporterFlags(home: Kit, away: Kit, endGap = END_GAP) {
       const kit = end && sign > 0 ? away : home;
       const primary = new THREE.Color(kit.primary),
         stripe = new THREE.Color(kit.secondary);
-      const count = end ? 5 : 9;
+      const count = end ? 9 : 11;
       for (let i = 0; i < count; i++) {
-        const along = (i - (count - 1) / 2) * (end ? 16 : Math.min(16, (52.5 + endGap) / 4.5));
+        const along = (i - (count - 1) / 2) * (end ? 8 : Math.min(12, (52.5 + endGap) / 5.5));
         const row = 3 + ((i * 7 + (sign + 1)) % 6);
         const offset = (end ? 52.5 + endGap : 34 + SIDE_GAP) + row * ROW_DEPTH;
-        const base = row * ROW_RISE + 1;
+        const base = row * ROW_RISE + 1.13;
         const vertex = (d: number, h: number, c: THREE.Color, cloth: number) => {
           positions.push(
             end ? sign * offset : along + d,
@@ -303,10 +303,28 @@ export function supporterFlags(home: Kit, away: Kit, endGap = END_GAP) {
           vertex(x + w, y + h, c, cloth ? x + w : 0);
           indices.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
         };
-        quad(-0.025, 0, 0.05, 2.5, stripe, false);
+        const big = i % 3 === 1;
+        const step = big ? 0.39 : 0.25;
+        const height = big ? 0.68 : 0.46;
+        quad(-0.025, 0, 0.05, 1.4 + 3 * height, stripe, false);
         for (let col = 0; col < 9; col++)
           for (let band = 0; band < 3; band++)
-            quad(col * 0.23, 1.15 + band * 0.45, 0.23, 0.45, band === 1 ? stripe : primary, true);
+            quad(
+              col * step,
+              1.4 + band * height,
+              step,
+              height,
+              (
+                i % 3 === 0
+                  ? (Math.floor(col / 3) + band) % 2 === 1
+                  : i % 3 === 2
+                    ? col >= 3 && col <= 5
+                    : band === 1
+              )
+                ? stripe
+                : primary,
+              true,
+            );
       }
     }
   }
@@ -325,9 +343,9 @@ export function supporterFlags(home: Kit, away: Kit, endGap = END_GAP) {
         "#include <begin_vertex>",
         `
       #include <begin_vertex>
-      float wave=sin(cloth.z+cloth.x*3.6-uTime*5.7);
+      float wave=sin(cloth.z+cloth.x*3.1-uTime*4.3)*.78+.36*sin(cloth.z*.6+cloth.x*1.76-uTime*2.55);
       transformed.xz+=vec2(cloth.y,1.-cloth.y)*cloth.x*.135*wave;
-      transformed.y+=cloth.x*(wave*.045-.075);
+      transformed.y+=cloth.x*(wave*.109-.061+.084*sin(uTime*2.+cloth.z));
       vColor.rgb*=.86+.14*wave;
     `,
       );

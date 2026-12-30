@@ -1,3 +1,7 @@
+import { useSponsors } from "@/hooks/queries";
+import { interviewFor, TALK_LENGTH } from "../goal3d/interview";
+import { MatchFilm } from "./MatchFilm";
+import { highlights } from "../goal3d/film-cuts";
 import { GoalMap } from "./AttackBoard";
 import {
   matchPeriods,
@@ -33,10 +37,19 @@ import { useFinaleClock } from "./finale";
 import { eventCountAt, frameTime, mirrorFrame } from "./replay";
 import { KitColorsContext, KitCrestsContext, WornKitsContext, type PitchSlot } from "./Pitch";
 
-const angles = { broadcast: "Yayın", wide: "Geniş", close: "Yakın" };
+const angles = {
+  broadcast: "Yayın",
+  wide: "Geniş",
+  close: "Yakın",
+  stand: "Tribün",
+  homeBench: "Kulübe • Ev",
+  awayBench: "Kulübe • Dep",
+};
 type Angle = keyof typeof angles;
 
 interface Props {
+  homeClubId?: string;
+  awayClubId?: string;
   homeName?: string;
   awayName?: string;
   frame: PositionFrame;
@@ -61,6 +74,8 @@ interface Props {
 }
 
 export function MatchPitch3D({
+  homeClubId,
+  awayClubId,
   frame: recorded,
   homeName,
   awayName,
@@ -89,6 +104,9 @@ export function MatchPitch3D({
   const mascots = useContext(MatchMascotsContext);
   const home = worn?.home,
     away = worn?.away;
+  const sponsors = useSponsors();
+  const homeBrand = homeClubId ? sponsors.get(homeClubId)?.brand : undefined;
+  const awayBrand = awayClubId ? sponsors.get(awayClubId)?.brand : undefined;
   const kits = useMemo(() => {
     const colors = { home: homeColor, away: awayColor };
     const kit = (side: Side) => {
@@ -102,8 +120,11 @@ export function MatchPitch3D({
         ...(crest ? { crest } : {}),
       };
     };
-    return { home: kit("home"), away: kit("away") };
-  }, [home, away, homeColor, awayColor, crests]);
+    return {
+      home: { ...kit("home"), sponsor: homeBrand },
+      away: { ...kit("away"), sponsor: awayBrand },
+    };
+  }, [home, away, homeColor, awayColor, crests, homeBrand, awayBrand]);
   const currentLineup = useRef(lineups);
   useLayoutEffect(() => {
     currentLineup.current = lineups;
@@ -115,7 +136,31 @@ export function MatchPitch3D({
     const over = events.filter((e) => e.type === "fullTime").at(-1)?.t;
     return over !== undefined && (frames.length - 1) * interval >= over - interval ? over : null;
   }, [events, frames, interval]);
-  const live = matchClock + useFinaleClock(matchClock, ready ? end : null, FINALE_SECONDS);
+  const [hasModel, setHasModel] = useState(false);
+  const [film, setFilm] = useState(false);
+  const finished = end !== null && matchClock >= end;
+  const interview = useMemo(
+    () => (finished && hasModel ? interviewFor(events, initial) : undefined),
+    [finished, hasModel, events, initial],
+  );
+  const cuts = useMemo(
+    () =>
+      finished && initial
+        ? highlights(events, (frames.length - 1) * interval, interview?.start)
+        : [],
+    [finished, initial, events, frames, interval, interview],
+  );
+  const screening = film && ready && cuts.length > 0;
+  useEffect(() => {
+    if (!cuts.length) setFilm(false);
+  }, [cuts]);
+  const live =
+    matchClock +
+    useFinaleClock(
+      matchClock,
+      ready && !screening ? end : null,
+      FINALE_SECONDS + (interview && mode === "broadcast" ? TALK_LENGTH : 0),
+    );
   // Oyun durmuşken ağır çekim tekrar: sahne geçmiş anı çizer, maç saati akar (goal3d/replays.ts).
   const replays = useMemo(
     () => (frames.length > 2 ? planReplays(events, frames, interval) : []),
@@ -137,8 +182,9 @@ export function MatchPitch3D({
   }, [frames, t, periods, interval, swapped, recorded]);
   const frame = useMemo(() => motion.cover(played, t, swapped), [motion, played, t, swapped]);
   useLayoutEffect(() => {
+    if (screening) return;
     actions.current.splice(0, actions.current.length, ...motion.actions);
-  }, [motion]);
+  }, [motion, screening]);
   const goals = useMemo(() => events.filter((e) => e.type === "goal"), [events]);
   const lastGoal = goals[eventCountAt(goals, t) - 1];
   const cheerT = lastGoal?.t ?? null;
@@ -203,6 +249,7 @@ export function MatchPitch3D({
       observer.observe(el);
       resize();
       window.clearTimeout(timer);
+      setHasModel(!!assets.player);
       setReady(true);
     }
     void open().catch(fail);
@@ -218,10 +265,11 @@ export function MatchPitch3D({
   }, [kits, onFail, homeName, awayName, atmosphere, mascots]);
   const [sizeVersion, redraw] = useState(0);
   useLayoutEffect(() => {
-    if (!scene.current || !ready) return;
+    if (!scene.current || !ready || screening) return;
     const prev = last.current;
     const snap = !prev || prev.swapped !== swapped || Math.abs(t - prev.t) > 1;
     const state: RenderState = {
+      interview,
       frame,
       t,
       mode,
@@ -242,7 +290,9 @@ export function MatchPitch3D({
     }
   }, [
     ready,
+    screening,
     sizeVersion,
+    interview,
     events,
     frames,
     interval,
@@ -289,101 +339,148 @@ export function MatchPitch3D({
           </span>
         </div>
       )}
-      {ready && (
-        <div className="pointer-events-none absolute inset-x-0 top-0 flex justify-end bg-gradient-to-b from-black/60 to-transparent px-2 pt-2 pb-5">
-          <div
-            className="pointer-events-auto flex items-center rounded-xl border border-white/15 bg-slate-950/80 p-0.5 shadow-sm"
-            role="group"
-            aria-label="Kamera açısı"
-          >
-            <Video className="mx-2 size-3.5 text-teal-200" />
-            {(Object.keys(angles) as Angle[]).map((a) => (
-              <button
-                key={a}
-                type="button"
-                aria-pressed={mode === a}
-                onClick={() => setMode(a)}
-                className="rounded-[9px] px-2.5 py-2 text-xs font-semibold text-slate-300 aria-pressed:bg-white aria-pressed:text-slate-950"
-              >
-                {angles[a]}
-              </button>
-            ))}
-          </div>
-        </div>
+      {screening && scene.current && initial && (
+        <MatchFilm
+          scene={scene.current}
+          interview={interview}
+          cuts={cuts}
+          events={events}
+          frames={frames}
+          interval={interval}
+          initial={initial}
+          actions={actions.current}
+          names={[homeName ?? "Ev", awayName ?? "Dep"]}
+          close={() => {
+            last.current = null;
+            setFilm(false);
+          }}
+          onFail={onFail}
+        />
       )}
-      {replaying?.kind === "goal" &&
-        replaying.angle === "behind" &&
-        replaying.goalTime !== undefined && (
-          <GoalMap events={events} goalTime={replaying.goalTime} />
-        )}
-      {again && (
-        <div
-          role="status"
-          className="absolute top-3 left-3 flex items-center gap-2 rounded-lg bg-red-600 px-3 py-1.5 text-sm font-bold shadow-md"
-        >
-          <span aria-hidden>●</span> TEKRAR
-        </div>
-      )}
-      {ready && !again && player && carrier && !sentOff.has(player.playerId) && (
-        <button
-          type="button"
-          className="absolute bottom-2 left-2 max-w-[55%] truncate inline-flex items-center gap-2 rounded-lg border-l-4 bg-slate-950/85 px-2.5 py-1.5 text-xs font-bold shadow-md"
-          style={{ borderColor: kits[carrier.side].primary }}
-          onClick={() => selectPlayer(carrier)}
-        >
-          <span className="font-display text-sm tabular-nums text-teal-200">
-            {player.shirtNumber}
-          </span>
-          <span className="truncate">{player.name}</span>
-        </button>
-      )}
-      {ready && !again && mode !== "wide" && (
-        <svg
-          aria-label="Taktik radar"
-          viewBox={`0 0 ${PITCH_LENGTH} ${PITCH_WIDTH}`}
-          className="pointer-events-none absolute right-2 bottom-2 w-[21%] max-w-36 rounded-md border border-white/50 bg-slate-950/55"
-        >
-          <path
-            d="M525 0V680M0 140H165V540H0M1050 140H885V540H1050"
-            stroke="white"
-            strokeOpacity=".5"
-            fill="none"
-            strokeWidth="8"
-          />
-          <circle
-            cx="525"
-            cy="340"
-            r="91"
-            stroke="white"
-            strokeOpacity=".5"
-            fill="none"
-            strokeWidth="8"
-          />
-          {(["home", "away"] as const).map((side) =>
-            Array.from({ length: 11 }, (_, i) => {
-              const id = lineups?.[side][i]?.playerId;
-              return id && sentOff.has(id) ? null : (
-                <circle
-                  key={side + i}
-                  cx={frame[side][2 * i]}
-                  cy={frame[side][2 * i + 1]}
-                  r="21"
-                  stroke="white"
-                  strokeWidth="6"
-                  fill={kits[side].primary}
-                />
-              );
-            }),
+      {!screening && (
+        <>
+          {ready && cuts.length > 0 && (
+            <button
+              className="absolute left-1/2 bottom-3 z-10 -translate-x-1/2 rounded-lg bg-teal-400 px-4 py-2 font-bold text-slate-950"
+              onClick={() => setFilm(true)}
+            >
+              Maç özeti
+            </button>
           )}
-          <circle
-            cx={frame.ball[0]}
-            cy={frame.ball[1]}
-            r="28"
-            fill="white"
-            stroke="black"
-            strokeWidth="7"
-          />
-        </svg>
+          {ready && (
+            <div className="pointer-events-none absolute inset-x-0 top-0 flex justify-end bg-gradient-to-b from-black/60 to-transparent px-2 pt-2 pb-5">
+              <div
+                className="pointer-events-auto flex items-center rounded-xl border border-white/15 bg-slate-950/80 p-0.5 shadow-sm"
+                role="group"
+                aria-label="Kamera açısı"
+              >
+                <Video aria-hidden="true" className="mx-2 size-3.5 text-teal-200" />
+                <select
+                  aria-label="Kamera seç"
+                  value={mode}
+                  onChange={(e) => setMode(e.currentTarget.value as Angle)}
+                  className="min-h-9 max-w-36 rounded-lg bg-slate-950 px-1 text-xs font-semibold text-white sm:hidden"
+                >
+                  {(Object.keys(angles) as Angle[]).map((a) => (
+                    <option key={a} value={a}>
+                      {angles[a]}
+                    </option>
+                  ))}
+                </select>
+                {(Object.keys(angles) as Angle[]).map((a) => (
+                  <button
+                    key={a}
+                    type="button"
+                    aria-pressed={mode === a}
+                    onClick={() => setMode(a)}
+                    className="hidden sm:block rounded-[9px] px-2.5 py-2 text-xs font-semibold text-slate-300 aria-pressed:bg-white aria-pressed:text-slate-950"
+                  >
+                    {angles[a]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {replaying?.kind === "goal" &&
+            replaying.angle === "behind" &&
+            replaying.goalTime !== undefined && (
+              <GoalMap events={events} goalTime={replaying.goalTime} />
+            )}
+          {again && (
+            <div
+              role="status"
+              className="absolute top-3 left-3 flex items-center gap-2 rounded-lg bg-red-600 px-3 py-1.5 text-sm font-bold shadow-md"
+            >
+              <span aria-hidden>●</span> TEKRAR
+            </div>
+          )}
+          {ready && !again && player && carrier && !sentOff.has(player.playerId) && (
+            <button
+              type="button"
+              className="absolute bottom-2 left-2 max-w-[55%] truncate inline-flex items-center gap-2 rounded-lg border-l-4 bg-slate-950/85 px-2.5 py-1.5 text-xs font-bold shadow-md"
+              style={{ borderColor: kits[carrier.side].primary }}
+              onClick={() => selectPlayer(carrier)}
+            >
+              <span className="font-display text-sm tabular-nums text-teal-200">
+                {player.shirtNumber}
+              </span>
+              <span className="truncate">{player.name}</span>
+            </button>
+          )}
+          {ready && !again && mode !== "wide" && (
+            <svg
+              aria-label="Taktik radar"
+              viewBox={`0 0 ${PITCH_LENGTH} ${PITCH_WIDTH}`}
+              style={
+                mode === "homeBench" || mode === "awayBench"
+                  ? { transform: "rotate(180deg)" }
+                  : undefined
+              }
+              className="pointer-events-none absolute right-2 bottom-2 w-[21%] max-w-36 rounded-md border border-white/50 bg-slate-950/55"
+            >
+              <path
+                d="M525 0V680M0 140H165V540H0M1050 140H885V540H1050"
+                stroke="white"
+                strokeOpacity=".5"
+                fill="none"
+                strokeWidth="8"
+              />
+              <circle
+                cx="525"
+                cy="340"
+                r="91"
+                stroke="white"
+                strokeOpacity=".5"
+                fill="none"
+                strokeWidth="8"
+              />
+              {(["home", "away"] as const).map((side) =>
+                Array.from({ length: 11 }, (_, i) => {
+                  const id = lineups?.[side][i]?.playerId;
+                  return id && sentOff.has(id) ? null : (
+                    <circle
+                      key={side + i}
+                      cx={frame[side][2 * i]}
+                      cy={frame[side][2 * i + 1]}
+                      r="21"
+                      stroke="white"
+                      strokeWidth="6"
+                      fill={kits[side].primary}
+                    />
+                  );
+                }),
+              )}
+              <circle
+                cx={frame.ball[0]}
+                cy={frame.ball[1]}
+                r="28"
+                fill="white"
+                stroke="black"
+                strokeWidth="7"
+              />
+            </svg>
+          )}
+        </>
       )}
     </div>
   );

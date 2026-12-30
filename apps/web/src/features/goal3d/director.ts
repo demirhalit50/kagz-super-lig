@@ -1,3 +1,5 @@
+import { rushFor } from "./bench-rush";
+import { benchSign } from "./bench";
 import { matchPeriods, PITCH_WIDTH, type MatchEvent, type Side } from "@kagz/shared";
 import { sidesSwapped } from "../match/replay";
 import type { Flag } from "./assistants";
@@ -25,7 +27,7 @@ export type Shot = {
   | { kind: "foul" | "sub"; x: number; y: number }
   | { kind: "freeKick"; x: number; y: number; goalX: number }
   | { kind: "flag"; who: 0 | 1 }
-  | { kind: "coach"; side: Side }
+  | { kind: "coach"; rush?: boolean; side: Side }
   /** Takımın maskotu; `slot`: maskotu olmayan kulüpte onun yerine gösterilen sevinç. */
   | { kind: "mascot"; side: Side; slot?: number }
   | { kind: "care"; x: number; y: number }
@@ -85,6 +87,26 @@ export function shotList(
     shots.push({ kind: "player", from: cut, until: cut + 5, side: keeper, slot: 0 });
     shots.push({ ...party, from: cut + 5, until });
   }
+  events.forEach((event, index) => {
+    const rush = rushFor(events, index);
+    if (!rush) return;
+    const from = event.t + 6;
+    let until = event.t + 18.5;
+    for (let k = index + 1; k < events.length; k++) {
+      const next = events[k]!;
+      if (next.t > until) break;
+      if (["kickoff", "substitution", "halfTime", "fullTime", "goal"].includes(next.type)) {
+        until = next.t - 0.5;
+        break;
+      }
+    }
+    if (until - from < 2) return;
+    const old = shots.findIndex(
+      (s) => s.kind === "coach" && s.side === rush.side && s.from === event.t + 14,
+    );
+    if (old >= 0) shots.splice(old, 1);
+    shots.push({ kind: "coach", side: rush.side, rush: true, from, until });
+  });
   for (const f of fouls) {
     // Düşüş geniş açıda görünür; oyuncu yerdeyken yaklaşılır, kart çıkınca biraz daha kalınır.
     const until = Math.min(f.t + (f.card ? 9.5 : 6.5), f.resume - 5);
@@ -163,7 +185,10 @@ export function shotList(
         y: greet.y,
       });
     if (fans) {
-      const turn = fans.from + 9;
+      const turn = t + FINALE_SECONDS - 10;
+      const other = finale.visitors;
+      const switchAt = other ? turn - 9 : turn;
+      if (other) shots.push({ kind: "fans", from: switchAt, until: turn, x: other.x, y: other.y });
       // Tokalaşmadan sonra tribüne koşan oyuncu izlenir.
       const leave = greet ? greet.until + 0.5 : t + 8;
       const runner = fans.slots.reduce((a, b) => (b.at > a.at ? b : a));
@@ -175,7 +200,7 @@ export function shotList(
           side: fans.side,
           slot: runner.slot,
         });
-      shots.push({ kind: "fans", from: fans.from - 7, until: turn, x: fans.x, y: fans.y });
+      shots.push({ kind: "fans", from: fans.from - 7, until: switchAt, x: fans.x, y: fans.y });
       shots.push({
         kind: "fansFront",
         from: turn,
@@ -305,7 +330,7 @@ export function shotView(shot: Shot, t: number, x: number, z: number, sign: numb
     const end = Math.sign(x) || 1;
     const pan = 0.14 * age;
     return shot.kind === "fans"
-      ? { pos: [end * 30, 4.2, 12 - pan], look: [end * 48, 2.3, -1], fov: 40 }
+      ? { pos: [end * 32, 2.25, 5 - pan], look: [end * 44, 1.65, 0], fov: 42 }
       : { pos: [end * 51.4, 2.2, 10.5 - pan], look: [end * 43.6, 1.15, -1.5], fov: 40 };
   }
   if (shot.kind === "care") {
@@ -315,6 +340,10 @@ export function shotView(shot: Shot, t: number, x: number, z: number, sign: numb
     return { pos: [x + side * (6.4 - 0.12 * age), 3.4, cz], look: [x, 0.55, z], fov: 34 };
   }
   if (shot.kind === "coach") {
+    if (shot.rush) {
+      const sign = benchSign(shot.side);
+      return { pos: [sign * 12, 1.85, -23.4], look: [sign * 11, 1.25, -36.4], fov: 32 };
+    }
     const pan = 0.14 * age;
     return { pos: [x - 2.6 + pan, 1.75, z + 7.2], look: [x + 0.4, 1.3, z], fov: 32 };
   }

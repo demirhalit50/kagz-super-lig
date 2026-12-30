@@ -3,7 +3,13 @@ import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
 import type { OpeningData } from "../match/MatchOpening";
 import { dressPlayer } from "./appearance";
 import { loadGoalAssets } from "./assets";
-import { entranceStep, EXIT_SECONDS } from "./entrance-motion";
+import {
+  entranceRank,
+  entranceStep,
+  EXIT_SECONDS,
+  warmStep,
+  WARMUP_SECONDS,
+} from "./entrance-motion";
 import { fromDesign, kitCrestOf } from "./kit";
 import { contactShadows } from "./pitch-details";
 import { keeperKits } from "./players";
@@ -270,10 +276,29 @@ export async function prepareEntrance(
     scene.add(drops.mesh);
   }
   tunnel(scene, data);
+  const cones = new THREE.Group();
+  const marker = new THREE.CylinderGeometry(0.045, 0.18, 0.23, 12);
+  const disk = new THREE.CylinderGeometry(0.2, 0.2, 0.035, 16);
+  const orange = new THREE.MeshBasicMaterial({ color: 0xff6314 });
+  const stripe = new THREE.MeshBasicMaterial({ color: 0xfff7e4 });
+  for (const center of [-10, 10])
+    for (const lane of [-1, 1])
+      for (let i = -4; i <= 7; i++) {
+        const x = center + lane * 1.58,
+          z = 23 + 3.6 * i;
+        const cone = new THREE.Mesh(marker, orange),
+          base = new THREE.Mesh(disk, stripe);
+        cone.position.set(x, 0.133, z);
+        base.position.set(x, 0.017, z);
+        cones.add(cone, base);
+      }
+  scene.add(cones);
   const shadows = contactShadows();
   scene.add(shadows.mesh);
   const actors = (["home", "away"] as const).flatMap((side) => {
-    const order = [...data.lineups[side]].sort((a, b) => (a.slot || 2.5) - (b.slot || 2.5));
+    const order = [...data.lineups[side]].sort(
+      (a, b) => entranceRank(a.slot) - entranceRank(b.slot),
+    );
     return order.map((player, rank) => {
       const root = clone(model.scene);
       const group = new THREE.Group();
@@ -296,8 +321,8 @@ export async function prepareEntrance(
       const feet = ["foot_l", "foot_r"].map((name) => root.getObjectByName(name));
       const foot = new THREE.Vector3();
       let turn = 0;
-      return (t: number, n: number) => {
-        const pose = entranceStep(side, rank, t);
+      return (t: number, n: number, warming: boolean) => {
+        const pose = warming ? warmStep(side, rank, t) : entranceStep(side, rank, t);
         group.visible = pose.z > -10;
         if (!group.visible) return n;
         group.position.set(pose.x, 0, pose.z);
@@ -325,7 +350,7 @@ export async function prepareEntrance(
       };
     });
   });
-  return (seconds: number) => {
+  return (seconds: number, warming = false) => {
     if (renderer.getContext().isContextLost()) throw new Error("WebGL");
     const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
     const w = Math.min(
@@ -335,23 +360,36 @@ export async function prepareEntrance(
     const h = Math.min(900, Math.round(w / aspect));
     if (!w || !h) return;
     if (canvas.width !== w || canvas.height !== h) renderer.setSize(w, h, false);
-    const t = Math.min(seconds, EXIT_SECONDS);
-    const lead = entranceStep("home", 0, t);
+    const t = Math.min(seconds, warming ? WARMUP_SECONDS : EXIT_SECONDS);
+    cones.visible = warming;
+    const side = t < WARMUP_SECONDS / 2 ? "home" : "away";
+    const lead = warming ? warmStep(side, 0, t) : entranceStep("home", 0, t);
     const widen = Math.max(1, 1.58 / aspect);
     camera.aspect = aspect;
-    if (t < 3.8) {
+    if (warming) {
+      const center = side === "home" ? -10 : 10;
+      const angle = side === "home" ? 1 : -1;
+      camera.fov = 40;
+      camera.position.set(center + angle * 6.4 * widen, 2.18, lead.z + 6.6 * widen);
+      camera.lookAt(center, 1.04, lead.z - 2.4);
+    } else if (t < 3.8) {
       camera.fov = 36;
       camera.position.set(-0.85 + 0.38 * t, 1.22 + 0.06 * t, lead.z + (3.78 + 0.2 * t) * widen);
       camera.lookAt(0, 1.03 + 0.033 * t, lead.z - 0.45);
     } else {
-      const u = (t - 3.8) / 3.2;
-      camera.fov = 37;
-      camera.position.set((6.2 + u * 5.8) * widen, 1.34 + u * u * 2.3, lead.z + 4.5 + 1.7 * u);
+      const u = (t - 3.8) / (EXIT_SECONDS - 3.8);
+      const lift = THREE.MathUtils.smoothstep(u, 0.45, 1);
+      camera.fov = 37 + 6 * lift;
+      camera.position.set(
+        (6.2 + u * 5.8) * widen,
+        1.34 + u * u * 2.3 + 2.4 * lift,
+        lead.z + 4.5 + 1.7 * u,
+      );
       camera.lookAt(0, 1.08 - 0.62 * u, lead.z - 2.4 - u);
     }
     camera.updateProjectionMatrix();
     // Takımlar çıkarken bütün stat ayakta.
-    const roar = 0.6 + 0.18 * Math.sin(t * 2);
+    const roar = warming ? 0.14 : 0.6 + 0.18 * Math.sin(t * 2);
     stands.update({
       time: t,
       cheer: [roar, roar],
@@ -359,9 +397,9 @@ export async function prepareEntrance(
       tense: [0, 0],
       ball: [0, lead.z],
     });
-    shadows.mesh.count = actors.reduce((n, actor) => actor(t, n), 0);
+    shadows.mesh.count = actors.reduce((n, actor) => actor(t, n, warming), 0);
     shadows.mesh.instanceMatrix.needsUpdate = true;
-    key.target.position.set(0, 0, lead.z - 2);
+    key.target.position.set(warming ? lead.x : 0, 0, lead.z - 2);
     key.position.copy(keyOffset).add(key.target.position);
     if (flashes) flashes.material.uniforms.uTime!.value = t;
     if (drops) drops.material.uniforms.uTime!.value = t;

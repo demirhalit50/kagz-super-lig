@@ -1,3 +1,9 @@
+import { printSponsor } from "./sponsor-print";
+import type { Interview } from "./interview";
+import { pitchInterview } from "./pitch-interview";
+import { reviewAt, visitMonitor } from "./var-review";
+import { reviewMonitor } from "./var-monitor";
+import { entranceRank, entranceStep, EXIT_SECONDS } from "./entrance-motion";
 import { CHEER_SECONDS, fansCheer, mateCheer } from "./cheer";
 import { backOff, ontoPost } from "./off-frame";
 import { tipToCorner } from "./placement";
@@ -34,7 +40,7 @@ import { capsuleRig, keeperKits, type Kit, modelRig, type PlayerRig } from "./pl
 import { setClothQuality } from "./appearance";
 import { crowdMood } from "./crowd-mood";
 import { upperCrowd } from "./upper-crowd";
-import { buildStands } from "./stands";
+import { buildStands, ROW_DEPTH, ROW_RISE, SIDE_GAP } from "./stands";
 import { crowdShow } from "./crowd-show";
 import { applyAtmosphere, CLEAR, type Atmosphere } from "./atmosphere";
 import { createBroadcastLook, type BroadcastLook, type GradeSettings } from "./broadcast-look";
@@ -42,7 +48,7 @@ import { trackOf, type PlayFrame } from "./play-track";
 import { runOff } from "./shot-kinds";
 import { spillHeight } from "./spill";
 import { refereeAt, refereeRig } from "./referee";
-import { BENCH_OPENING, benchSeats, dugouts } from "./bench";
+import { BENCH_OPENING, BENCH_X, benchSeats, dugouts } from "./bench";
 import { moodAt } from "./finale";
 import { shownPlayer } from "./swaps";
 import { touchline } from "./touchline";
@@ -97,6 +103,7 @@ export interface SceneOptions {
 }
 
 export interface RenderState {
+  interview?: Interview;
   frame: PositionFrame;
   /** Maç saati (sn): animasyonlar buna bağlı. */
   t: number;
@@ -104,7 +111,7 @@ export interface RenderState {
   contacts?: ReturnType<typeof planDuels>;
   movement?: Movement;
   swapped?: boolean;
-  mode: CameraMode | "wide";
+  mode: CameraMode | "wide" | "stand" | "homeBench" | "awayBench";
   live?: {
     carrier: { side: Side; slot: number } | null;
     lineups: MatchLineups | null;
@@ -119,6 +126,7 @@ export interface RenderState {
   cameraCut?: boolean;
   /** Maç içi ağır çekim tekrar (replays.ts): kamera bu açıdan bakar, yönetmen planları susar. */
   replay?: ReplayCamera;
+  walkout?: number;
 }
 
 export interface GoalScene {
@@ -337,7 +345,10 @@ export function createGoalScene(
   scene.add(show.group);
 
   setClothQuality(!!opts.lowPower);
+  opts = { ...opts, home: printSponsor(opts.home), away: printSponsor(opts.away) };
   const keepers = keeperKits(opts.home, opts.away);
+  keepers.home.sponsorMap = opts.home.sponsorMap;
+  keepers.away.sponsorMap = opts.away.sponsorMap;
   const makeTeam = (side: Side): PlayerRig[] =>
     Array.from({ length: 11 }, (_, slot) => {
       const kit = slot === 0 ? keepers[side] : opts[side];
@@ -355,6 +366,7 @@ export function createGoalScene(
     });
   const teams = { home: makeTeam("home"), away: makeTeam("away") };
 
+  const pitchStart = scene.children.length;
   const edge =
     assets.player && opts.continuous
       ? touchline(scene, assets.player, opts, !!opts.lowPower)
@@ -370,8 +382,10 @@ export function createGoalScene(
   const hasMascot = { home: !!mascots.home, away: !!mascots.away };
   let planned: readonly Shot[] | undefined;
   let shots: Shot[] = [];
+  let monitor: ReturnType<typeof reviewMonitor> | undefined;
   const referee = assets.player ? refereeRig(scene, assets.player, opts.home, opts.away) : null;
 
+  const touchlineObjects = scene.children.slice(pitchStart);
   const bodies = [...teams.home, ...teams.away].map((rig) => rig.group);
   if (referee) bodies.push(referee.rig.group);
   if (edge) bodies.push(...edge.groups);
@@ -537,6 +551,16 @@ export function createGoalScene(
     const scorer = opts.scorer;
     const cheerT = opts.cheerT ?? null;
     if (opts.continuous || !scorer || cheerT === null || t < cheerT) return null;
+    if (
+      opts.actions.some(
+        (a) =>
+          a.kind === "celebrate" &&
+          a.cheer === "rally" &&
+          a.slot === scorer.slot &&
+          a.side === scorer.side,
+      )
+    )
+      return null;
     const coords = frame[scorer.side];
     const sx = coords[scorer.slot * 2]!,
       sz = coords[scorer.slot * 2 + 1]!;
@@ -586,6 +610,18 @@ export function createGoalScene(
     party = 0,
   ) {
     if (opts.continuous) {
+      // Güney tribününde orta merdivenin sekizinci sırası, ayakta göz hizası.
+      if (mode === "stand") {
+        target.pos.set(0.36, 8 * ROW_RISE + 1.86, 34 + SIDE_GAP + 7.5 * ROW_DEPTH);
+        target.look.set(bx, 0.9, bz);
+        return;
+      }
+      // Teknik alanın ön kenarında sabit göz hizası. Devre değişince kulübe yer değiştirmez.
+      if (mode === "homeBench" || mode === "awayBench") {
+        target.pos.set(mode === "homeBench" ? -BENCH_X : BENCH_X, 1.74, -36.15);
+        target.look.set(bx, 0.85, Math.max(-34, bz));
+        return;
+      }
       // Saha kenarında da top ile kamera arasındaki uzaklık değişmez.
       const wide = mode === "wide";
       const close = mode === "close";
@@ -665,6 +701,16 @@ export function createGoalScene(
 
   /** Oyuncuların son çizildiği yer (stride.ts). */
   const strides: Record<Side, { x: number; z: number }[]> = { home: [], away: [] };
+  const pitchObjects = [
+    ...new Set([...bodies, ...touchlineObjects]),
+    ballFx.group,
+    ball.mesh,
+    ring,
+    shadows.mesh,
+    ...(projected ? [projected.mesh] : []),
+  ];
+  const hiddenForInterview: THREE.Object3D[] = [];
+  let interviewSet: ReturnType<typeof pitchInterview> | undefined;
   let lastT: number | null = null;
   const sampleContact = contactClock();
   return {
@@ -702,6 +748,7 @@ export function createGoalScene(
       return picked;
     },
     render({
+      interview,
       frame: record,
       t,
       ballHeight,
@@ -713,7 +760,80 @@ export function createGoalScene(
       snap = false,
       cameraCut = false,
       replay,
+      walkout,
     }) {
+      if (monitor) monitor.group.visible = false;
+      if (interviewSet) for (const o of interviewSet.objects) o.visible = false;
+      if (interview && t >= interview.start && assets.player && mode === "broadcast" && !replay) {
+        const reset = snap || lastT === null || t < lastT || lastT < interview.start;
+        const step = reset ? 0 : t - lastT!;
+        lastT = t;
+        if (!interviewSet) {
+          const kit = interview.position === "GK" ? keepers[interview.side] : opts[interview.side];
+          interviewSet = pitchInterview(scene, assets.player, kit, interview);
+          for (const obj of interviewSet.objects.slice(0, 2))
+            if (obj instanceof THREE.Group) kitDaylight(obj);
+        }
+        for (const o of interviewSet.objects) o.visible = true;
+        for (const obj of pitchObjects)
+          if (obj.visible) {
+            hiddenForInterview.push(obj);
+            obj.visible = false;
+          }
+        try {
+          interviewSet.update(camera, t - interview.start, step, reset);
+          sky?.position.copy(camera.position);
+          followLight(0, 23, "close");
+          look.render();
+        } finally {
+          for (const o of hiddenForInterview) o.visible = true;
+          hiddenForInterview.length = 0;
+        }
+        return;
+      }
+      if (walkout !== undefined) {
+        // İki sıra halinde yedek kulübelerinin arasından sahaya gir.
+        const dt = lastT === null || snap ? 0 : Math.max(0, walkout - lastT);
+        lastT = walkout;
+        ball.mesh.visible = ring.visible = false;
+        const exitTime = walkout + EXIT_SECONDS - 6;
+        const leader = entranceStep("home", 0, exitTime);
+        const forward = leader.z - 34.4;
+        const lift = THREE.MathUtils.smoothstep(walkout, 2, 6);
+        camera.position.set(4.6 + lift * 4, 2.15 + lift * 2.1, forward + 10);
+        camera.near = 0.1;
+        camera.fov = Math.min(82, (36 + lift * 6) * Math.max(1, 1.46 / camera.aspect));
+        camera.updateProjectionMatrix();
+        camera.lookAt(0, 1.15, forward - 2.3);
+        gazePoint.set(0, 1, 0);
+        let n = 0;
+        for (const side of ["home", "away"] as const)
+          teams[side].forEach((rig, i) => {
+            const p = live?.lineups?.[side][i];
+            if (p) {
+              rig.setIdentity?.(p.playerId, p.position);
+              rig.setNumber?.(p.shirtNumber ?? undefined);
+            }
+            const pose = entranceStep(side, entranceRank(i), exitTime);
+            const x = pose.x,
+              z = pose.z - 34.4;
+            gazePoint.set(
+              x + Math.sin(pose.yaw + pose.glance) * 4,
+              1.5,
+              z + Math.cos(pose.yaw + pose.glance) * 4,
+            );
+            rig.group.visible = z >= -38.4;
+            rig.setDistant?.(false);
+            rig.update(x, z, walkout, dt, gazePoint, snap, undefined, undefined, false);
+            if (rig.group.visible) shadows.put(n++, x, z, 1, 0.76, rig.group.rotation.y);
+          });
+        shadows.mesh.count = n;
+        shadows.mesh.instanceMatrix.needsUpdate = true;
+        projected?.update();
+        turf.update(camera, renderer.domElement.height, gazePoint, walkout);
+        look.render();
+        return;
+      }
       const sample = sampleContact(opts.actions, t, snap);
       if (sample) {
         t = sample.t;
@@ -1229,6 +1349,11 @@ export function createGoalScene(
             group.rotation.y,
           );
       }
+      const review =
+        referee && live && !replay && !finale && movement?.events
+          ? reviewAt(movement.events, t)
+          : undefined;
+      const showing = review?.show && mode === "broadcast";
       if (referee) {
         const pose =
           movement && track
@@ -1247,6 +1372,7 @@ export function createGoalScene(
           pose.x += (525 - pose.x) * u;
           pose.y += (250 - pose.y) * u;
         }
+        if (pose && review) visitMonitor(pose, review, !!swapped);
         referee.update(pose, t, jump ? 0 : dt, jump, !!swapped);
         const { group } = referee.rig;
         if (group.visible)
@@ -1446,7 +1572,32 @@ export function createGoalScene(
         );
       camPos.lerp(target.pos, k);
       const pan = live && !jump && !cameraCut && mode === "broadcast" ? 1 - Math.exp(-dt * 6.7) : k;
-      camLook.lerp(target.look, pan);
+      // Yakın sıradaki bayraklar ve seyirciler görüşü kapatmasın. Diğer açılarda geri al.
+      const nearPlane = mode === "stand" ? 6.5 : 0.1;
+      if (camera.near !== nearPlane) {
+        camera.near = nearPlane;
+        camera.updateProjectionMatrix();
+      }
+      const benchView = mode === "homeBench" || mode === "awayBench";
+      if (benchView || mode === "stand") {
+        const trackedBall = ball.mesh.position;
+        const distance = Math.hypot(trackedBall.x - camPos.x, trackedBall.z - camPos.z);
+        target.look.set(trackedBall.x, Math.max(0.85, trackedBall.y), Math.max(-34, trackedBall.z));
+        if (benchView) {
+          // Uzak ceza alanında topu ve kaleyi birlikte çerçevele.
+          const weight =
+            THREE.MathUtils.smoothstep(Math.abs(trackedBall.x), 30, 44) *
+            THREE.MathUtils.smoothstep(distance, 40, 59);
+          target.look.x +=
+            ((Math.sign(trackedBall.x) * PITCH_L) / 2 - target.look.x) * 0.25 * weight;
+          target.look.z *= 1 - 0.15 * weight;
+        }
+        // Yakından geçen paslarda bakış gecikmesini azalt.
+        camLook.lerp(
+          target.look,
+          jump || cameraCut ? 1 : 1 - Math.exp(-dt * (8 + 90 / Math.max(3, distance))),
+        );
+      } else camLook.lerp(target.look, pan);
       // Uzun topta kamera yukarı bakar: geniş telefon ekranında da top kadrajdan çıkmaz.
       if (live && mode === "broadcast" && !shot) {
         const half = THREE.MathUtils.degToRad(broadcastFov(camera.aspect) * 0.9) * 0.5;
@@ -1471,7 +1622,22 @@ export function createGoalScene(
             : mode === "behindGoal"
               ? THREE.MathUtils.lerp(BASE_FOV, 24, party)
               : BASE_FOV;
-      if (moment > 0) {
+      if (benchView || mode === "stand") {
+        const distance = camPos.distanceTo(camLook);
+        const lens =
+          mode === "stand"
+            ? 38 - 12 * THREE.MathUtils.smoothstep(distance, 22, 84)
+            : 48 -
+              29 * THREE.MathUtils.smoothstep(distance, 5, 60) -
+              8 * THREE.MathUtils.smoothstep(distance, 36, 62);
+        const degrees = Math.min(
+          88,
+          lens * Math.max(1, Math.sqrt(1.65 / Math.max(0.35, camera.aspect))),
+        );
+        camera.fov += (degrees - camera.fov) * k;
+        camera.updateProjectionMatrix();
+        aim.copy(camLook);
+      } else if (moment > 0) {
         const keeper = (["home", "away"] as const)
           .map((side) => teams[side][0]!.group.position)
           .find((p) => p.x * ball.mesh.position.x > 0 && Math.abs(p.x) > 40);
@@ -1495,11 +1661,22 @@ export function createGoalScene(
         camera.updateProjectionMatrix();
       }
       camera.position.copy(camPos);
+      if (showing) {
+        camera.position.set(-8.7, 2.15, -32.4);
+        aim.set(-4.97, 1.18, -36.38);
+        camera.fov = Math.min(72, 32 * Math.max(1, 1.45 / camera.aspect));
+        camera.updateProjectionMatrix();
+      }
       // Ağı patlatan golde kamera bir an sarsılır.
       const thump = hit && hit.age > 0.08 ? Math.max(hit.force - 0.55, hit.frame ? 0.25 : 0) : 0;
       if (thump > 0 && live)
         aim.y += 0.55 * thump * Math.sin((hit!.age - 0.08) * 26) * Math.exp(-4 * (hit!.age - 0.08));
       camera.lookAt(aim);
+      if (review && movement) {
+        monitor ??= reviewMonitor(scene);
+        monitor.group.visible = true;
+        monitor.update(review, camera, movement.frames, movement.interval, !!showing);
+      }
       sky?.position.copy(camera.position);
       {
         // Animasyon saati ilerler. Kamera dışında kalan iskeletleri GPU'ya göndermeyiz.
@@ -1584,6 +1761,8 @@ export function createGoalScene(
           }
         }
       });
+      release(opts.home.sponsorMap);
+      release(opts.away.sponsorMap);
       weather.dispose();
       for (const rig of Object.values(mascots)) rig.dispose();
       above?.dispose();

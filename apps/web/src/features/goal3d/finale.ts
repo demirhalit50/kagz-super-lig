@@ -7,7 +7,7 @@ import {
   type PositionFrame,
   type Side,
 } from "@kagz/shared";
-import { sidesSwapped } from "../match/replay";
+import { lineupsAt, sidesSwapped } from "../match/replay";
 import { fansCheer } from "./cheer";
 import type { ClipAction } from "./clip";
 import { toWorld } from "./clip";
@@ -17,7 +17,7 @@ import type { Hold } from "./staging";
 /**
  * Maç sonu (Burak, 2026-12-22): kayıt son düdükte biter. Görüntü `FINALE_SECONDS` boyunca sürer:
  * kazanan sevinir, kaybedenlerin bir kısmı çöker; yakındaki rakipler tokalaşır; kazanan takım
- * kendi taraftarının önüne koşup kutlar. Beraberlikte yalnızca tokalaşma vardır. Skor ve kayıt
+ * kendi taraftarının önüne koşup kutlar. Her iki takım kendi tribününü selamlar. Skor ve kayıt
  * değişmez. Desimetre ve maç saniyesi (oynatma 3 kat hızlı).
  */
 export const FINALE_SECONDS = 54;
@@ -53,6 +53,7 @@ export interface Finale {
   /** Tokalaşan ilk çiftin ortası, çöken bir oyuncu, taraftarın önündeki yer. */
   greet?: { x: number; y: number; from: number; until: number };
   down?: { side: Side; slot: number };
+  visitors?: Finale["fans"];
   fans?: { x: number; y: number; from: number; slots: { slot: number; at: number }[]; side: Side };
 }
 
@@ -70,10 +71,11 @@ export function planFinale(
   const t = over.t;
   const score = { home: 0, away: 0 };
   const sent = { home: new Set<number>(), away: new Set<number>() };
+  const active = lineupsAt(lineups, events as MatchEvent[], events.length) ?? lineups;
   for (const e of events) {
     if (e.type === "goal" && e.side) score[e.side]++;
     if (e.type === "redCard" && e.side) {
-      const slot = lineups[e.side].find((p) => p.playerId === e.playerId)?.slot;
+      const slot = active[e.side].find((p) => p.playerId === e.playerId)?.slot;
       if (slot !== undefined) sent[e.side].add(slot);
     }
   }
@@ -180,136 +182,155 @@ export function planFinale(
   }
 
   const finale: Finale = { t, winner, moods, ...(greet ? { greet } : {}) };
-  if (!winner) return { finale, holds };
-
-  // Kaybeden: tokalaşmayanların üçü çöker, kalanlar başı önde bekler.
-  const crushed = on(second).filter((k) => !chosen.some((p) => p.b === k));
-  crushed.forEach((slot, n) => {
-    const [x, y] = at(second, slot);
-    const kneel = n % 2 === 0 && n < 8;
-    moods.push({
-      side: second,
-      slot,
-      from: t + 0.8 + 0.4 * n,
-      until: t + FINALE_SECONDS + 5,
-      kind: kneel ? "kneel" : "regret",
-      x,
-      y: y + front,
-    });
-    holds.push({
-      side: second,
-      slot,
-      start: t,
-      from: t + 0.5,
-      until: t + FINALE_SECONDS + 5,
-      end: t + FINALE_SECONDS + 6,
-      x,
-      y,
-      dx: 0,
-      dy: 0,
-      slideX: 0,
-      slideY: 0,
-    });
-    // Kaleci tek başına değil, sahadaki biri gösterilir.
-    if (kneel && (!finale.down || !finale.down.slot)) finale.down = { side: second, slot };
-  });
-  for (const p of chosen)
-    moods.push({
-      side: second,
-      slot: p.b,
-      from: met.get(p.a)! + 0.6,
-      until: t + FINALE_SECONDS + 5,
-      kind: "regret",
-      x: p.x,
-      y: p.y + front,
-    });
-
-  // Kazanan: önce olduğu yerde kollar havada, sonra kendi taraftarının önüne.
-  // Ev sahibinin taraftarı dünyada hep -x kale arkasında (stands.ts).
-  const left = (winner === "home") !== swapped;
-  const x = left ? FANS : PITCH_LENGTH - FANS;
-  const team = on(winner).sort((a, b) => at(winner, a)[1] - at(winner, b)[1]);
-  const slots = team.map((slot, n) => {
-    const y = PITCH_WIDTH / 2 + (n - (team.length - 1) / 2) * 13;
-    const leave = (met.get(slot) ?? t + 6 + (n % 3) * 0.5) + 0.3;
-    if (!met.has(slot)) {
-      const [px, py] = at(winner, slot);
+  if (winner) {
+    // Kaybeden: tokalaşmayanların üçü çöker, kalanlar başı önde bekler.
+    const crushed = on(second).filter((k) => !chosen.some((p) => p.b === k));
+    crushed.forEach((slot, n) => {
+      const [x, y] = at(second, slot);
+      const kneel = n % 2 === 0 && n < 8;
       moods.push({
-        side: winner,
+        side: second,
         slot,
-        from: t + 0.3 + 0.25 * (n % 4),
-        until: leave,
-        kind: "raise",
-        x: px,
-        y: py + front,
+        from: t + 0.8 + 0.4 * n,
+        until: t + FINALE_SECONDS + 5,
+        kind: kneel ? "kneel" : "regret",
+        x,
+        y: y + front,
       });
-    }
-    const there = go(
-      winner,
-      slot,
-      x + (n % 2 ? 6 : 0) * (left ? 1 : -1),
-      y,
-      leave,
-      RUN,
-      t + FINALE_SECONDS + 5,
-      t + FINALE_SECONDS + 6,
-    );
-    return { slot, at: there };
-  });
-  // Kaybeden kaleci o kaledeyse kutlamanın içinde kalmaz: ceza sahası dışına yürür.
-  const keeper = at(second, 0);
-  if (Math.abs(keeper[0] - x) < 130) {
-    const own = holds.find((h) => h.side === second && h.slot === 0);
-    if (own) own.until = t + 9;
-    for (const m of moods)
-      if (m.side === second && m.slot === 0) {
-        m.kind = "regret";
-        m.from = t + 1;
-      }
-    go(
-      second,
-      0,
-      left ? 225 : PITCH_LENGTH - 225,
-      180,
-      t + 9,
-      34,
-      t + FINALE_SECONDS + 5,
-      t + FINALE_SECONDS + 6,
-    );
+      holds.push({
+        side: second,
+        slot,
+        start: t,
+        from: t + 0.5,
+        until: t + FINALE_SECONDS + 5,
+        end: t + FINALE_SECONDS + 6,
+        x,
+        y,
+        dx: 0,
+        dy: 0,
+        slideX: 0,
+        slideY: 0,
+      });
+      // Kaleci tek başına değil, sahadaki biri gösterilir.
+      if (kneel && (!finale.down || !finale.down.slot)) finale.down = { side: second, slot };
+    });
+    for (const p of chosen)
+      moods.push({
+        side: second,
+        slot: p.b,
+        from: met.get(p.a)! + 0.6,
+        until: t + FINALE_SECONDS + 5,
+        kind: "regret",
+        x: p.x,
+        y: p.y + front,
+      });
   }
-  finale.fans = {
-    x,
-    y: PITCH_WIDTH / 2,
-    from: Math.min(
-      t + 36,
-      slots.map((s) => s.at).sort((a, b) => a - b)[Math.floor(slots.length / 2)]!,
-    ),
-    slots,
-    side: winner,
-  };
+  // İki takım ayrı kale arkalarına gider. Tokalaşanlar elini bırakmadan ayrılmaz.
+  function gather(side: Side): Finale["fans"] {
+    const left = (side === "home") !== swapped;
+    const x = left ? FANS : PITCH_LENGTH - FANS;
+    const team = on(side).sort((a, b) => at(side, a)[1] - at(side, b)[1]);
+    if (!team.length) return;
+    const slots = team.map((slot, n) => {
+      const offset = n - (team.length - 1) / 2;
+      const y = PITCH_WIDTH / 2 + offset * 14;
+      const prev = holds.find((h) => h.side === side && h.slot === slot);
+      const shake = moods.find((m) => m.side === side && m.slot === slot && m.kind === "shake");
+      const leave = shake ? shake.until + 0.3 : t + (side === winner ? 6 : 10) + (n % 4) * 0.6;
+      if (prev) prev.until = leave;
+      for (const m of moods)
+        if (m.side === side && m.slot === slot && m.kind !== "shake")
+          m.until = Math.min(m.until, leave);
+      if (!shake && winner === side) {
+        const [px, py] = at(side, slot);
+        moods.push({
+          side,
+          slot,
+          from: t + 0.3 + 0.25 * (n % 4),
+          until: leave,
+          kind: "raise",
+          x: px,
+          y: py + front,
+        });
+      }
+      const depth = offset * offset * 0.56 + (n % 2) * 3;
+      const there = go(
+        side,
+        slot,
+        x + depth * (left ? 1 : -1),
+        y,
+        leave,
+        side === winner ? RUN : 62,
+        t + FINALE_SECONDS + 5,
+        t + FINALE_SECONDS + 6,
+      );
+      return { slot, at: there };
+    });
+    return {
+      side,
+      x,
+      y: PITCH_WIDTH / 2,
+      slots,
+      from: Math.min(
+        t + 36,
+        Math.max(
+          t + 26,
+          slots.map((s) => s.at).sort((a, b) => a - b)[Math.floor(slots.length / 2)]!,
+        ),
+      ),
+    };
+  }
+  const primary = gather(first),
+    other = gather(second);
+  if (primary) finale.fans = primary;
+  if (other) finale.visitors = other;
   return { finale, holds };
 }
 
-/** Taraftarın önünde kutlama hareketleri. */
 export function finaleActions(finale: Finale | null, start: number, end: number): ClipAction[] {
-  const fans = finale?.fans;
-  if (!finale || !fans || end < fans.from - 20) return [];
+  if (!finale || end < finale.t) return [];
   const out: ClipAction[] = [];
-  const duration = 4.6 * SLOW;
-  const far = toWorld(fans.x < PITCH_LENGTH / 2 ? -200 : PITCH_LENGTH + 200, fans.y);
-  for (const s of fans.slots)
-    for (let k = 0, t = s.at - 0.3; t < finale.t + FINALE_SECONDS + 4; k++, t += duration)
-      if (t < end && t + duration > start)
-        out.push({
-          t,
-          side: fans.side,
-          slot: s.slot,
-          kind: "celebrate",
-          variant: s.slot + k,
-          cheer: fansCheer(s.slot + 2 * k),
-          duration,
-          toward: { x: far[0], z: far[1] },
-        });
+  for (const fans of [finale.fans, finale.visitors]) {
+    if (!fans) continue;
+    const far = toWorld(fans.x < PITCH_LENGTH / 2 ? -200 : PITCH_LENGTH + 200, fans.y);
+    const win = finale.winner === fans.side;
+    const loss = finale.winner !== null && !win;
+    for (const [n, s] of fans.slots.entries()) {
+      const salute = finale.t + 40 + Math.abs(n - (fans.slots.length - 1) / 2) * 0.33;
+      let t = s.at;
+      for (let k = 0; t < finale.t + FINALE_SECONDS + 1; k++) {
+        const last = t >= salute;
+        const duration = last
+          ? FINALE_SECONDS + finale.t + 2 - t
+          : Math.min(4.6 * SLOW, salute - t);
+        if (duration > 0.6 && t < end && t + duration > start)
+          out.push({
+            t,
+            side: fans.side,
+            slot: s.slot,
+            kind: "celebrate",
+            variant: s.slot + k,
+            cheer: last
+              ? loss
+                ? "thanks"
+                : n % 3 === 1
+                  ? "wave"
+                  : "thanks"
+              : win
+                ? fansCheer(s.slot + 2 * k)
+                : loss
+                  ? "thanks"
+                  : (n + k) % 2
+                    ? "wave"
+                    : "clap",
+            duration,
+            toward: { x: far[0], z: far[1] },
+          });
+        if (last) break;
+        t += duration;
+      }
+    }
+  }
   return out;
 }
 

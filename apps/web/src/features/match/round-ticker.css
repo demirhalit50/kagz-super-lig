@@ -1,0 +1,246 @@
+.kr-board {
+  position: absolute;
+  top: 3rem;
+  left: 0.5rem;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  max-height: calc(100% - 3.6rem);
+  width: min(355px, calc(100% - 1rem));
+  font:
+    600 12px/1.25 system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: white;
+  pointer-events: none;
+  --mint: #59f3cb;
+  --sky: #89dbff;
+}
+.kr-board > * {
+  background: #08172bf5;
+  border-radius: 11px;
+  box-shadow:
+    0 4px 18px #00102540,
+    inset 0 0 0 1px #ffffff25;
+  pointer-events: auto;
+}
+.kr-board button {
+  cursor: pointer;
+  color: inherit;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border: 0;
+  background: none;
+  min-height: 38px;
+  padding: 0 10px;
+  font: inherit;
+}
+.kr-board button:focus-visible {
+  outline: 2px solid var(--sky);
+  outline-offset: -3px;
+}
+.kr-board button:hover {
+  background: #ffffff12;
+}
+.kr-board svg,
+.kr-board b {
+  flex-shrink: 0;
+}
+.kr-tools,
+.kr-flash {
+  display: flex;
+  align-items: center;
+  flex: none;
+  overflow: hidden;
+}
+.kr-tools b {
+  font-size: 11px;
+  background: #14453f;
+  color: var(--mint);
+  border-radius: 5px;
+  padding: 3px 6px;
+}
+.kr-tools svg:first-child,
+.kr-tools button[aria-pressed="true"],
+.kr-hit {
+  color: var(--mint);
+}
+.kr-tools button + button {
+  border-left: 1px solid #ffffff28;
+}
+.kr-list {
+  width: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.kr-list button {
+  width: 100%;
+  border-bottom: 1px solid #ffffff15;
+}
+.kr-list svg {
+  color: #8696ac;
+}
+.kr-list [aria-pressed="true"] svg,
+.kr-board .kr-pin > svg {
+  color: #ffda70;
+}
+.kr-list button.kr-new {
+  background: #12534c8f;
+  box-shadow: inset 3px 0 var(--mint);
+}
+.kr-line {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  grid-template-columns: 36px 1fr auto 1fr;
+  gap: 7px;
+  align-items: center;
+  text-align: left;
+  min-height: 42px;
+}
+.kr-line span,
+.kr-flash span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kr-line span:first-child {
+  font-size: 11px;
+  color: #b2c2da;
+}
+.kr-line .kr-time:first-child {
+  color: var(--sky);
+}
+.kr-line span:nth-child(2) {
+  text-align: right;
+}
+.kr-line b {
+  font-size: 14px;
+  min-width: 52px;
+  text-align: center;
+  border-radius: 5px;
+  padding: 4px;
+  background: #233954;
+  white-space: nowrap;
+}
+.kr-new b,
+.kr-alert .kr-line b {
+  color: #07192c;
+  background: var(--mint);
+}
+.kr-list small {
+  display: block;
+  padding: 8px 12px;
+  font-size: 10px;
+  color: #bacdde;
+}
+.kr-alert,
+.kr-board .kr-pin {
+  overflow: hidden;
+  width: min(278px, 100%);
+  flex: none;
+}
+.kr-alert:empty {
+  display: none;
+}
+.kr-alert .kr-line {
+  padding: 0 12px;
+}
+.kr-flash {
+  background: var(--mint);
+  color: #061b2b;
+  gap: 8px;
+  padding-left: 12px;
+}
+.kr-flash strong {
+  font-weight: 900;
+  letter-spacing: 1px;
+}
+.kr-flash span {
+  border-left: 1px solid #07304155;
+  padding-left: 8px;
+  flex: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .kr-alert > div {
+    animation: kr-slide 0.23s ease-out;
+  }
+}
+@keyframes kr-slide {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+}
+@media (max-height: 470px), (max-width: 560px) {
+  .kr-board {
+    gap: 3px;
+    font-size: 11px;
+  }
+  .kr-board button,
+  .kr-line {
+    min-height: 33px;
+  }
+  .kr-list small {
+    display: none;
+  }
+  .kr-line {
+    gap: 4px;
+  }
+  .kr-line b {
+    font-size: 12px;
+    min-width: 44px;
+  }
+  .kr-alert {
+    width: min(242px, 100%);
+  }
+}
+.kr-mini {
+  display: none;
+}
+@media (max-width: 560px) {
+  .kr-tools .kr-full,
+  .kr-flash > svg,
+  .kr-pin > svg {
+    display: none;
+  }
+  .kr-tools .kr-mini {
+    display: inline;
+  }
+  .kr-tools button {
+    gap: 4px;
+    padding: 0 6px;
+  }
+  .kr-alert,
+  .kr-board .kr-pin {
+    width: min(46vw, 220px);
+  }
+  .kr-alert .kr-line,
+  .kr-pin .kr-line {
+    grid-template-columns: 23px 1fr auto 1fr;
+    gap: 3px;
+    font-size: 10px;
+  }
+  .kr-alert .kr-line {
+    padding: 0 5px;
+  }
+  .kr-alert .kr-line b,
+  .kr-pin .kr-line b {
+    min-width: 36px;
+    padding: 3px 1px;
+  }
+  .kr-flash {
+    gap: 4px;
+    padding-left: 7px;
+  }
+  .kr-flash span {
+    padding-left: 5px;
+  }
+  .kr-flash button {
+    padding: 0 7px;
+  }
+}

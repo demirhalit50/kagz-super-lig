@@ -1,44 +1,73 @@
 import { formatMatchMinute, type LiveRoundMatch } from "@kagz/shared";
-import { Bell, BellOff, Radio, X } from "lucide-react";
+import { Bell, BellOff, Radio, X, Star, ChevronDown } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useClubs, useLiveRound } from "@/hooks/queries";
+import "./round-ticker.css";
 
-export function newGoals(previous: LiveRoundMatch[], matches: LiveRoundMatch[], watched: string) {
+type Match = LiveRoundMatch;
+type Notice = { match: Match; side: "home" | "away" | null };
+
+export function newGoals(previous: Match[], matches: Match[], watched: string) {
   return matches.filter((m) => {
-    const before = previous.find((x) => x.fixtureId === m.fixtureId);
+    const p = previous.find((x) => x.fixtureId === m.fixtureId);
     return (
+      p &&
       m.fixtureId !== watched &&
       m.phase !== "waiting" &&
-      before &&
-      before.phase !== "finished" &&
-      m.score.home + m.score.away > before.score.home + before.score.away
+      p.phase !== "finished" &&
+      m.score.home >= p.score.home &&
+      m.score.away >= p.score.away &&
+      (m.score.home > p.score.home || m.score.away > p.score.away)
     );
   });
 }
-
-function minute(m: LiveRoundMatch) {
-  return m.phase === "finished" ? "MS" : m.clock ? formatMatchMinute(m.clock) : "–";
+function minute(m: Match) {
+  return m.phase === "waiting"
+    ? "–"
+    : m.phase === "finished"
+      ? "MS"
+      : m.clock
+        ? formatMatchMinute(m.clock)
+        : "–";
 }
+function score(m: Match) {
+  return m.phase === "waiting" ? "–" : m.score.home + " – " + m.score.away;
+}
+const live = (m: Match) => m.phase !== "waiting" && m.phase !== "finished";
 
 export function RoundTicker({ fixtureId, hidden }: { fixtureId: string; hidden: boolean }) {
   const round = useLiveRound(fixtureId, true);
   const clubs = useClubs().data;
   const [open, setOpen] = useState(false);
   const [muted, setMuted] = useState(false);
-  const [queue, setQueue] = useState<LiveRoundMatch[]>([]);
-  const previous = useRef<LiveRoundMatch[]>([]);
+  const [pin, setPin] = useState<string>();
+  const [queue, setQueue] = useState<Notice[]>([]);
+  const previous = useRef<Match[]>([]);
   const matches = round.data?.matches;
   const goal = queue[0];
   useEffect(() => {
     if (!matches) return;
-    const added = newGoals(previous.current, matches, fixtureId);
+    const before = previous.current;
     previous.current = matches;
-    if (!muted && added.length)
-      setQueue((q) => [
-        ...q.filter((a) => !added.some((b) => a.fixtureId === b.fixtureId)),
-        ...added,
-      ]);
-  }, [fixtureId, matches, muted]);
+    const added = newGoals(before, matches, fixtureId).map((match): Notice => {
+      const p = before.find((x) => x.fixtureId === match.fixtureId)!;
+      const h = match.score.home > p.score.home,
+        a = match.score.away > p.score.away;
+      return { match, side: h === a ? null : h ? "home" : "away" };
+    });
+    setQueue((q) => {
+      const keep = q.filter(({ match: m }) =>
+        matches.some(
+          (x) =>
+            x.fixtureId === m.fixtureId &&
+            x.score.home === m.score.home &&
+            x.score.away === m.score.away,
+        ),
+      );
+      if (muted) return q.length ? [] : q;
+      return !added.length && keep.length === q.length ? q : [...keep, ...added];
+    });
+  }, [matches, fixtureId, muted]);
   useEffect(() => {
     if (!goal || hidden) return;
     const id = window.setTimeout(() => setQueue((q) => q.slice(1)), 6000);
@@ -46,41 +75,50 @@ export function RoundTicker({ fixtureId, hidden }: { fixtureId: string; hidden: 
   }, [goal, hidden]);
   const others = matches?.filter((m) => m.fixtureId !== fixtureId);
   if (hidden || !others?.length) return null;
+  const picked = others.find((m) => m.fixtureId === pin);
+  const ordered = [...others].sort(
+    (a, b) => Number(b === picked) - Number(a === picked) || Number(live(b)) - Number(live(a)),
+  );
   const club = (id: string) => clubs?.find((c) => c.id === id);
-  const row = (m: LiveRoundMatch) => {
-    const home = club(m.homeClubId),
-      away = club(m.awayClubId);
+  const name = (id: string) => club(id)?.name ?? club(id)?.shortName ?? "…";
+  const short = (id: string) => club(id)?.shortName ?? name(id);
+  const row = (m: Match, compact: boolean) => {
+    const active = goal?.match.fixtureId === m.fixtureId;
+    const label = compact ? short : name;
     return (
-      <div
-        key={m.fixtureId}
-        className="grid grid-cols-[2.25rem_1fr_auto_1fr] items-center gap-1.5 px-2 py-2 text-xs font-bold tabular-nums"
-        title={home?.name + " – " + away?.name}
-      >
-        <span className="text-cyan-200">{minute(m)}</span>
-        <span className="truncate text-right">{home?.shortName ?? "…"}</span>
-        <b className="rounded bg-white px-2 py-0.5 text-sm text-slate-950">
-          {m.phase === "waiting" ? "–" : m.score.home + " : " + m.score.away}
-        </b>
-        <span className="truncate">{away?.shortName ?? "…"}</span>
-      </div>
+      <span className="kr-line">
+        <span className={live(m) ? "kr-time" : ""}>{minute(m)}</span>
+        <span className={active && goal?.side === "home" ? "kr-hit" : ""}>
+          {label(m.homeClubId)}
+        </span>
+        <b>{score(m)}</b>
+        <span className={active && goal?.side === "away" ? "kr-hit" : ""}>
+          {label(m.awayClubId)}
+        </span>
+      </span>
     );
   };
   return (
-    <div
-      className="absolute top-12 left-2 z-10 flex max-h-[calc(100%-3.5rem)] max-w-[calc(100%-1rem)] flex-col items-start gap-1 overflow-y-auto overscroll-contain text-white"
+    <section
+      aria-label="Diğer maçlar"
+      className="kr-board"
       onKeyDown={(e) => {
-        if (e.key === "Escape") setOpen(false);
+        if (e.key === "Escape" && open) {
+          e.stopPropagation();
+          setOpen(false);
+        }
       }}
     >
-      <div className="flex shrink-0 items-center rounded-lg border border-white/20 bg-[#06172bee] shadow-md">
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-          className="flex min-h-9 items-center gap-2 px-3 text-xs font-semibold"
-        >
-          {open ? <X size={15} /> : <Radio size={15} className="text-cyan-300" />} Diğer maçlar{" "}
-          <span className="text-cyan-200">{others.length}</span>
+      <div className="kr-tools">
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <Radio size={16} />
+          <span className="kr-full">Diğer maçlar</span>
+          <span className="kr-mini">Skorlar</span>
+          <b>
+            {others.filter(live).length}
+            <span className="kr-full"> canlı</span>
+          </b>
+          {open ? <X size={16} /> : <ChevronDown size={16} />}
         </button>
         <button
           type="button"
@@ -90,30 +128,73 @@ export function RoundTicker({ fixtureId, hidden }: { fixtureId: string; hidden: 
             setMuted(!muted);
             setQueue([]);
           }}
-          className="grid size-9 place-items-center border-l border-white/15"
         >
-          {muted ? <BellOff size={15} /> : <Bell size={15} className="text-emerald-300" />}
+          {muted ? <BellOff size={16} /> : <Bell size={16} />}
         </button>
       </div>
-      <div
-        role="status"
-        aria-live="polite"
-        className="w-56 max-w-full shrink-0 overflow-hidden rounded-lg bg-[#071829f5] shadow-lg empty:hidden"
-      >
+      <div role="status" aria-live="polite" aria-atomic="true" className="kr-alert">
         {goal && (
-          <>
-            <div className="flex items-center gap-2 bg-emerald-300 px-2 py-1.5 text-xs font-black text-slate-950">
-              <Radio size={15} /> GOL HABERİ
+          <div key={goal.match.fixtureId + score(goal.match)}>
+            <div className="kr-flash">
+              <Radio size={16} />
+              <strong>GOL</strong>
+              <span>
+                {goal.side
+                  ? name(goal.side === "home" ? goal.match.homeClubId : goal.match.awayClubId)
+                  : "Skor güncellendi"}
+              </span>
+              {queue.length > 1 && <b>+{queue.length - 1}</b>}
+              <button
+                type="button"
+                aria-label="Bildirimi kapat"
+                onClick={() => setQueue((q) => q.slice(1))}
+              >
+                <X size={16} />
+              </button>
             </div>
-            {row(goal)}
-          </>
+            {!open && row(goal.match, true)}
+          </div>
         )}
       </div>
+      {!open && picked && !goal && (
+        <button
+          className="kr-pin"
+          type="button"
+          aria-label="Sabitlenen maçı göster"
+          onClick={() => setOpen(true)}
+        >
+          <Star size={14} fill="currentColor" />
+          {row(picked, true)}
+        </button>
+      )}
       {open && (
-        <div className="w-56 max-w-full shrink-0 divide-y divide-white/10 rounded-lg border border-white/20 bg-[#071829f5] shadow-lg">
-          {others.map(row)}
+        <div className="kr-list">
+          {ordered.map((m) => (
+            <button
+              type="button"
+              key={m.fixtureId}
+              aria-pressed={picked === m}
+              title={name(m.homeClubId) + " – " + name(m.awayClubId)}
+              aria-label={
+                name(m.homeClubId) +
+                " " +
+                score(m) +
+                " " +
+                name(m.awayClubId) +
+                " • " +
+                minute(m) +
+                (picked === m ? " • Sabitlemeyi kaldır" : " • Sabitle")
+              }
+              className={m.fixtureId === goal?.match.fixtureId ? "kr-new" : ""}
+              onClick={() => setPin(picked === m ? undefined : m.fixtureId)}
+            >
+              {row(m, false)}
+              <Star size={15} fill={picked === m ? "currentColor" : "none"} />
+            </button>
+          ))}
+          <small>Bir maçı sabitlemek için satıra dokun.</small>
         </div>
       )}
-    </div>
+    </section>
   );
 }

@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import type { OpeningData } from "./MatchOpening";
 
 /** Yükleme veya WebGL sorunu açılışı bekletmez. O anda gösterilen kadroyu kullan. */
-export function useEntrance(data: OpeningData, active: boolean, paused: boolean) {
+export function useEntrance(data: OpeningData, active: boolean, paused: boolean, warming = false) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [draw, setDraw] = useState<((seconds: number) => void) | null>(null);
+  const [draw, setDraw] = useState<((seconds: number, warming?: boolean) => void) | null>(null);
   const snapshot = useRef(data);
   const elapsed = useRef(0);
   useEffect(() => {
@@ -53,7 +53,7 @@ export function useEntrance(data: OpeningData, active: boolean, paused: boolean)
     const tick = (now: number) => {
       if (!paused) elapsed.current = Math.max(0, now - start);
       try {
-        draw(elapsed.current / 1000);
+        draw(elapsed.current / 1000, warming);
       } catch {
         setDraw(null);
         return;
@@ -62,6 +62,6 @@ export function useEntrance(data: OpeningData, active: boolean, paused: boolean)
     };
     tick(performance.now());
     return () => cancelAnimationFrame(frame);
-  }, [draw, active, paused]);
+  }, [draw, active, paused, warming]);
   return { canvas, ready: !!draw };
 }

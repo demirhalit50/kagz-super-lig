@@ -291,8 +291,15 @@ vec3 portraitColor(){
  float full=max(jawHair*(1.-lip),max(lipHair*(1.-lip),soul));
  float goatee=max(lipHair*(1.-lip),max(soul,jawHair*(1.-smoothstep(.018,.034,x))*(1.-lip)));
  float mask=uBeard>2.5&&uBeard<3.5?goatee:full;
+ if(uBeard>4.5)mask=max(lipHair*(1.-lip),jawHair*.23);
+ else if(uBeard>3.5)mask=max(lipHair,full*(1.-smoothstep(.02,.052,y-.35*x)));
+ float temple=smoothstep(.037,.068,x)*smoothstep(.016,.06,y)*(1.-smoothstep(.063,.102,y));
+ mask=max(mask,temple*jawHair*.84);
+ float cheekPlane=oval(vec2(x-.047,y-.075),vec2(.026,.012))*front;
+ c*=1.+.072*cheekPlane-.085*oval(vec2(x-.044,y-.055),vec2(.024,.014))*front;
+ relief+=.0011*cheekPlane;
  float kil=soft(vec3((x+y*.25)*1500.,y*430.,z*900.));
- float amount=uBeard<.5?.10:uBeard<1.5?.34:uBeard<2.5?.93:uBeard<3.5?.80:.62;
+ float amount=uBeard<.5?.10:uBeard<1.5?.34:uBeard<2.5?.93:uBeard<3.5?.85:uBeard>4.5?.97:.78;
  float grown=smoothstep(.5,.9,amount);
  float cov=mask*mix(amount,clamp(amount*(.62+.76*kil),0.,1.),close);
  // Kısa sakalda kıl dibi deriden mavi-gri görünür.

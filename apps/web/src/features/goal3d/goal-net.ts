@@ -74,6 +74,10 @@ export function catchBall({ at, speed, force = 0 }: Entry) {
     touch = [...at];
   // Sert top arka ağa saplanınca eğimi boyunca yukarı sarar; bir kez, ilk temasta.
   let climb = force > 0 ? 5.2 * force * smoothstep(speed[0], 12, 26) : 0;
+  // İlk temasın yeri sabit kalır. Ağın ikinci dalgası yuvarlanan topu takip etmez.
+  let origin: Vec | undefined;
+  let impact = 0,
+    amplitude = 0;
   const count = SECONDS / STEP;
   const track = new Float32Array((count + 1) * FIELDS);
   for (let n = 0; n <= count; n++) {
@@ -125,6 +129,11 @@ export function catchBall({ at, speed, force = 0 }: Entry) {
     if (climb && pen[0]! > 0.05) {
       v[1] = v[1]! + climb * loose * inner(p[2]!) * (1 - smoothstep(p[1]!, 1, 1.9));
       climb = 0;
+    }
+    if (held && !origin) {
+      origin = [rest[0]!, rest[1]!, rest[2]!];
+      impact = n * STEP;
+      amplitude = Math.min(0.215, 0.037 + 0.006 * Math.hypot(...speed) + force * 0.048);
     }
     if (held) {
       for (let i = 0; i < 3; i++) {
@@ -179,6 +188,22 @@ export function catchBall({ at, speed, force = 0 }: Entry) {
         return pull * fade * (pull * way < 0 ? 0.3 : 1);
       };
       out.set(sway(3, 1), sway(4, 1), sway(5, Math.sign(cz) || 1));
+      if (!origin || t <= impact || t > impact + 2.6 || gap < 0.23 || slack <= 0) return;
+      const dz = q[2] - origin[2];
+      const radius = Math.hypot(q[0] - origin[0], 1.12 * (q[1] - origin[1]), dz);
+      const age = t - impact - radius / 11;
+      if (age <= 0 || age >= 1.85) return;
+      const pulse =
+        amplitude *
+        Math.sin(age * 17) *
+        Math.exp(-age * 2.8 - radius * 0.49) *
+        smoothstep(gap, 0.23, 0.65) *
+        Math.min(1, slack * 3) *
+        (1 - smoothstep(age, 1.3, 1.85)) *
+        (1 - smoothstep(t, SECONDS - 1, SECONDS));
+      out.x += pulse * smoothstep(q[0], 1.3, 1.9);
+      out.y += pulse * smoothstep(q[1], 1.94, 2.35);
+      out.z += pulse * Math.sign(q[2]) * smoothstep(Math.abs(q[2]), 3.24, 3.7);
       // Geriye çekilen arka ağ tavanı da kaldırıp indirir.
       out.y += 0.22 * force * out.x * smoothstep(q[1], cy + 0.35, 2.5);
       return out;

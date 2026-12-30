@@ -107,8 +107,8 @@ export function planReplays(
 export function replayAt(replays: readonly Replay[], t: number) {
   const replay = replays.find((r) => t >= r.from && t < r.until);
   if (!replay) return undefined;
-  // Vuruşa hızlı gelir, topun gidişi en yavaş; sonunda bir an durur.
-  const u = Math.min(1, (t - replay.from) / (replay.until - replay.from) / 0.94);
+  // Her açı kendi süresini kullanır. Son karede saati dondurma.
+  const u = Math.min(1, (t - replay.from) / (replay.until - replay.from));
   return { replay, t: replay.start + (replay.end - replay.start) * u };
 }
 
