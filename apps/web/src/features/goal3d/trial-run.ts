@@ -1,0 +1,124 @@
+import {
+  FRAME_INTERVAL_SECONDS as interval,
+  matchPeriods,
+  matchClock,
+  type MatchLineups,
+} from "@kagz/shared";
+import { trialMatch } from "@/mocks/trial";
+import { loadGoalAssets } from "./assets";
+import { createGoalScene, type RenderState } from "./scene";
+import { describePlay, playFrame } from "./play-track";
+import { motionWindow } from "./motion";
+import type { ClipAction } from "./clip";
+import {
+  eventCountAt,
+  lineupsAt,
+  sentOffIds,
+  mirrorFrame,
+  sidesSwapped,
+  ballCarrier,
+  frameTime,
+} from "../match/replay";
+
+export type TrialMode = "broadcast" | "stand" | "homeBench" | "wide";
+export function frameStats(gaps: number[]) {
+  const sorted = [...gaps].sort((a, b) => a - b);
+  const total = gaps.reduce((a, b) => a + b, 0);
+  return {
+    fps: total ? (1000 * gaps.length) / total : 0,
+    p95: sorted[Math.ceil(sorted.length * 0.95) - 1] ?? 0,
+  };
+}
+
+export async function prepareTrial(canvas: HTMLCanvasElement, closed: () => boolean) {
+  const assets = await loadGoalAssets();
+  if (closed()) return;
+  if (!assets.player) throw Error("3D oyuncu modeli yüklenemedi.");
+  const { frames, events, lineups: initial } = trialMatch();
+  describePlay(frames, events, initial, true);
+  const periods = matchPeriods(events);
+  const goals = events.filter((e) => e.type === "goal");
+  const end = (frames.length - 1) * interval;
+  const actions: ClipAction[] = [];
+  const lowPower =
+    (navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 6) ||
+    (window.matchMedia("(pointer: coarse)").matches && Math.min(innerWidth, innerHeight) <= 768);
+  const scene = createGoalScene(
+    canvas,
+    {
+      home: { primary: "#0957bf", secondary: "#ffffff" },
+      away: { primary: "#f15217", secondary: "#131925" },
+      teamNames: { home: "BOĞAZ", away: "ANADOLU" },
+      continuous: true,
+      lowPower,
+      goalX: 1050,
+      scorer: null,
+      lineup: initial,
+      actions,
+    },
+    assets,
+  );
+  let last = -1,
+    count = -1,
+    previousMode: TrialMode | undefined;
+  let plan: ReturnType<typeof motionWindow> | undefined;
+  let lineups: MatchLineups | null = initial,
+    sentOff: ReadonlySet<string> = new Set();
+  return {
+    end,
+    goals,
+    scene,
+    draw(t: number, mode: TrialMode, jump: boolean) {
+      const swapped = sidesSwapped(t, periods);
+      const snap =
+        jump || last < 0 || t < last || t - last > 0.5 || swapped !== sidesSwapped(last, periods);
+      if (!plan || snap || Math.floor(last) !== Math.floor(t)) {
+        plan = motionWindow(events, initial, frames, interval, Math.floor(t), swapped);
+        actions.splice(0, actions.length, ...plan.actions);
+      }
+      const next = eventCountAt(events, t);
+      if (next !== count) {
+        count = next;
+        lineups = lineupsAt(initial, events, count);
+        sentOff = sentOffIds(events, count);
+      }
+      const f = playFrame(frames, frameTime(t, periods, interval), interval);
+      if (!f) throw Error("Maç karesi bulunamadı.");
+      const frame = plan.cover(swapped ? mirrorFrame(f) : f, t, swapped);
+      const scored = goals.filter((e) => e.t <= t);
+      const goal = scored.at(-1);
+      const state: RenderState = {
+        frame,
+        t,
+        mode,
+        snap,
+        cameraCut: previousMode !== mode,
+        swapped,
+        contacts: plan.contacts,
+        ballHeight: plan.height(t, frame),
+        movement: { frames, interval, lineups, events, sentOff },
+        live: {
+          lineups,
+          sentOff,
+          carrier: ballCarrier(events, count, lineups),
+          cheerT: goal?.t ?? null,
+          cheerSide: goal?.side ?? null,
+        },
+      };
+      scene.render(state);
+      previousMode = mode;
+      last = t;
+      const home = scored.filter((e) => e.side === "home").length;
+      const clock = matchClock(t, periods);
+      return {
+        home,
+        away: scored.length - home,
+        clock: clock.added
+          ? clock.minute + "+" + clock.added + "′"
+          : Math.floor(clock.seconds / 60) +
+            ":" +
+            String(Math.floor(clock.seconds % 60)).padStart(2, "0"),
+      };
+    },
+  };
+}
