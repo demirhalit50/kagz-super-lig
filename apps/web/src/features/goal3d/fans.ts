@@ -445,8 +445,8 @@ void fanPose(vec3 p,vec3 n){
   // Aynı tribünün küçük grupları farklı anlarda ayağa kalkar.
   vec3 seat=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz;
   float blockPhase=fract(dot(floor(seat.xz/4.),vec2(.373,.717)));
-  float delay=.19*blockPhase+.14*fanHash(35.);
-  float cheer=smoothstep(delay,.39+delay,mix(uCheer.x,uCheer.y,away))*(1.-bench);
+  float delay=.055*blockPhase+.05*fanHash(35.)+.08*min(1.,seat.y/5.);
+  float cheer=smoothstep(delay,.24+delay,mix(uCheer.x,uCheer.y,away))*(1.-bench);
   float glow=mix(uCheer.x,uCheer.y,away);
   float sad=mix(uSad.x,uSad.y,away)*(1.-cheer)*step(.12,fanHash(21.));
   float tense=mix(uTense.x,uTense.y,away)*(1.-bench)*(1.-cheer)*(1.-sad);
@@ -564,7 +564,8 @@ void fanPose(vec3 p,vec3 n){
   float rock=(1.-bench)*(1.-gone)*(.024+.028*tense)*sin(uTime*3.1+blockPhase*6.28+aPhase*.25);
   p.z+=up*rock;
   p.x+=up*joined*.052*sin(uTime*3.4-blockPhase*3.);
-  p.y+=hop*(.8+.35*fanHash(31.))-.44*sit;
+  float surge=abs(sin(uTime*4.6+.32*blockPhase));
+  p.y+=mix(hop*(.8+.35*fanHash(31.)),.29*surge+.065*fanHash(19.),cheer)-.44*sit;
   // İnce bayrak hep sahadan aydınlanır: arkası dönükken kararmasın.
   if(part>8.5) n=vec3(0.,.4,.9);
   fanP=p; fanN=n;

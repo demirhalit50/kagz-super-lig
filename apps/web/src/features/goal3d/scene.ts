@@ -80,6 +80,7 @@ export const CAMERA_MODES = ["broadcast", "behindGoal", "shooter", "player", "cl
 export type CameraMode = (typeof CAMERA_MODES)[number];
 
 export interface SceneOptions {
+  derby?: boolean;
   continuous?: boolean;
   teamNames?: { home?: string; away?: string };
   lowPower?: boolean;
@@ -256,12 +257,12 @@ export function createGoalScene(
     scene.background = new THREE.Color(0x0b1220);
     scene.fog = new THREE.Fog(0x0b1220, 90, 180);
   }
-  const hemi = new THREE.HemisphereLight(0xe2f4ff, 0xb6b7a9, envMap ? 0.94 : 1.72);
+  const hemi = new THREE.HemisphereLight(0xd5e9ff, 0xb5b9a3, envMap ? 0.83 : 1.38);
   scene.add(hemi);
-  const rim = new THREE.DirectionalLight(0xe1f4ff, 1.18);
+  const rim = new THREE.DirectionalLight(0xdaf0ff, 1.46);
   rim.position.set(22, 16, -38);
   scene.add(rim);
-  const sun = new THREE.DirectionalLight(0xfff1db, 2.55);
+  const sun = new THREE.DirectionalLight(0xffe6c4, 2.98);
   sun.shadow.normalBias = 0.017;
   sun.shadow.bias = -0.00022;
   const sunOffset = new THREE.Vector3(-48.5, 50, 33.5);
@@ -336,6 +337,7 @@ export function createGoalScene(
   if (above) scene.add(above.group);
   // Tribün şovu: koreografi, meşale, golde konfeti (crowd-show.ts).
   const show = crowdShow({
+    derby: opts.derby,
     home: opts.home,
     away: opts.away,
     teamNames: opts.teamNames,

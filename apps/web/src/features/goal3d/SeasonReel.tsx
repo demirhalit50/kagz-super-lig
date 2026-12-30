@@ -79,9 +79,18 @@ function Replay({
   );
 }
 
-export function SeasonReel({ winners, clubs }: { winners: GoalOfWeekWinner[]; clubs: Clubs }) {
+export function SeasonReel({
+  winners,
+  clubs,
+  weekly = false,
+}: {
+  weekly?: boolean;
+  winners: GoalOfWeekWinner[];
+  clubs: Clubs;
+}) {
   const [list, setList] = useState<GoalOfWeekWinner[]>([]);
   const [index, setIndex] = useState(0);
+  const [ext, setExt] = useState("");
   const [url, setUrl] = useState("");
   const [message, setMessage] = useState("");
   const recording = useRef<ReturnType<typeof seasonRecorder>>(undefined);
@@ -105,7 +114,7 @@ export function SeasonReel({ winners, clubs }: { winners: GoalOfWeekWinner[]; cl
   if (!winners.length && !list.length) return null;
   function start() {
     const session = ++run.current;
-    const picks = seasonPicks(winners);
+    const picks = weekly ? winners : seasonPicks(winners);
     setList(picks);
     setIndex(0);
     cursor.current = 0;
@@ -118,10 +127,16 @@ export function SeasonReel({ winners, clubs }: { winners: GoalOfWeekWinner[]; cl
       recording.current = undefined;
     };
     try {
-      recording.current = seasonRecorder((url) => {
-        if (session === run.current) setUrl(url);
-        else URL.revokeObjectURL(url);
-      }, unavailable);
+      recording.current = seasonRecorder(
+        (url, extension) => {
+          if (session === run.current) {
+            setExt(extension);
+            setUrl(url);
+          } else URL.revokeObjectURL(url);
+        },
+        unavailable,
+        weekly,
+      );
     } catch {
       unavailable();
     }
@@ -144,7 +159,13 @@ export function SeasonReel({ winners, clubs }: { winners: GoalOfWeekWinner[]; cl
   return (
     <section className="rounded-xl border border-border bg-surface p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-bold">Sezonun en güzel golleri</h2>
+        <h2 className="font-bold">
+          {weekly
+            ? winners.length === 1
+              ? "Tek gol"
+              : winners.length + " gollük özet"
+            : "Sezonun en güzel golleri"}
+        </h2>
         {!current ? (
           <button
             type="button"
@@ -171,43 +192,56 @@ export function SeasonReel({ winners, clubs }: { winners: GoalOfWeekWinner[]; cl
         )}
       </div>
       <p className="text-sm text-muted">
-        Haftanın golü kazananlarından zorluk puanı en yüksek beş gol. Desteklenen tarayıcılarda
-        oynatma bitince sessiz video indirilebilir.
+        {weekly
+          ? "Tamamlanan lig maçlarından otomatik seçki."
+          : "Haftanın golü kazananlarından zorluk puanı en yüksek beş gol."}{" "}
+        Oynatma bitince sessiz video hazır olur. Tarayıcı MP4 desteklemiyorsa WebM kullanılır.
       </p>
       {current && (
         <>
           <div className="my-2 flex justify-between">
             <b>
-              #{list.length - index} · {current.candidate.playerName} · {current.week}. hafta
+              #{weekly ? index + 1 : list.length - index} · {current.candidate.playerName} ·{" "}
+              {current.week}. hafta
             </b>
             <button type="button" onClick={() => next(true)}>
               Atla
             </button>
           </div>
-          <Replay
-            key={current.candidate.id}
-            winner={current}
-            clubs={clubs}
-            next={next}
-            pause={() => recording.current?.pause()}
-            frame={(canvas) => {
-              if (cursor.current !== index) return;
-              try {
-                recording.current?.frame(canvas, current, list.length - index);
-              } catch {
-                run.current++;
-                recording.current?.stop(true);
-                recording.current = undefined;
-                setMessage("Kayıt kesildi. Gösterim sürüyor.");
-              }
-            }}
-          />
+          <div className="aspect-video min-h-64">
+            <Replay
+              key={current.candidate.id}
+              winner={current}
+              clubs={clubs}
+              next={next}
+              pause={() => recording.current?.pause()}
+              frame={(canvas) => {
+                if (cursor.current !== index) return;
+                try {
+                  recording.current?.frame(
+                    canvas,
+                    current,
+                    weekly ? index + 1 : list.length - index,
+                  );
+                } catch {
+                  run.current++;
+                  recording.current?.stop(true);
+                  recording.current = undefined;
+                  setMessage("Kayıt kesildi. Gösterim sürüyor.");
+                }
+              }}
+            />
+          </div>
         </>
       )}
       {message && <p role="status">{message}</p>}
       {url && (
-        <a className="font-bold text-teal-400" href={url} download="KAGZ-Sezonun-Golleri.webm">
-          Sezon özetini indir
+        <a
+          className="font-bold text-teal-400"
+          href={url}
+          download={`KAGZ-${weekly ? "Hafta-" + list[0]?.week : "Sezon"}-${list.length === 1 ? list[0]?.candidate.minute + "dk" : "Goller"}.${ext}`}
+        >
+          {ext.toUpperCase()} indir
         </a>
       )}
     </section>

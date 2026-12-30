@@ -414,7 +414,7 @@ export function faceMaterial(
         // Yayın kamerasında arkadan ışık alan yüzler için yumuşak gökyüzü dolgusu.
         float shade=1.-smoothstep(.03,.38,dot(outgoingLight,vec3(.27,.65,.08)));
         float facing=clamp(dot(normal,normalize(vViewPosition)),0.,1.);
-        outgoingLight+=diffuseColor.rgb*shade*(.10+.22*facing)*vec3(.96,.99,1.);
+        outgoingLight+=diffuseColor.rgb*shade*(.15+.30*facing)*vec3(1.,.97,.93);
         float thin=smoothstep(.074,.082,abs(vRest.x))*smoothstep(.05,.062,vRest.y);
         float graze=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),4.);
         outgoingLight+=diffuseColor.rgb*(vec3(.106,.091,.078)+thin*vec3(.16,.035,.02)+graze*(1.-seamShade)*vec3(.16,.15,.15));

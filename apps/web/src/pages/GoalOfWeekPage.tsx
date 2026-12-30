@@ -1,3 +1,4 @@
+import { WeeklyFilm } from "@/features/goal3d/WeeklyFilm";
 import { SeasonReel } from "@/features/goal3d/SeasonReel";
 import {
   GoalOfWeekCard,
@@ -43,6 +44,7 @@ export function GoalOfWeekPage() {
             </p>
           )}
           <HardestShotCard shot={gotw.data?.hardestShot} clubs={byId} />
+          <WeeklyFilm clubs={byId} />
           <SeasonReel winners={gotw.data?.winners ?? []} clubs={byId} />
           <GoalOfWeekWinners winners={gotw.data?.winners ?? []} clubs={byId} />
         </>

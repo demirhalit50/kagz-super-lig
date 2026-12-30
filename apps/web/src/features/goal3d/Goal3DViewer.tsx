@@ -1,3 +1,5 @@
+import { ReplayRibbon } from "./ReplayRibbon";
+import { useDerby } from "./use-derby";
 import { useSponsors } from "@/hooks/queries";
 import { replayStepper } from "./replay-step";
 import type { MatchEvent, MatchLineups, PositionFrame, Side } from "@kagz/shared";
@@ -215,6 +217,7 @@ interface Replay3DViewerProps extends ReplayData {
 function Replay3DViewer(props: Replay3DViewerProps) {
   const { events, frames, frameInterval, clip, goalX, highlight, actions } = props;
   const sponsors = useSponsors();
+  const derby = useDerby(props.homeClubId, props.awayClubId);
   const homeBrand = props.homeClubId ? sponsors.get(props.homeClubId)?.brand : undefined;
   const awayBrand = props.awayClubId ? sponsors.get(props.awayClubId)?.brand : undefined;
   const home = useMemo(
@@ -394,6 +397,7 @@ function Replay3DViewer(props: Replay3DViewerProps) {
           {
             home,
             away,
+            derby,
             goalX,
             scorer: highlight,
             actions: aligned,
@@ -419,6 +423,7 @@ function Replay3DViewer(props: Replay3DViewerProps) {
       sceneRef.current = null;
     };
   }, [
+    derby,
     atmosphere,
     mascots,
     clip,
@@ -456,6 +461,8 @@ function Replay3DViewer(props: Replay3DViewerProps) {
     setPlaying(true);
   };
   const visible = captions.slice(0, shown);
+  const replayGoal =
+    cheerT == null ? undefined : events.find((e) => e.type === "goal" && e.t === cheerT);
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
@@ -464,6 +471,14 @@ function Replay3DViewer(props: Replay3DViewerProps) {
         className="relative min-h-0 flex-1 overflow-hidden rounded-lg border border-border bg-[#0b1220]"
       >
         <canvas ref={canvasRef} className="block size-full" aria-label={label} />
+        {!loading && replayGoal && (
+          <ReplayRibbon
+            goal={replayGoal}
+            events={events}
+            lineups={lineups}
+            angle={slow ? "AĞIR ÇEKİM" : "GOL"}
+          />
+        )}
         {loading && (
           <span className="absolute inset-0 grid place-items-center text-sm text-muted">
             Stadyum hazırlanıyor…

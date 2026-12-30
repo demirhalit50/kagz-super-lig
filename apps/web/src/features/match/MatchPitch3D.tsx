@@ -1,3 +1,5 @@
+import { ReplayRibbon } from "../goal3d/ReplayRibbon";
+import { useDerby } from "../goal3d/use-derby";
 import { useSponsors } from "@/hooks/queries";
 import { interviewFor, TALK_LENGTH } from "../goal3d/interview";
 import { MatchFilm } from "./MatchFilm";
@@ -87,6 +89,7 @@ function SponsoredPitch(props: Props) {
   return (
     <PitchView
       {...props}
+      derby={useDerby(homeClubId, awayClubId)}
       homeBrand={homeClubId ? sponsors.get(homeClubId)?.brand : undefined}
       awayBrand={awayClubId ? sponsors.get(awayClubId)?.brand : undefined}
     />
@@ -94,6 +97,7 @@ function SponsoredPitch(props: Props) {
 }
 
 function PitchView({
+  derby,
   homeBrand,
   awayBrand,
   frame: recorded,
@@ -112,7 +116,7 @@ function PitchView({
   onPick,
   onFail,
   loadingField,
-}: Props & { homeBrand?: string; awayBrand?: string }) {
+}: Props & { derby?: boolean; homeBrand?: string; awayBrand?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<GoalScene | null>(null);
   const [ready, setReady] = useState(false);
@@ -203,6 +207,8 @@ function PitchView({
     actions.current.splice(0, actions.current.length, ...motion.actions);
   }, [motion, screening]);
   const goals = useMemo(() => events.filter((e) => e.type === "goal"), [events]);
+  const replayGoal =
+    replaying?.kind === "goal" ? goals.find((e) => e.t === replaying.goalTime) : undefined;
   const lastGoal = goals[eventCountAt(goals, t) - 1];
   const cheerT = lastGoal?.t ?? null;
   const cheerSide = lastGoal?.side ?? null;
@@ -243,6 +249,7 @@ function PitchView({
         el,
         {
           ...kits,
+          derby,
           teamNames: { home: homeName, away: awayName },
           lineup: currentLineup.current ?? undefined,
           lowPower,
@@ -279,7 +286,7 @@ function PitchView({
       scene.current = null;
       last.current = null;
     };
-  }, [kits, onFail, homeName, awayName, atmosphere, mascots]);
+  }, [kits, derby, onFail, homeName, awayName, atmosphere, mascots]);
   const [sizeVersion, redraw] = useState(0);
   useLayoutEffect(() => {
     if (!scene.current || !ready || screening) return;
@@ -423,7 +430,15 @@ function PitchView({
             replaying.goalTime !== undefined && (
               <GoalMap events={events} goalTime={replaying.goalTime} />
             )}
-          {again && (
+          {again && replayGoal && (
+            <ReplayRibbon
+              goal={replayGoal}
+              events={events}
+              lineups={initial}
+              angle={replaying?.angle === "behind" ? "KALE ARKASI" : "VURUŞ"}
+            />
+          )}
+          {again && !replayGoal && (
             <div
               role="status"
               className="absolute top-3 left-3 flex items-center gap-2 rounded-lg bg-red-600 px-3 py-1.5 text-sm font-bold shadow-md"

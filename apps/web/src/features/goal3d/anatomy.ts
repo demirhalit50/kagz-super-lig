@@ -88,7 +88,9 @@ vec3 sculpt(vec3 p){
    // Deltoid ve dirsek arasında kolun en kalın yeri, bileğe doğru incelme.
    float biceps=smoothstep(.265,.345,x)*(1.-smoothstep(.35,.43,x));
    float triceps=smoothstep(.28,.36,x)*(1.-smoothstep(.365,.441,x));
-   muscle+=.108*biceps-.16*wrist+.041*forearm;
+   float delt=smoothstep(.14,.21,x)*(1.-smoothstep(.22,.32,x));
+   muscle+=.19*biceps-.2*wrist+.09*forearm+.12*delt;
+   p.y+=.009*delt*smoothstep(1.44,1.52,y);
    p.z-=.009*triceps*(1.-smoothstep(-.09,-.045,p.z));
    p.y+=.006*biceps*smoothstep(1.43,1.5,y);
    p.z+=.005*biceps;
@@ -106,7 +108,11 @@ vec3 sculpt(vec3 p){
  p.y+=.005*smoothstep(1.48,1.54,y)*smoothstep(.065,.104,x)*(1.-smoothstep(.108,.212,x));
  // Göğüs ve kanat sırtı: paket model süper kahraman kalıbında, futbolcu daha ince.
  float chest=(1.-smoothstep(.2,.26,x))*smoothstep(1.16,1.26,y)*(1.-smoothstep(1.40,1.47,y));
- p.x*=1.-.026*chest;
+ float waist=smoothstep(.94,1.08,y)*(1.-smoothstep(1.1,1.28,y));
+ p.x*=1.+.065*chest-.052*waist;
+ float pec=1.-smoothstep(.02,.112,abs(x-.092));
+ p.z+=chest*(.006+.016*pec)*smoothstep(.015,.088,p.z);
+ p.z-=.009*chest*(1.-smoothstep(-.1,-.02,p.z));
  p.z-=max(p.z-.01,0.)*.085*chest;
  // Etek belin altına iner, kumaş kaburgadan kalçaya düz dökülür.
  p.y-=shirtDrop(y);
@@ -116,7 +122,7 @@ vec3 sculpt(vec3 p){
    // Kalıp vücut tipiyle değişir; etek şorttan dar olamaz.
    vec2 cut=vec2(.9*mix(uFrame.y,uFrame.x,smoothstep(1.05,1.36,p.y)),.8*uFrame.y+.5*uShape.z);
    cut=max(cut,vec2(-.1*smoothstep(.98,1.14,p.y)));
-   mould*=vec3(1.+cut.x,vec2(1.+cut.y));
+   mould*=vec3(1.+cut.x+.056*chest-.045*waist,1.+cut.y+.10*chest,1.+cut.y+.04*chest);
    // Kalın bacakta şort da genişler; etek onun dışında kalır.
    mould+=.09*max(uFrame.w,0.)*(1.-smoothstep(.9,1.1,p.y));
    vec2 q=vec2(p.x/mould.x,(p.z-SPINE)/(p.z>SPINE?mould.y:mould.z));

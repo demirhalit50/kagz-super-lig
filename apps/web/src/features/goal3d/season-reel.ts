@@ -20,15 +20,22 @@ export function seasonPicks(winners: readonly GoalOfWeekWinner[]) {
 }
 
 // Sadece WebGL görüntüsü. Ses, gol müziği ve uygulama dışı ekranlar kayda girmez.
-export function seasonRecorder(done: (url: string) => void, fail: () => void) {
+export function seasonRecorder(
+  done: (url: string, extension: string) => void,
+  fail: () => void,
+  weekly = false,
+) {
   const canvas = document.createElement("canvas");
   canvas.width = 1280;
   canvas.height = 720;
   const c = canvas.getContext("2d");
   if (!c || !canvas.captureStream || typeof MediaRecorder === "undefined") return;
-  const mime = ["video/webm;codecs=vp8", "video/webm"].find((v) =>
-    MediaRecorder.isTypeSupported(v),
-  );
+  const mime = [
+    "video/mp4;codecs=avc1.42E01F",
+    "video/mp4",
+    "video/webm;codecs=vp8",
+    "video/webm",
+  ].find((v) => MediaRecorder.isTypeSupported(v));
   if (!mime) return;
   const stream = canvas.captureStream(30);
   const release = () => stream.getTracks().forEach((t) => t.stop());
@@ -52,8 +59,13 @@ export function seasonRecorder(done: (url: string) => void, fail: () => void) {
   recorder.onstop = () => {
     release();
     if (cancelled) return;
-    if (pieces.length) done(URL.createObjectURL(new Blob(pieces, { type: "video/webm" })));
-    else fail();
+    if (pieces.length) {
+      const format = recorder.mimeType || mime;
+      done(
+        URL.createObjectURL(new Blob(pieces, { type: format })),
+        format.startsWith("video/mp4") ? "mp4" : "webm",
+      );
+    } else fail();
   };
   return {
     frame(source: HTMLCanvasElement, w: GoalOfWeekWinner, rank: number) {
@@ -72,10 +84,18 @@ export function seasonRecorder(done: (url: string) => void, fail: () => void) {
       c.fillRect(36, 594, 85, 88);
       c.fillStyle = "#041427";
       c.font = "bold 38px Arial";
-      c.fillText("#" + rank, 54, 652);
+      c.fillText("#" + rank, 46, 652, 66);
       c.fillStyle = "#6af0cf";
       c.font = "bold 19px Arial";
-      c.fillText("KAGZ    /    SEZONUN GOLLERİ      •      " + w.week + ". HAFTA", 142, 625);
+      c.fillText(
+        (weekly
+          ? "KAGZ    /    HAFTANIN GOLLERİ      •      "
+          : "KAGZ    /    SEZONUN GOLLERİ      •      ") +
+          w.week +
+          ". HAFTA",
+        142,
+        625,
+      );
       c.fillStyle = "white";
       c.font = "bold 29px Arial";
       const g = w.candidate;

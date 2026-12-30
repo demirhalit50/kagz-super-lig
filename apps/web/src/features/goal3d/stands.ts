@@ -138,6 +138,7 @@ export function crowdSeats(endGap = END_GAP): Seat[] {
       for (let i = 0; i < n; i++) {
         if (i % AISLE === 0 || hash(i, r, si + 7) >= OCCUPANCY) continue;
         const along = (i - SEATS + 0.5) * SEAT_SPACING;
+        if (side === "east" && Math.abs(along) > 29.5) continue;
         if (Math.abs(along) > rowLength(f.length, r) / 2 - 0.4) continue;
         const [x, z] = f.at(along, out);
         seats.push({
@@ -148,8 +149,8 @@ export function crowdSeats(endGap = END_GAP): Seat[] {
           yaw: f.yaw + (hash(i, r, si + 31) - 0.5) * 0.6,
           fan: fanOf(side),
           phase: hash(i, r, si + 53) * Math.PI * 2,
-          // Yan tribünlerde bir kısmı oturarak izler, kale arkası hep ayakta.
-          sit: f.horizontal && hash(i, r, si + 71) < 0.2 ? 1 : 0,
+          // Kale arkasında maraton tribününe göre daha fazla ayakta seyirci.
+          sit: hash(i, r, si + 71) < (f.horizontal ? 0.82 : 0.53) ? 1 : 0,
         });
       }
     }
