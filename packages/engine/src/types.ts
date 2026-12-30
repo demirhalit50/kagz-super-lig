@@ -102,6 +102,8 @@ export interface TeamStaff {
 export interface EngineConfig {
   /** Kilitlenen maç girdisiyle taşınır. Eski canlı maçlar eski karar yolunda kalır. */
   tacticalMovement?: boolean;
+  /** Yalnızca kurgusal taslak maçta açık koridor ve bitiriş kararları. */
+  trialFinishing?: boolean;
   /**
    * Ev sahibi avantajı. Topa sahip takımın başarı oranları ev sahibi hücumda (1 + 4·değer),
    * deplasman hücumda (1 − 4·değer) ile çarpılır. 0,015 ≈ %50'lik bir olasılıkta ±1,5 puan.

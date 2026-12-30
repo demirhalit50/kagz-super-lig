@@ -1,5 +1,5 @@
 import { approachDepth, finishSide } from "./finish-plan";
-import { decide } from "./pitch-reading";
+import { decide, advanceOutlet } from "./pitch-reading";
 import {
   adaptChoices,
   adjustLanes,
@@ -885,6 +885,7 @@ function pass(c: MatchContext, recycle = false): void {
       band: c.lab ? supportBand(c, band as Band) : (band as Band),
       lane: pickLane(c, from.lane, true),
     };
+    if (c.lab && c.cfg.trialFinishing) to = advanceOutlet(c, to);
   }
 
   const pressing = pressingOn(c);
