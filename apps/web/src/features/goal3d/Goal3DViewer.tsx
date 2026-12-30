@@ -1,4 +1,4 @@
-import { openMatchGL } from "./display";
+import { openMatchGL, watchMatchSize } from "./display";
 import { trialBoard } from "./trial-board";
 import { useSponsors } from "@/hooks/queries";
 import { replayStepper } from "./replay-step";
@@ -333,7 +333,7 @@ function Replay3DViewer(props: Replay3DViewerProps) {
         fail();
       }
     };
-    const ro = new ResizeObserver(resize);
+    let unwatch: (() => void) | undefined;
 
     const draw = (now: number) => {
       const s = sceneRef.current;
@@ -426,7 +426,7 @@ function Replay3DViewer(props: Replay3DViewerProps) {
       window.clearTimeout(timer);
       live.current.snap = true;
       resize();
-      ro.observe(box);
+      unwatch = watchMatchSize(box, resize);
       setLoading(false);
       raf = requestAnimationFrame(draw);
     }
@@ -439,7 +439,7 @@ function Replay3DViewer(props: Replay3DViewerProps) {
       canvas.removeEventListener("webglcontextlost", fail);
       document.removeEventListener("visibilitychange", visibility);
       cancelAnimationFrame(raf);
-      ro.disconnect();
+      unwatch?.();
       sceneRef.current?.dispose();
       sceneRef.current = null;
     };
@@ -474,7 +474,7 @@ function Replay3DViewer(props: Replay3DViewerProps) {
   if (failed) {
     return (
       <p role="alert" className="rounded-lg border border-border p-3 text-sm text-muted">
-        Görüntü açılamadı. {fallback}{" "}
+        Tarayıcı 3D çizemiyor ve uyumlu yayın açılamadı. {fallback}{" "}
         <Button size="sm" onClick={retry}>
           Yeniden dene
         </Button>

@@ -10,3 +10,14 @@ export function openMatchGL(canvas: HTMLCanvasElement, antialias: boolean) {
   }
   return false;
 }
+
+/** Eski web görünümlerinde de ilk çizimi ve pencere boyutu değişimini koru. */
+export function watchMatchSize(element: HTMLElement, resize: () => void) {
+  if (typeof ResizeObserver !== "undefined") {
+    const observer = new ResizeObserver(resize);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }
+  window.addEventListener("resize", resize);
+  return () => window.removeEventListener("resize", resize);
+}

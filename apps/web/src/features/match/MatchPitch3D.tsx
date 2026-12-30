@@ -1,4 +1,4 @@
-import { openMatchGL } from "../goal3d/display";
+import { openMatchGL, watchMatchSize } from "../goal3d/display";
 import { trialBoard } from "../goal3d/trial-board";
 import { useSponsors } from "@/hooks/queries";
 import { interviewFor, TALK_LENGTH } from "../goal3d/interview";
@@ -213,7 +213,7 @@ function PitchView({
   useEffect(() => {
     const el = canvas.current!;
     let closed = false;
-    let observer: ResizeObserver | undefined;
+    let unwatch: (() => void) | undefined;
     setReady(false);
     const fail = () => {
       if (closed) return;
@@ -236,8 +236,7 @@ function PitchView({
         last.current = null;
         redraw((n) => n + 1);
       };
-      observer = new ResizeObserver(resize);
-      observer.observe(el);
+      unwatch = watchMatchSize(el, resize);
       resize();
       window.clearTimeout(timer);
       setHasModel(model);
@@ -300,7 +299,7 @@ function PitchView({
       closed = true;
       window.clearTimeout(timer);
       el.removeEventListener("webglcontextlost", fail);
-      observer?.disconnect();
+      unwatch?.();
       scene.current?.dispose();
       mounted.current = null;
       scene.current = null;

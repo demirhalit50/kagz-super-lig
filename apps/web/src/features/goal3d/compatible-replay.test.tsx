@@ -37,13 +37,7 @@ it("WebGL kapalıysa özeti durdurmaz, sıradaki ana geçer ve yeni tuvalde 3D'y
   const moments = highlightMoments(events);
   expect(moments.length).toBeGreaterThan(1);
   const context = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
-  vi.stubGlobal(
-    "ResizeObserver",
-    class {
-      observe() {}
-      disconnect() {}
-    },
-  );
+  vi.stubGlobal("ResizeObserver", undefined);
   const home = { primary: "#123455", secondary: "#ffffff" },
     away = { primary: "#ab1234", secondary: "#ffffff" };
   render(
@@ -73,4 +67,29 @@ it("WebGL kapalıysa özeti durdurmaz, sıradaki ana geçer ve yeni tuvalde 3D'y
   fireEvent(current, new Event("webglcontextlost"));
   expect(await screen.findByText(/3D’yi yeniden dene/)).toBeInTheDocument();
   expect(screen.getByText(new RegExp("2/" + moments.length))).toBeInTheDocument();
+});
+
+it("iki çizim yolu da kullanılamıyorsa açıklama ve yeniden deneme sunar", async () => {
+  vi.stubGlobal("ResizeObserver", undefined);
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+  vi.mocked(trialBoard).mockImplementationOnce(() => {
+    throw Error("Canvas unavailable");
+  });
+  const fixture = fixtures.find((f) => f.status === "played")!;
+  const { events, lineups } = matchDetail(fixture);
+  const { frames, frameInterval } = matchReplay(fixture);
+  const home = { primary: "#123455", secondary: "#ffffff" },
+    away = { primary: "#ab1234", secondary: "#ffffff" };
+  render(
+    <MemoryRouter>
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { enabled: false } } })}
+      >
+        <Highlights3D {...{ home, away, events, lineups, frames, frameInterval }} />
+      </QueryClientProvider>
+    </MemoryRouter>,
+  );
+  expect(await screen.findByRole("alert")).toHaveTextContent("3D çizemiyor");
+  fireEvent.click(screen.getByRole("button", { name: "Yeniden dene" }));
+  expect(await screen.findByText(/3D’yi yeniden dene/)).toBeInTheDocument();
 });
