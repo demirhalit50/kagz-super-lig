@@ -84,6 +84,19 @@ export function setSkinAtlas(texture: THREE.Texture | null) {
   skinReady.value = 1;
 }
 
+// Kadro ve maç aynı dokuyu paylaşır. Başarısız istek sonraki açılışta yeniden denenir.
+let loadingSkin: Promise<void> | undefined;
+export function ensureSkinAtlas(): Promise<void> {
+  if (skinReady.value) return Promise.resolve();
+  loadingSkin ??= new THREE.TextureLoader()
+    .loadAsync(`${import.meta.env.BASE_URL}3d/skin.webp`)
+    .then(setSkinAtlas)
+    .catch(() => {
+      loadingSkin = undefined;
+    });
+  return loadingSkin;
+}
+
 /** Yüzün boyasına giden değerler (`face-look.ts`); biçim `head-bake.ts`'ten gelir. */
 export function faceUniforms() {
   return {
@@ -195,7 +208,7 @@ vec3 portraitColor(){
  c*=mix(vec3(1.),vec3(.93,.955,.985),lower*(1.-.5*dark)*paint);
  // Kan rengi: yanak, burun ucu, kulak. Çene ve alın daha soluk.
  float socket=oval(vec2(x-.031,y-.101),vec2(.025,.015))*front;
- c*=1.-.14*socket;
+ c*=1.-.20*socket;
  float ridge=oval(vec2(x-.042,y-.081),vec2(.025,.008))*front;
  c*=1.+ridge*vec3(.12,.085,.06);
  float cheek=oval(vec2(x-.044,y-.070),vec2(.021,.017))*front;
@@ -296,7 +309,7 @@ vec3 portraitColor(){
  float temple=smoothstep(.037,.068,x)*smoothstep(.016,.06,y)*(1.-smoothstep(.063,.102,y));
  mask=max(mask,temple*jawHair*.84);
  float cheekPlane=oval(vec2(x-.047,y-.075),vec2(.026,.012))*front;
- c*=1.+.072*cheekPlane-.085*oval(vec2(x-.044,y-.055),vec2(.024,.014))*front;
+ c*=1.+.095*cheekPlane-.12*oval(vec2(x-.044,y-.055),vec2(.024,.014))*front;
  relief+=.0011*cheekPlane;
  float kil=soft(vec3((x+y*.25)*1500.,y*430.,z*900.));
  float amount=uBeard<.5?.10:uBeard<1.5?.34:uBeard<2.5?.93:uBeard<3.5?.85:uBeard>4.5?.97:.78;

@@ -508,6 +508,8 @@ function turn(from: number, to: number, k: number): number {
 }
 
 interface RigOptions {
+  /** Kartta kaleci de kollarını açmadan dik durur. */
+  portrait?: boolean;
   playerId?: string;
   position?: string;
   side: Side;
@@ -641,7 +643,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
     return a;
   };
   const has = (name: string) => gltf.animations.some((a) => a.name === name);
-  const keeper = o.slot === 0;
+  const keeper = o.slot === 0 && !o.portrait;
   // Bekleyiş bağlanma pozundan kurulan duruş (stance.ts): top uzaktayken ağırlık bir bacakta,
   // yakındayken dizler yumuşak. Orta hızda koşu Mixamo'nun koşusu; kalecinin hazır duruşu aşağıda.
   const standing = (stance: Parameters<typeof stanceClip>[1]) => {

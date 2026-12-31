@@ -84,11 +84,11 @@ const AXES = {
 /** Sporcu yüzü: MakeHuman ortalamasından zayıf, uzunca ve gözü açık. */
 const LEAN: Record<string, number> = {
   fat: -0.35,
-  headWide: -0.5,
+  headWide: -0.22,
   chinLong: 0.3,
   headLong: 0.2,
-  jawWide: -0.25,
-  cheekbone: 0.2,
+  jawWide: 0.08,
+  cheekbone: 0.27,
   hood: -0.12,
 };
 
@@ -110,8 +110,20 @@ function headMix(tone: 0 | 1 | 2, age: number, random: () => number): [string, n
     [types[second]!, 1 - lead],
     ["age", 0.7 * age - 0.1],
   ];
-  for (const [name, reach] of Object.entries(AXES))
-    mix.push([name, (LEAN[name] ?? 0) + reach * (random() * 2 - 1)]);
+  // Çene, şakak ve elmacık aynı silueti izler. Yeni rastgele sayı tüketme:
+  // saç çizgisi ve ten dokusu eski oyuncununkiyle aynı kalır.
+  const frame = (lead - 0.83) / 0.15;
+  const contour: Record<string, number> = {
+    jawWide: 0.4 * frame,
+    headWide: 0.25 * frame,
+    chinLong: -0.18 * frame,
+    cheekbone: -0.19 * frame,
+    brow: 0.14 + 0.14 * frame,
+  };
+  for (const [name, reach] of Object.entries(AXES)) {
+    const value = (LEAN[name] ?? 0) + reach * (random() * 2 - 1) + (contour[name] ?? 0);
+    mix.push([name, Math.max(-1, Math.min(1, value))]);
+  }
   return mix;
 }
 
