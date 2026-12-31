@@ -1519,7 +1519,9 @@ export function createGoalScene(
         if (live) pos.z -= bz * 0.22;
         // Taçtan önce alıcıyı kadraja al. Top uçarken normal takibe dön.
         const restart =
-          live && !replay && track?.throws.find((s) => t >= s.release - 2.5 && t < s.land + 0.6);
+          live &&
+          !replay &&
+          track?.throws.find((s) => t >= s.release - (s.long ? 3.3 : 2.5) && t < s.land + 0.6);
         if (restart) {
           const w =
             THREE.MathUtils.smoothstep(t, restart.release - 2.5, restart.release - 0.55) *
@@ -1534,6 +1536,29 @@ export function createGoalScene(
           at.z += dz * look;
           pos.x += dx * look * 0.65;
           pos.y += w * (restart.long ? 2.8 : -1.25);
+          // Uzun taçta ilk karede topu tutan oyuncu ile ceza sahasını birlikte göster.
+          // Sabit atış ve iniş noktalarını kullan, uçuşta top takibine yumuşak dön.
+          if (restart.long) {
+            const [ox, oz] = toWorld(restart.runX, restart.runY);
+            const mx = (ox + x) * sign * 0.5;
+            const mz = (oz + z) * sign * 0.5;
+            const reach = Math.hypot(ox - x, oz - z);
+            const frame =
+              THREE.MathUtils.smoothstep(t, restart.release - 3.3, restart.release - 2.5) *
+              (1 - THREE.MathUtils.smoothstep(t, restart.release, restart.land + 0.12)) *
+              THREE.MathUtils.smoothstep(reach, 14, 26);
+            const distance =
+              Math.max(1, Math.min(1.55, 1.35 / camera.aspect)) *
+              THREE.MathUtils.clamp(reach / 35, 0.85, 1.4);
+            const side = mx < 0 ? -1 : 1;
+            const focus = mx - 1.8 * side;
+            pos.x += (focus - side * 30 * distance - pos.x) * frame;
+            pos.y += (18.5 * distance - pos.y) * frame;
+            pos.z += (mz + 37 * distance - pos.z) * frame;
+            at.x += (focus - at.x) * frame;
+            at.y += (0.9 - at.y) * frame;
+            at.z += (mz + 3.3 - at.z) * frame;
+          }
         }
       }
       const cut = live && mode === "broadcast" && !replay ? shotAt(shots, t) : undefined;
@@ -1817,6 +1842,7 @@ export function createGoalScene(
       envMap?.dispose();
       release(assets.stadium);
       renderer?.dispose();
+      if (renderer && !canvas.isConnected && opts.continuous) renderer.forceContextLoss();
     },
   };
 }
