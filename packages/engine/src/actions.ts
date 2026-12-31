@@ -1722,17 +1722,23 @@ function longThrow(c: MatchContext): void {
 }
 
 /** Savunmacı topu kendi kalesine sokar; gol hücum eden takıma yazılır. */
-function ownGoal(c: MatchContext, defender: number): void {
+function ownGoal(c: MatchContext, defender: number, shotAt?: number): void {
   c.lastShot = null;
   emit(c, "ownGoal", other(c.pos), defender);
-  scoreGoal(c, defender, null, other(c.pos));
+  scoreGoal(c, defender, null, other(c.pos), shotAt);
 }
 
 /**
  * Gol: skor, moral ve santra. `scorer` golü atan yuva; kendi kalesine golde rakip takımdan
  * (`scorerSide`). Golü kazanan her zaman topa sahip takımdır.
  */
-function scoreGoal(c: MatchContext, scorer: number, xg: number | null, scorerSide?: Side): void {
+function scoreGoal(
+  c: MatchContext,
+  scorer: number,
+  xg: number | null,
+  scorerSide?: Side,
+  deflectedAt?: number,
+): void {
   const A = attacking(c);
   const D = defending(c);
   c.score[c.pos]++;
@@ -1747,7 +1753,9 @@ function scoreGoal(c: MatchContext, scorer: number, xg: number | null, scorerSid
     ...(!scorerSide && c.lastShot ? { difficulty: goalDifficulty(c.lastShot) } : {}),
   });
   // Görsel: top ağlara (şuttan ya da kendi kalesine golde sekmeden).
-  kickTo(c, BALL_SPEED.shot, scorerSide || !c.lastShot ? c.t : c.shotAt);
+  // Savunmaya çarpıp giren şutta ilk temas bloktan önce gerçekleşir.
+  const start = scorerSide || !c.lastShot ? c.t : c.shotAt;
+  kickTo(c, BALL_SPEED.shot, deflectedAt ?? start);
   keyframe(c, toAbs(c.pos, 1 + (GOAL_NET_DEPTH * 10) / PITCH_L, 0.5 + netOffset(c)), {
     phase: "goal",
     holder: -1,
@@ -2211,7 +2219,8 @@ function shoot(
   if (c.rng.chance(o.block)) {
     const blocker = pickInterceptor(D, mirrorZone(c.zone), c.rng);
     if (inBox(c.zone) && c.rng.chance(ownGoalChance(D.attrs[blocker]!))) {
-      return ownGoal(c, blocker);
+      const at = c.cfg.trialBalance && c.lab?.contact ? c.shotAt : undefined;
+      return ownGoal(c, blocker, at);
     }
     emit(c, "block", other(c.pos), blocker);
     kickTo(c, BALL_SPEED.shot, c.shotAt);
