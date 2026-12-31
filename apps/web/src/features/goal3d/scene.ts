@@ -1338,7 +1338,7 @@ export function createGoalScene(
         // Önce bacakları son top hedefine yerleştir, sonra en derin teması
         // çöz. Topun uçuşuna ve kalecinin elindeki topa dokunma.
         clearTouch.reset();
-        for (const side of ["home", "away"]) {
+        for (const side of ["home", "away"] as const) {
           for (const rig of teams[side]) {
             if (!rig.group.visible || !footInfluence) continue;
             rig.finishTouch?.(ball.mesh.position, footInfluence);

@@ -1,3 +1,4 @@
+import { writeFile } from "node:fs/promises";
 import { createServer } from "vite";
 import { chromium } from "@playwright/test";
 
@@ -80,8 +81,15 @@ async function capture() {
       }
       return [data,sheet.toDataURL('image/jpeg',0.79).split(',')[1]];
     })()`);
-    console.log("BOOTDIST", JSON.stringify(result[0]));
-    for (const chunk of result[1].match(/.{1,1500}/g)) console.log("BOOTJPEG" + chunk);
+    // V5.8 karşılaştırma için korunur. Yeni sürümlerde aynı örneklerde
+    // tek karedeki en yakın krampon yüzeyi 1,5 cm tolerans içinde kalmalı.
+    for (const [version, t, gap] of result[0]) {
+      if (version === "v58") continue;
+      if (!Number.isFinite(gap) || Math.abs(gap) > 0.015)
+        throw Error(`${version} · ${t} sn · krampon-top farkı ${gap} m`);
+    }
+    if (process.env.KAGZ_CONTACT_JPEG)
+      await writeFile(process.env.KAGZ_CONTACT_JPEG, Buffer.from(result[1], "base64"));
     if (result[1].length < 5000) throw Error("Görüntü boş");
   } finally {
     await browser.close();
