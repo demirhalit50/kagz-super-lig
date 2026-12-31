@@ -1,4 +1,4 @@
-import { openMatchGL, watchMatchSize } from "./display";
+import { replayContext, watchMatchSize, type ReplayFailure } from "./display";
 import { motionWindow } from "./motion";
 import { matchPeriods, PITCH_LENGTH } from "@kagz/shared";
 import { useSponsors } from "@/hooks/queries";
@@ -259,7 +259,10 @@ function Replay3DViewer(props: Replay3DViewerProps) {
     return now;
   }, [lineups, events, clip]);
   const [loading, setLoading] = useState(true);
-  const [backend, setBackend] = useState<"webgl" | "cpu">("webgl");
+  const [backend, setBackend] = useState<"webgl" | "recovery" | "cpu">("webgl");
+  const [reason, setReason] = useState<ReplayFailure>("unavailable");
+  const [help, setHelp] = useState(false);
+  const [drawn, setDrawn] = useState(false);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (failed || !hasRecording) onUnavailable?.();
@@ -317,15 +320,22 @@ function Replay3DViewer(props: Replay3DViewerProps) {
     const total = clipRealDuration(clip);
     const box = boxRef.current;
     const canvas = canvasRef.current;
-    const fail = () => {
-      if (cancelled) return;
-      if (backend === "cpu") setFailed(true);
-      else setBackend("cpu");
+    let stopped = false;
+    let first = true;
+    const fail = (why: ReplayFailure = "scene") => {
+      if (cancelled || stopped) return;
+      stopped = true;
+      cancelAnimationFrame(raf);
+      setDrawn(false);
+      if (backend === "cpu") return setFailed(true);
+      setReason(why);
+      setBackend(backend === "webgl" && why !== "disabled" ? "recovery" : "cpu");
     };
+    const lost = () => fail("lost");
     const timer = window.setTimeout(fail, 20000);
-    canvas.addEventListener("webglcontextlost", fail);
+    canvas.addEventListener("webglcontextlost", lost);
     const resize = () => {
-      if (cancelled || !box.clientWidth || !box.clientHeight) return;
+      if (cancelled || stopped || !box.clientWidth || !box.clientHeight) return;
       dirty = true;
       try {
         sceneRef.current?.resize(box.clientWidth, box.clientHeight);
@@ -343,6 +353,7 @@ function Replay3DViewer(props: Replay3DViewerProps) {
     let active = lineups,
       sentOff: ReadonlySet<string> = new Set();
     const draw = (now: number) => {
+      if (cancelled || stopped) return;
       const s = sceneRef.current;
       const L = live.current;
       const cut = previousMode !== L.mode;
@@ -422,6 +433,11 @@ function Replay3DViewer(props: Replay3DViewerProps) {
           fail();
           return;
         }
+        if (first && !stopped) {
+          first = false;
+          setDrawn(true);
+          if (backend !== "cpu") setHelp(false);
+        }
         if (!ended.current && L.playing) output.current?.(canvas);
         L.snap = false;
       }
@@ -437,6 +453,7 @@ function Replay3DViewer(props: Replay3DViewerProps) {
         away,
         goalX: !fight && sidesSwapped(clip.start, periods) ? PITCH_LENGTH - goalX : goalX,
         continuous: !fight,
+        lowPower: backend === "recovery",
         scorer: highlight,
         actions: aligned,
         lineup,
@@ -444,30 +461,43 @@ function Replay3DViewer(props: Replay3DViewerProps) {
         mascots,
       };
       const cpu = backend === "cpu";
-      if (cpu ? !canvas.getContext("2d") : !openMatchGL(canvas, options.continuous)) return fail();
+      if (cpu) {
+        if (!canvas.getContext("2d")) return fail();
+      } else {
+        const issue = replayContext(canvas, options.continuous, backend === "recovery");
+        if (issue) return fail(issue);
+      }
       const [{ createGoalScene }, assets, software] = await Promise.all([
         import("./scene"),
         import("./assets").then((m) => m.loadGoalAssets()),
         cpu ? import("./software-look") : undefined,
-        import("./kit-ready").then((m) => m.prepareKits([home, away], cpu)),
+        import("./kit-ready").then((m) =>
+          m.prepareKits([home, away], cpu || backend === "recovery"),
+        ),
       ]);
-      if (cancelled) return;
+      if (cancelled || stopped) return;
       if (!assets.player) return fail();
       sceneRef.current = createGoalScene(canvas, options, assets, software?.softwareLook);
       window.clearTimeout(timer);
       live.current.snap = true;
       resize();
+      if (stopped) return;
       unwatch = watchMatchSize(box, resize);
       setLoading(false);
       raf = requestAnimationFrame(draw);
     }
     setLoading(true);
-    void open(canvas).catch(fail);
+    setDrawn(false);
+    // Bağlam kaybından sonra önceki tuvalin temizlenmesi için kısa süre tanı.
+    const run = () => void open(canvas).catch(() => fail());
+    const recovery = backend === "recovery" ? window.setTimeout(run, 240) : undefined;
+    if (backend !== "recovery") run();
 
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
-      canvas.removeEventListener("webglcontextlost", fail);
+      window.clearTimeout(recovery);
+      canvas.removeEventListener("webglcontextlost", lost);
       document.removeEventListener("visibilitychange", visibility);
       cancelAnimationFrame(raf);
       unwatch?.();
@@ -499,7 +529,7 @@ function Replay3DViewer(props: Replay3DViewerProps) {
   const retry = () => {
     setFailed(false);
     setBackend("webgl");
-    setMode(cameras[0]!.mode);
+    setHelp(true);
   };
   if (!hasRecording)
     return <p role="alert">Bu pozisyonun maç kaydı eksik. Başka bir görüntü gösterilmiyor.</p>;
@@ -535,14 +565,37 @@ function Replay3DViewer(props: Replay3DViewerProps) {
           className="block size-full"
           aria-label={backend === "cpu" ? label + " · İşlemci" : label}
         />
-        {backend !== "webgl" && !loading && (
-          <button
-            type="button"
-            onClick={retry}
-            className="absolute right-2 top-2 z-10 rounded-lg bg-slate-950/85 px-3 py-2 text-xs font-semibold text-white"
-          >
-            3D · İşlemci · WebGL dene
-          </button>
+        {drawn && !loading && backend !== "cpu" && (
+          <span className="pointer-events-none absolute right-2 top-2 rounded-md bg-slate-950/80 px-2 py-1 text-xs font-semibold text-emerald-300">
+            WebGL 2{backend === "recovery" ? " · Hafif" : ""}
+          </span>
+        )}
+        {backend === "cpu" && !loading && (
+          <div className="absolute right-2 top-2 z-10 flex max-h-[90%] max-w-[90%] flex-col items-end overflow-auto rounded-lg bg-slate-950/90 text-xs text-white">
+            <div className="flex items-center">
+              <button type="button" onClick={retry} className="px-3 py-2 font-semibold">
+                3D · İşlemci · WebGL dene
+              </button>
+              <button
+                type="button"
+                aria-expanded={help}
+                onClick={() => setHelp(!help)}
+                className="px-3 py-2 font-semibold text-sky-200"
+              >
+                {help ? "Kapat" : "Neden?"}
+              </button>
+            </div>
+            {help && (
+              <div className="max-w-72 space-y-2 px-3 pb-3 leading-relaxed">
+                <p role="status">{replayReasons[reason]}</p>
+                <p>
+                  Maç bağlantısını doğrudan Chrome veya Edge’de aç. Ayarlarda grafik hızlandırmayı
+                  etkinleştirip tarayıcıyı yeniden başlat.
+                </p>
+                <ReplayLink />
+              </div>
+            )}
+          </div>
         )}
         {loading && (
           <span className="absolute inset-0 grid place-items-center text-sm text-muted">
@@ -625,5 +678,56 @@ function Replay3DViewer(props: Replay3DViewerProps) {
         </div>
       </div>
     </div>
+  );
+}
+
+const replayReasons: Record<ReplayFailure, string> = {
+  disabled: "Tarayıcı WebGL’i devre dışı bırakmış.",
+  unavailable: "Tarayıcı WebGL 2 başlatamadı.",
+  lost: "WebGL bağlantısı kesildi.",
+  scene: "WebGL sahnesi yüklenemedi veya çizilemedi.",
+};
+
+function ReplayLink() {
+  const [status, setStatus] = useState<"idle" | "copied" | "manual">("idle");
+  const page = new URL(window.location.href);
+  if (!/^\/matches\/[a-z0-9-]+\/3d$/i.test(page.pathname) || page.protocol !== "https:")
+    return null;
+  const link = new URL(page.pathname, page.origin);
+  const kind = page.searchParams.get("kind");
+  if (kind === "highlights" || kind === "brawl") link.searchParams.set("kind", kind);
+  const t = page.searchParams.get("t");
+  if (t && Number.isFinite(Number(t)) && kind !== "highlights")
+    link.searchParams.set("t", String(Number(t)));
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(link.href);
+      setStatus("copied");
+    } catch {
+      setStatus("manual");
+    }
+  };
+  return (
+    <>
+      <div className="flex flex-wrap gap-2 font-semibold text-sky-200">
+        <button type="button" onClick={copy}>
+          {status === "copied" ? "Kopyalandı" : "Bağlantıyı kopyala"}
+        </button>
+        {/Windows/i.test(navigator.userAgent) && !/Edg\//.test(navigator.userAgent) && (
+          <a href={"microsoft-edge:" + link.href} rel="noreferrer">
+            Edge’de aç
+          </a>
+        )}
+      </div>
+      {status === "manual" && (
+        <input
+          className="w-full bg-slate-800 p-2"
+          aria-label="Maç bağlantısı"
+          readOnly
+          value={link.href}
+          onFocus={(e) => e.currentTarget.select()}
+        />
+      )}
+    </>
   );
 }

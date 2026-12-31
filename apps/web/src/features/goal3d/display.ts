@@ -11,6 +11,41 @@ export function openMatchGL(canvas: HTMLCanvasElement, antialias: boolean) {
   return false;
 }
 
+/** Ayrı bir test tuvali açmadan tarayıcının gerçek hata sınıfını al.
+ * Sürücü/cihaz kimliklerini saklama. Kullanıcı kapatmışsa tekrar döngüsüne girme. */
+export type ReplayFailure = "disabled" | "unavailable" | "lost" | "scene";
+export function replayContext(canvas: HTMLCanvasElement, antialias: boolean, recovery: boolean) {
+  let disabled = false;
+  const status = (event: Event) => {
+    const reason = (event as WebGLContextEvent).statusMessage;
+    if (
+      /GL_(?:VENDOR|RENDERER)\s*=\s*Disabled|WebGL(?: 2)? (?:is )?(?:disabled|blocked)/i.test(
+        reason,
+      )
+    )
+      disabled = true;
+  };
+  canvas.addEventListener("webglcontextcreationerror", status);
+  try {
+    if (!recovery) {
+      if (openMatchGL(canvas, antialias)) return null;
+    } else {
+      // Tümleşik GPU ve daha küçük çizim tamponu. WebGL 2 ve gerçek modeller korunur.
+      const gl = canvas.getContext("webgl2", {
+        antialias: false,
+        alpha: false,
+        powerPreference: "low-power",
+      });
+      if (gl && !gl.isContextLost?.()) return null;
+    }
+  } catch {
+    // Web görünümleri null yerine hata fırlatabilir.
+  } finally {
+    canvas.removeEventListener("webglcontextcreationerror", status);
+  }
+  return disabled ? "disabled" : "unavailable";
+}
+
 /** Eski web görünümlerinde de ilk çizimi ve pencere boyutu değişimini koru. */
 export function watchMatchSize(element: HTMLElement, resize: () => void) {
   if (typeof ResizeObserver !== "undefined") {

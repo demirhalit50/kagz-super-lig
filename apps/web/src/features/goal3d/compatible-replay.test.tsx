@@ -71,8 +71,17 @@ it("WebGL kapalıysa özeti durdurmaz, sıradaki ana geçer ve yeni tuvalde 3D'y
   await waitFor(() => expect(createGoalScene).toHaveBeenCalledTimes(3));
   const current = vi.mocked(createGoalScene).mock.calls.at(-1)![0];
   expect(current).not.toBe(old);
+  expect(await screen.findByText("WebGL 2")).toBeInTheDocument();
   fireEvent(current, new Event("webglcontextlost"));
+  expect(await screen.findByText("WebGL 2 · Hafif")).toBeInTheDocument();
+  const recovered = vi.mocked(createGoalScene).mock.calls.at(-1)!;
+  expect(recovered[0]).not.toBe(current);
+  expect(recovered[1].lowPower).toBe(true);
+  expect(recovered[3]).toBeUndefined();
+  fireEvent(recovered[0], new Event("webglcontextlost"));
   expect(await screen.findByText(/WebGL dene/)).toBeInTheDocument();
+  fireEvent.click(screen.getByText("Neden?"));
+  expect(screen.getByText("WebGL bağlantısı kesildi.")).toBeInTheDocument();
   expect(trialBoard).not.toHaveBeenCalled();
   expect(screen.getByText(new RegExp("2/" + moments.length))).toBeInTheDocument();
 });
