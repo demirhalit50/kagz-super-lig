@@ -12,10 +12,12 @@ export function shotReady(frame: PositionFrame, side: Side, slot: number, box: b
   const [bx, by] = frame.ball;
   const goal = side === "home" ? PITCH_L : 0;
   const limit = box ? 225 : 345;
+  // Hareket katmanındaki 1,5 m kontrol yarıçapına yuvarlama payı bırak.
+  const contact = 14;
   return (
     (bx - goal) ** 2 + (by - PITCH_W / 2) ** 2 <= limit ** 2 &&
     (x - goal) ** 2 + (y - PITCH_W / 2) ** 2 <= (limit + 10) ** 2 &&
-    (x - bx) ** 2 + (y - by) ** 2 <= 44 ** 2
+    (x - bx) ** 2 + (y - by) ** 2 <= contact ** 2
   );
 }
 

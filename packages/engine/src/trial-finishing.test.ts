@@ -41,6 +41,8 @@ it("orta saha şutu iki yönde de engellenir, top gelmeden vuruş seçilmez", ()
   f.away[2] = 186;
   f.away[3] = 340;
   expect(shotReady({ ...f, ball: [807, 340] }, "home", 1, true)).toBe(false);
+  expect(shotReady({ ...f, ball: [879, 340] }, "home", 1, true)).toBe(false);
+  expect(shotReady({ ...f, ball: [878, 340] }, "home", 1, true)).toBe(true);
   expect(shotReady({ ...f, ball: [870, 340] }, "home", 1, true)).toBe(true);
   expect(shotReady({ ...f, ball: [180, 340] }, "away", 1, true)).toBe(true);
   expect(shotReady({ ...f, ball: [790, 340], home: [40, 340, 785, 340] }, "home", 1, true)).toBe(
