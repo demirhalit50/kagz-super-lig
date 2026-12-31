@@ -1,5 +1,5 @@
 import { approachDepth, finishSide } from "./finish-plan";
-import { decide, advanceOutlet } from "./pitch-reading";
+import { decide, advanceOutlet, localPress, passTempo } from "./pitch-reading";
 import {
   adaptChoices,
   adjustLanes,
@@ -393,7 +393,7 @@ function pressingOn(c: MatchContext): number {
   const A = attacking(c);
   const D = defending(c);
   const condition = averageCondition(D);
-  return matchup(
+  const intensity = matchup(
     c,
     (s) =>
       effectivePressing(
@@ -407,6 +407,7 @@ function pressingOn(c: MatchContext): number {
       ),
     false,
   );
+  return c.cfg.trialCover && c.lab?.contact ? localPress(c, intensity) : intensity;
 }
 
 /** Kontra atakta pas ve uzun topun başarı çarpanı (yerine dönen takıma karşı daha düşük). */
@@ -902,13 +903,14 @@ function pass(c: MatchContext, recycle = false): void {
 
   const pressing = pressingOn(c);
   const there = zoneKey(mirrorZone(to));
+  const tempo = c.cfg.trialCover && c.lab?.contact ? passTempo(c) : A.ins.tempo;
   const p = passSuccess({
     from: from.band,
     to: to.band,
     passer: A.attrs[c.holder]!,
     pressing,
     defPositioning: D.defPositioning[there]!,
-    tempo: A.ins.tempo,
+    tempo,
     passingStyle: A.ins.passingStyle,
     // Boşa çıkan arkadaşlar ↔ pas yolunu kapatan rakipler (çalışkanlık). Ceza sahasına girişte
     // belirleyici olan pozisyon alma ve hızdır; orada sayılmaz.
@@ -933,7 +935,7 @@ function pass(c: MatchContext, recycle = false): void {
       matchup(c, (s) => lineEffect(from.band, to.band, D.ins.defensiveLine, s)) *
       // Tempo: alçak blokta bekleyen rakibe son üçte birde sabırlı oyun kazanır, acele kaybeder.
       matchup(c, (s) =>
-        tempoBlockEffect(A.ins.tempo, D.ins.defensiveLine, D.ins.mentality, to.band, s),
+        tempoBlockEffect(tempo, D.ins.defensiveLine, D.ins.mentality, to.band, s),
       ) *
       (inBox(to)
         ? matchup(c, (s) => widthEffect("center", defWidth(c), s) * stretchEffect(A.ins.width, s))

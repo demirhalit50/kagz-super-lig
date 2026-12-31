@@ -183,6 +183,7 @@ function run(
     contact,
     ...(releases ? { releases } : {}),
     lab: !!review,
+    trialCover: !!contact && cfg.trialCover,
     trialShotControl: !!review && cfg.trialShotControl,
     ...(inspect ? { inspect } : {}),
     keyframes: c.keyframes,

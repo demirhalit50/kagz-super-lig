@@ -381,6 +381,7 @@ const SWAY_HZ = 0.17;
 export interface MovementInput {
   lab?: boolean;
   trialShotControl?: boolean;
+  trialCover?: boolean;
   contact?: { owner: number };
   /** Şutun ilk fizik noktasını oyuncularla birlikte, uçuş başlamadan kaydet. */
   releases?: Map<number, PositionFrame>;
@@ -2152,7 +2153,12 @@ export function* movementSteps(
         if (d1 > reach * reach) {
           press1 = -1;
           press2 = -1;
-        } else if (input.lab ? coverInstead(tIns.pressing, rbx, rby, d2) : tIns.pressing < 4) {
+        } else if (
+          input.lab
+            ? coverInstead(tIns.pressing, rbx, rby, d2) ||
+              (input.trialCover && d1 > 16 && Math.abs(rby - 0.5) < 0.34)
+            : tIns.pressing < 4
+        ) {
           if (rbx < COVER_MAX_X) cover = press2;
           press2 = -1;
         }
@@ -2713,6 +2719,26 @@ export function* movementSteps(
             freeToRun(idx, side)
           )
             [rx, ry] = supportPoint(rx, ry, rbx, rby, s.x, s.y, tIns.passingStyle <= 2);
+          // Kısa çıkışta orta saha aynı koridorda beklemesin. Presin
+          // iki yanına farklı derinliklerde çık, seçilmiş koşuyu bozma.
+          if (
+            input.trialCover &&
+            ph === "open" &&
+            !flight &&
+            !run &&
+            idx !== third &&
+            idx !== outlet &&
+            tIns.passingStyle <= 2 &&
+            rbx < 0.55 &&
+            s.x > 0.32 &&
+            s.x < 0.65 &&
+            freeToRun(idx, side)
+          ) {
+            const near = (s.y - 0.5) * (rby - 0.5) > 0;
+            const flank = s.y < 0.5 ? -1 : 1;
+            rx += clamp(rbx + (near ? 0.065 : 0.13) - rx, -0.045, 0.035);
+            ry = clamp(ry + clamp(rby + flank * 0.16 - ry, -0.06, 0.06), 0.07, 0.93);
+          }
           // İki yüksek hat arasında saha daralır. Top henüz çıkmadıysa
           // koşuya çizginin gerisinden başla, pas çıktıktan sonra serbest bırak.
           const highOverlap =
@@ -2762,13 +2788,26 @@ export function* movementSteps(
               if (z === holder || now >= offAt[z]!) continue;
               const x = home ? px[z]! / L : 1 - px[z]! / L;
               const y = home ? py[z]! / W : 1 - py[z]! / W;
-              const gap = len((rbx - x) * L, (rby - y) * W);
-              if (x < rbx - 0.025 && gap < best && gap > 3) {
-                best = gap;
-                screenY = rby + (y - rby) * Math.min(0.75, depth / gap);
+              const lead = input.trialCover ? 0.42 * sign : 0;
+              const nextX = x + (lead * vx[z]!) / L;
+              const nextY = y + (lead * vy[z]!) / W;
+              const gap = len((rbx - nextX) * L, (rby - nextY) * W);
+              // Çizgiye inen kanadın geriye çıkardığı pas, topun
+              // gerisinde kalan penaltı noktası koşusuna da gidebilir.
+              const cutback =
+                input.trialCover &&
+                rbx < 0.18 &&
+                Math.abs(rby - 0.5) > 0.17 &&
+                nextX < 0.19 &&
+                Math.abs(nextY - 0.5) < 0.14;
+              const cost = cutback ? gap * 0.7 : gap;
+              if ((cutback || nextX < rbx - 0.025) && cost < best && gap > 3) {
+                best = cost;
+                screenY = rby + (nextY - rby) * Math.min(0.75, depth / gap);
               }
             }
-            const spread = input.lab && rbx < 0.3 ? 0.028 : 0.064;
+            const wide = input.trialCover && Math.abs(rby - 0.5) > 0.17;
+            const spread = input.lab && rbx < 0.3 && !wide ? 0.028 : 0.064;
             ry += clamp(screenY - ry, -spread, spread);
           }
         }

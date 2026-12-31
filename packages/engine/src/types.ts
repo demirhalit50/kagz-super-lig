@@ -112,6 +112,8 @@ export interface EngineConfig {
   trialBalance?: boolean;
   /** Yalnızca deneme maçında seken top ve ikinci hamle. */
   trialDynamics?: boolean;
+  /** V6.0 denemesi. Kademeyi ve presi sahadaki mesafelere göre ayarla. */
+  trialCover?: boolean;
   /**
    * Ev sahibi avantajı. Topa sahip takımın başarı oranları ev sahibi hücumda (1 + 4·değer),
    * deplasman hücumda (1 − 4·değer) ile çarpılır. 0,015 ≈ %50'lik bir olasılıkta ±1,5 puan.

@@ -68,6 +68,42 @@ export function corridor(ball: Point, target: Point, rivals: Point[]) {
   }
   return { room, lane };
 }
+// Pres talimatı tek başına baskı kurmaz. Çıkış açısı ve topa mesafe
+// baskının ne kadarının gerçekleştiğini belirler.
+export function localPress(c: MatchContext, intensity: number) {
+  const scan = sight(c);
+  if (!scan) return intensity;
+  const { pressure, ball, rivals, teammate, read } = scan;
+  const a = attacking(c);
+  let support = 0;
+  for (let i = 1; i <= 10; i++) {
+    if (i === c.holder || a.sentOffAt[i]! <= c.t) continue;
+    const target = teammate(i);
+    const range = distance(ball, target);
+    if (range < 4 || range > 18) continue;
+    const { room, lane } = corridor(ball, target, rivals);
+    if (room > 2.8 && lane > 1.6) support++;
+    if (support === 2) break;
+  }
+  const escape = read * support * 0.22;
+  if (intensity > 3) return 3 + (intensity - 3) * (0.32 + 0.68 * pressure) * (1 - escape);
+  if (intensity < 3) return intensity + (3 - intensity) * pressure * 0.65;
+  return intensity;
+}
+
+// Hızlı hücumun önü kapanınca pasörün görüşü ve boşluğu kadar
+// yavaşla. Savunma yerleşmeden yapılan koşular hızını kaybetmez.
+export function passTempo(c: MatchContext) {
+  const tempo = attacking(c).ins.tempo;
+  if (tempo <= 3 || c.onCounter || c.zone.band < 2) return tempo;
+  const scan = sight(c);
+  if (!scan) return tempo;
+  const { ball, rivals, read, pressure } = scan;
+  const back = rivals.filter((p) => p[0] > ball[0] && Math.abs(p[1] - 34) < 22);
+  if (back.length < 4) return tempo;
+  return tempo - (tempo - 3) * (1 - pressure) * read;
+}
+
 // Yüksek baskı ilk bağlantıyla kırıldığında ikinci hattın toparlanmasını bekleme.
 export function exploitSpace(c: MatchContext) {
   const d = defending(c).ins;
@@ -110,6 +146,15 @@ export function decide(c: MatchContext, w: Record<Action, number>) {
   }
   if (direct && ahead <= 2 && pressure < 0.5) w.dribble *= 1.28;
   if (early && wide && c.zone.band >= 3) w.cross *= 1.45;
+  if (c.cfg.trialCover && c.lab?.contact && ahead >= 4 && ball[0] > 64) {
+    // Geçiş hücumunda blok yerleşmişse kapalı hattan erken şut yerine
+    // yön değiştir. Açık şut koridorunda karar değişmez.
+    if (corridor(ball, [105, 34], rivals).lane < 1.3) {
+      w.shot *= 1 - 0.64 * read;
+      w.dribble *= 1 - 0.35 * pressure;
+      w.pass *= 1 + 0.55 * read;
+    }
+  }
   const finish = distance(ball, [105, 34]);
   const clear = corridor(ball, [105, 34], rivals).lane > 1.65;
   // Yakında baskı varsa tek pas. Boş ve güçlü şutör için tekrar pas arama.

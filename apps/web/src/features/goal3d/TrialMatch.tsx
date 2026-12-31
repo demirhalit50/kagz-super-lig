@@ -13,6 +13,18 @@ const versions = {
   v57: "V5.7 · Denge",
   v58: "V5.8 · İkinci hamle",
   v59: "V5.9 · Ayak teması",
+  v60: "V6.0 · Kademe ve pres",
+};
+const descriptions: Record<TrialVersion, string> = {
+  v60: "V6.0 · Koşu takibi, geriye çıkarılan paslar ve baskı altında üçgen kurma.",
+  v59: "V5.9 · İlk kontrol ve top sürüşü. Krampon yakın plan kamerasıyla izle.",
+  v58: "V5.8 · Kaleci refleksleri, seken top takibi ve uzak frikikte orta seçeneği.",
+  v57: "V5.7 · Hava topuna koşu, orta zamanlaması ve ceza sahası çizgisinde faul kararı.",
+  v56: "V5.6 · Son pas, koşu zamanlaması ve vuruş anında topa temas.",
+  v55: "V5.5 · Vuruş mesafesi, koşucu seçimi ve kalecinin çizgiye dönüşü.",
+  v54: "V5.4 · Açık şut hattı, ileri pas ve boş alana taşıma.",
+  v53: "Saha konumuna göre kararlar ve devre arası uyarlaması.",
+  classic: "Önceki karar motoru ve sabit talimatlar.",
 };
 const shotNames = {
   foot: "Ayak",
@@ -56,7 +68,7 @@ export default function TrialMatch() {
   });
   const [view, setView] = useState(zero);
   const [info, setInfo] = useState<{ end: number; goals: number[]; review: Review }>();
-  const [version, setVersion] = useState<TrialVersion>("v59");
+  const [version, setVersion] = useState<TrialVersion>("v60");
   const [scenario, setScenario] = useState<TrialPlan>("balanced");
   const [focus, setFocus] = useState<number | null>(null);
   const [error, fail] = useState("");
@@ -316,22 +328,8 @@ export default function TrialMatch() {
           ))}
         </div>
         <p className="w-full text-xs text-slate-300">
-          {version === "v59"
-            ? "V5.9 · İlk kontrol ve top sürüşü. Krampon yakın plan kamerasıyla izle."
-            : version === "v58"
-              ? "V5.8 · Kaleci refleksleri, seken top takibi ve uzak frikikte orta seçeneği."
-              : version === "v57"
-                ? "V5.7 · Hava topuna koşu, orta zamanlaması ve ceza sahası çizgisinde faul kararı."
-                : version === "v56"
-                  ? "V5.6 · Son pas, koşu zamanlaması ve vuruş anında topa temas."
-                  : version === "v55"
-                    ? "V5.5 · Vuruş mesafesi, koşucu seçimi ve kalecinin çizgiye dönüşü."
-                    : version === "v54"
-                      ? "V5.4 · Açık şut hattı, ileri pas ve boş alana taşıma."
-                      : version === "v53"
-                        ? "Saha konumuna göre kararlar ve devre arası uyarlaması."
-                        : "Önceki karar motoru ve sabit talimatlar."}{" "}
-          Aynı kadrolar ve başlangıç tohumu. Geçişte süre korunur, pozisyonlar değişebilir.
+          {descriptions[version]} Aynı kadrolar ve başlangıç tohumu. Geçişte süre korunur,
+          pozisyonlar değişebilir.
         </p>
       </fieldset>
       {fallback && (

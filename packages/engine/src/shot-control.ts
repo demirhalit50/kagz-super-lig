@@ -173,8 +173,16 @@ export function checkRange(
       const depth = Math.abs(gx - f[c.pos][2 * target]!);
       if (depth < 245 && Math.abs(gx - f.ball[0]) < 360) {
         const high = c.cfg.trialBalance && c.lab?.contact && depth < 235;
-        weights.cross *= high ? 6.5 : 2.8;
-        weights.pass *= 0.75;
+        const short = c.cfg.trialCover && high && attacking(c).ins.tempo > 3;
+        const scan = short ? sight(c) : undefined;
+        const packed = scan && scan.rivals.filter(([x, y]) => x > 86 && Math.abs(y - 34) < 16);
+        if (packed && packed.length >= 4 && attacking(c).ins.finalThird !== "cross") {
+          weights.pass *= 1.8;
+          weights.cross *= 2;
+        } else {
+          weights.cross *= high ? 6.5 : 2.8;
+          weights.pass *= 0.75;
+        }
       }
     }
   }

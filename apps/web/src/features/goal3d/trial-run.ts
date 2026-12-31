@@ -83,7 +83,7 @@ export async function prepareTrial(
   signal?: AbortSignal,
 ) {
   const tactical = version !== "classic";
-  const preciseFeet = version === "v59";
+  const preciseFeet = version === "v59" || version === "v60";
   const dynamics = version === "v58" || preciseFeet;
   // Bir saniye sekme ve en fazla 1,5 saniye fiziksel temas bekleme süresi.
   const reboundWindow = dynamics ? 2.5 : 2;

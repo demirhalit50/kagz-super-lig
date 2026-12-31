@@ -196,3 +196,22 @@ it("V5.8 seken topa temas eder ve kaleci ikinci vuruştan sonra tepki verir", ()
   expect(save.reactAt).toBeGreaterThan(save.flight!.release);
   expect(save.reactAt).toBeLessThan(save.t + ACTION_LEAD[save.kind]);
 }, 60000);
+
+it("V5.9 görsel ayak ayarı maçın kararlarını değiştirmez", () => {
+  const prev = trialByVersion("v58", "balanced");
+  const next = trialByVersion("v59", "balanced");
+  expect(next.score).toEqual(prev.score);
+  expect(next.events).toEqual(prev.events);
+}, 90000);
+
+it("V6.0 pres altında her iki kalede temas sınırını korur", () => {
+  const match = trialByVersion("v60", "press");
+  const shots = trialShots(match.events, match.lineups);
+  expect(shots.length).toBe(match.stats.shots.home + match.stats.shots.away);
+  expect(new Set(shots.map((s) => s.side)).size).toBe(2);
+  for (const s of shots) {
+    expect(s.gap).toBeLessThanOrEqual(1.5);
+    if (s.kind === "foot") expect(s.distance).toBeLessThanOrEqual(34.5);
+    if (s.kind === "header") expect(s.height).toBeGreaterThan(1.4);
+  }
+}, 60000);
