@@ -535,6 +535,21 @@ export default function TrialMatch() {
               >
                 İkinci yarı
               </button>
+              {focus !== null && !fallback && (
+                <button
+                  className={button}
+                  onClick={() =>
+                    update({
+                      time: review.contactAt(focus),
+                      mode: "boots",
+                      jump: true,
+                      pause: true,
+                    })
+                  }
+                >
+                  Yakın planda durdur
+                </button>
+              )}
               {focus !== null && (
                 <button
                   className={button}

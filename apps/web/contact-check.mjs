@@ -11,7 +11,9 @@ async function capture() {
         enforce: "pre",
         transform(code, id) {
           if (!id.endsWith("/goal3d/scene.ts")) return;
-          return code.replace("if (boots && ball.mesh.visible)", `
+          return code.replace(
+            "if (boots && ball.mesh.visible)",
+            `
             if (boots) {
               globalThis.dist = Infinity;
               for (const rig of [...teams.home,...teams.away]) {
@@ -28,7 +30,8 @@ async function capture() {
                 })
               }
             }
-            if (boots && ball.mesh.visible)`);
+            if (boots && ball.mesh.visible)`,
+          );
         },
       },
     ],
@@ -58,16 +61,16 @@ async function capture() {
       const { prepareTrial } = await import('/src/features/goal3d/trial-run.ts');
       const c=document.querySelector('canvas');
       const sheet=document.createElement('canvas');
-      sheet.width=960;sheet.height=360;
+      sheet.width=960;sheet.height=540;
       const ctx=sheet.getContext('2d');
       const data=[];
-      for(const [row,version] of ['v58','v59'].entries()){
+      for(const [row,version] of ['v58','v59','v60'].entries()){
         const m=await prepareTrial(c,()=>false,false,version,'balanced');
         m.scene.resize(320,180);
         const dr=m.review.marks.find(e=>e.kind==='dribble');
         const kick=m.review.shots.find(s=>s.kind==='foot');
         const pass=m.review.marks.find(e=>e.kind==='pass' && e.t>10);
-        for(const [col,t] of [dr.t+0.3,pass.t,kick.t].entries()){
+        for(const [col,t] of [dr.t+0.3,m.review.contactAt(pass.t),m.review.contactAt(kick.t)].entries()){
           m.draw(t-0.05,'boots',true);
           m.draw(t,'boots',false);
           ctx.drawImage(c,col*320,row*180,320,180);

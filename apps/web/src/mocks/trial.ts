@@ -7,16 +7,8 @@ import {
 } from "@kagz/engine";
 
 import type { Side, MatchEvent, TeamInstructions } from "@kagz/shared";
-export type TrialVersion =
-  | "classic"
-  | "v53"
-  | "v54"
-  | "v55"
-  | "v56"
-  | "v57"
-  | "v58"
-  | "v59"
-  | "v60";
+type PreviousVersion = "classic" | "v53" | "v54" | "v55" | "v56" | "v57";
+export type TrialVersion = PreviousVersion | "v58" | "v59" | "v60";
 export type TrialPlan = "balanced" | "press" | "wings" | "direct";
 const plans: Record<TrialPlan, [Partial<TeamInstructions>, Partial<TeamInstructions>]> = {
   balanced: [{}, {}],

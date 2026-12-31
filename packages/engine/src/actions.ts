@@ -934,9 +934,7 @@ function pass(c: MatchContext, recycle = false): void {
       numbersOdds(A.formation, D.formation, to, strength(c)) *
       matchup(c, (s) => lineEffect(from.band, to.band, D.ins.defensiveLine, s)) *
       // Tempo: alçak blokta bekleyen rakibe son üçte birde sabırlı oyun kazanır, acele kaybeder.
-      matchup(c, (s) =>
-        tempoBlockEffect(tempo, D.ins.defensiveLine, D.ins.mentality, to.band, s),
-      ) *
+      matchup(c, (s) => tempoBlockEffect(tempo, D.ins.defensiveLine, D.ins.mentality, to.band, s)) *
       (inBox(to)
         ? matchup(c, (s) => widthEffect("center", defWidth(c), s) * stretchEffect(A.ins.width, s))
         : 1) *

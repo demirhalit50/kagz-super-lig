@@ -139,6 +139,22 @@ export async function prepareTrial(
     end,
     goals,
     review: {
+      contactAt(t: number) {
+        const e = events.find((item) => item.t === t && ["shot", "pass"].includes(item.type));
+        if (!e) return t;
+        const swapped = sidesSwapped(t, periods);
+        const window = motionWindow(
+          events,
+          initial,
+          frames,
+          interval,
+          Math.floor(t),
+          swapped,
+          reboundWindow,
+        );
+        const a = window.actions.find((action) => action.variant === e.seq && action.slot > 0);
+        return a?.drive?.release ?? a?.preparation?.release ?? a?.passLane?.start ?? t;
+      },
       adjustments,
       shots: trialShots(events, showContact ? initial : undefined),
       half: events.find((e) => e.type === "halfTime")?.t ?? Infinity,

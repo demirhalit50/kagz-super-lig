@@ -173,10 +173,23 @@ export function checkRange(
       const depth = Math.abs(gx - f[c.pos][2 * target]!);
       if (depth < 245 && Math.abs(gx - f.ball[0]) < 360) {
         const high = c.cfg.trialBalance && c.lab?.contact && depth < 235;
-        const short = c.cfg.trialCover && high && attacking(c).ins.tempo > 3;
+        const team = attacking(c);
+        const early = c.cfg.trialCover && c.lab?.contact && team.ins.crossType === "early";
+        const short = c.cfg.trialCover && high && team.ins.tempo > 3;
         const scan = short ? sight(c) : undefined;
         const packed = scan && scan.rivals.filter(([x, y]) => x > 86 && Math.abs(y - 34) < 16);
-        if (packed && packed.length >= 4 && attacking(c).ins.finalThird !== "cross") {
+        const open = early ? sight(c) : undefined;
+        const receiver = open?.teammate(target);
+        // Erken ortada hedefin omzunda savunmacı varsa bindiren
+        // oyuncuyla tekrar açı ara. Boş koşucuya ilk fırsatta servis yap.
+        const marked =
+          open &&
+          receiver &&
+          open.rivals.some(([x, y]) => Math.hypot(x - receiver[0], y - receiver[1]) < 2.5);
+        if (marked && open.pressure < 0.68) {
+          weights.cross *= 0.48;
+          weights.pass *= 1.65;
+        } else if (packed && packed.length >= 4 && team.ins.finalThird !== "cross") {
           weights.pass *= 1.8;
           weights.cross *= 2;
         } else {

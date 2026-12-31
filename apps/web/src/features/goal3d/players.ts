@@ -63,6 +63,7 @@ export type Wear = "suit" | "track" | "bib";
 
 export interface PlayerRig {
   group: THREE.Group;
+  boots?: THREE.Mesh[];
   finishTouch?(ball: THREE.Vector3, influence: number): void;
   setIdentity?(id: string, position?: string): void;
   setDistant?(distant: boolean): void;
@@ -771,6 +772,11 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
 
   return {
     contact,
+    boots: o.preciseFeet
+      ? ["foot_l", "foot_r"]
+          .map((name) => root.getObjectByName(name)?.getObjectByName("Boot"))
+          .filter((mesh): mesh is THREE.Mesh => mesh instanceof THREE.Mesh)
+      : undefined,
     finishTouch(ball, influence) {
       if (!tap) return;
       const gap = ball.distanceTo(contact.point);

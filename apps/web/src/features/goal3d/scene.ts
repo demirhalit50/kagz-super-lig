@@ -142,6 +142,48 @@ export interface GoalScene {
   dispose(): void;
 }
 
+// Kramponun kabuğunu yatay düzlemde top yarıçapı kadar genişlet.
+// Top merkezini yalnızca iç içe geçmişse en yakın çıkışa kaydır.
+export function bootClearance() {
+  const point = new THREE.Vector3();
+  const correction = new THREE.Vector3();
+  const axis = new THREE.Vector3();
+  let best = 0;
+  return {
+    reset() {
+      best = 0;
+    },
+    check(shoe: THREE.Mesh, ball: THREE.Vector3) {
+      shoe.updateWorldMatrix(true, false);
+      const geometry = shoe.geometry;
+      if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+      const sphere = geometry.boundingSphere!;
+      point.copy(sphere.center).applyMatrix4(shoe.matrixWorld);
+      const scale = shoe.matrixWorld.getMaxScaleOnAxis();
+      if (point.distanceTo(ball) > BALL_R + sphere.radius * scale) return;
+      axis.subVectors(ball, point).setY(0);
+      if (axis.lengthSq() < 1e-8) return;
+      axis.normalize();
+      const verts = geometry.getAttribute("position");
+      let distance = 0;
+      for (let i = 0; i < verts.count; i++) {
+        point.fromBufferAttribute(verts, i).applyMatrix4(shoe.matrixWorld).sub(ball);
+        const along = point.dot(axis);
+        const room = BALL_R ** 2 - point.lengthSq();
+        if (room <= 0) continue;
+        distance = Math.max(distance, along + Math.sqrt(room + along ** 2));
+      }
+      if (distance > best) {
+        best = distance;
+        correction.copy(axis);
+      }
+    },
+    apply(ball: THREE.Vector3) {
+      if (best > 0) ball.addScaledVector(correction, Math.min(0.105, best));
+    },
+  };
+}
+
 const PITCH_L = 105;
 /** Kale arkası kamerası: kale çizgisinin kaç metre gerisinde ve kaç metre yüksekte. */
 // Filenin hemen arkasında: kadrajın altını boş zemin değil kale doldurur (Burak, 2026-12-22).
@@ -448,6 +490,7 @@ export function createGoalScene(
   daylight(ball.mesh.material);
   const guarding = defenceGuards();
   const contactPoint = new THREE.Vector3();
+  const clearTouch = bootClearance();
   // Yalnız krampon düzeltmesi sınırlanır. Serbest uçuş, kaleci ve sarma
   // anında geçmiş düzeltme kullanılmaz.
   const bootDelta = new THREE.Vector3(),
@@ -1291,13 +1334,26 @@ export function createGoalScene(
           ball.mesh.position.y = Math.max(ball.mesh.position.y, BALL_R * ball.mesh.scale.x);
         } else lastBootDelta.set(0, 0, 0);
       }
+      if (opts.preciseFeet && ball.mesh.visible && !fixedBall && !held && !movingPass) {
+        // Önce bacakları son top hedefine yerleştir, sonra en derin teması
+        // çöz. Topun uçuşuna ve kalecinin elindeki topa dokunma.
+        clearTouch.reset();
+        for (const side of ["home", "away"]) {
+          for (const rig of teams[side]) {
+            if (!rig.group.visible || !footInfluence) continue;
+            rig.finishTouch?.(ball.mesh.position, footInfluence);
+            if (spin || ballHeight > 0.15 || footInfluence < 0.99 || !rig.boots) continue;
+            if (rig.group.position.distanceToSquared(ball.mesh.position) > 2.56) continue;
+            for (const shoe of rig.boots) clearTouch.check(shoe, ball.mesh.position);
+          }
+        }
+        clearTouch.apply(ball.mesh.position);
+      }
       // Son temas topun yerini değiştirebilir. Açıklığı ve ayak
       // gölgelerini bu son konumdan, takım sırasından bağımsız hesapla.
       for (const side of ["home", "away"] as const) {
         teams[side].forEach((rig, i) => {
           if (!rig.group.visible) return;
-          if (opts.preciseFeet && !fixedBall && footInfluence > 0 && ball.mesh.visible)
-            rig.finishTouch?.(ball.mesh.position, footInfluence);
           const { x, z } = rig.group.position;
           // Önceden atılan yan adımdan sonra koşu salınımındaki bir
           // krampon hâlâ pas yoluna uzanabilir. Yakın gerçek kemiklerde
