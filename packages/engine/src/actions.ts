@@ -2131,12 +2131,10 @@ function shoot(
       : spot
         ? [spot.x, spot.y]
         : zonePoint(c.zone, c.rng.next(), c.rng.next());
-  if (!c.lab?.contact)
-    keyframe(
-      c,
-      spot ? spot.at : toAbs(c.pos, sx, sy),
-      restart ? { phase: kind, place: true } : {},
-    );
+  if (!c.lab?.contact) {
+    const aim = spot ? spot.at : toAbs(c.pos, sx, sy);
+    keyframe(c, aim, restart ? { phase: kind, place: true } : {});
+  }
   c.shotAt = c.t;
   // Karşı karşıya: ceza sahasında net pozisyondan ayak şutu (kalecinin çıkışı da belirleyici).
   const oneOnOne = kind === "foot" && c.quality === 2 && inBox(c.zone);
