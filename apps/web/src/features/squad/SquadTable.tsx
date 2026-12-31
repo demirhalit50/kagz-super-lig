@@ -1,3 +1,4 @@
+import { nationality } from "./portrait-pool";
 import { SquadPortrait } from "./SquadPortrait";
 import { AvailabilityTags } from "@/features/squad/Availability";
 import { PlayingTimeTag } from "@/features/squad/PlayingTime";
@@ -89,6 +90,7 @@ export function SquadTable({
                     fullName(p)
                   )}
                   <NickTag playerId={p.id} />
+                  <span className="ml-1 text-xs text-muted">{nationality}</span>
                   <AvailabilityTags player={p} className="ml-1" />
                   <PlayingTimeTag player={p} className="ml-1" />
                   <LoanTag player={p} withOwner className="ml-1" />

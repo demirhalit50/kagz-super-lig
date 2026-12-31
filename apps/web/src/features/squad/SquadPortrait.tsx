@@ -1,3 +1,4 @@
+import { RosterPhoto, RosterPhotos } from "./RosterPhoto";
 import { Star } from "lucide-react";
 import { abilityBand } from "@/lib/rating";
 import { clubKits, type Club, type PlayerPublic, type Position } from "@kagz/shared";
@@ -10,7 +11,8 @@ import { cn } from "@/lib/utils";
 export const PortraitClub = createContext<Club | undefined>(undefined);
 export function SquadPortrait({ player, hero = false }: { player: PlayerPublic; hero?: boolean }) {
   const club = useContext(PortraitClub);
-  const { ref, url } = usePortrait(player.id, player.position, portraitKit(club));
+  const photo = useContext(RosterPhotos).has(player.id);
+  const { ref, url } = usePortrait(player.id, player.position, portraitKit(club), !photo);
   const picture = url ? { id: player.id, url } : undefined;
   const { id } = player;
   const pictureNode = (
@@ -24,7 +26,9 @@ export function SquadPortrait({ player, hero = false }: { player: PlayerPublic; 
           : "size-10 rounded-full border border-white/10 bg-linear-to-br from-home/30 to-surface-2 text-xs font-semibold text-muted",
       )}
     >
-      {picture?.id === id ? (
+      {photo ? (
+        <RosterPhoto id={id} fallback={player.lastName.slice(0, 1)} />
+      ) : picture?.id === id ? (
         <img
           alt=""
           className={
@@ -61,13 +65,14 @@ export function SquadPortrait({ player, hero = false }: { player: PlayerPublic; 
  * Oyuncunun 3D portresi: öğe ekrana yaklaşınca sıraya girer, hazır olunca resmin adresi döner.
  * WebGL yoksa adres hiç gelmez (yerine baş harfler ya da forma numarası gösterilir).
  */
-export function usePortrait(id: string, position: Position, kit: Kit) {
+export function usePortrait(id: string, position: Position, kit: Kit, enabled = true) {
   const kitKey = JSON.stringify(kit);
   const ref = useRef<HTMLSpanElement>(null);
   const [picture, setPicture] = useState<{ id: string; url: string }>();
   useEffect(() => {
     const node = ref.current;
     if (
+      !enabled ||
       !node ||
       typeof WebGL2RenderingContext === "undefined" ||
       typeof IntersectionObserver === "undefined"
@@ -93,7 +98,7 @@ export function usePortrait(id: string, position: Position, kit: Kit) {
       observer.disconnect();
       ac.abort();
     };
-  }, [id, position, kitKey]);
+  }, [id, position, kitKey, enabled]);
   return { ref, url: picture?.id === id ? picture.url : undefined };
 }
 

@@ -23,6 +23,7 @@ import { AttributeRadar } from "@/features/player/AttributeRadar";
 import { cn } from "@/lib/utils";
 import { fullName, readAttribute } from "./player-utils";
 import { displayAttribute } from "@/lib/attribute-scale";
+import { nationality } from "./portrait-pool";
 import { PlayerStatusDetail } from "./PlayerStatus";
 import { abilityTone } from "@/lib/rating";
 import { MarketValueLine } from "@/features/player/MarketValue";
@@ -106,6 +107,7 @@ export function PlayerSheet({
             </h2>
             <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
               <Badge variant="outline">{POSITION_LABELS[player.position]}</Badge>
+              <span>Milliyet · {nationality}</span>
               {note && <span className="text-foreground">{note}</span>}
             </div>
           </div>

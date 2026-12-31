@@ -1,5 +1,7 @@
 import type { PlayerPublic } from "@kagz/shared";
 import { useCallback, useState, type ReactNode } from "react";
+import { portraitSlots } from "./portrait-pool";
+import { RosterPhotos } from "./RosterPhoto";
 import { PlayerTile } from "./PlayerTile";
 import { PlayerSheet } from "./PlayerSheet";
 import type { StatusMap } from "./PlayerStatus";
@@ -46,7 +48,7 @@ export function SquadView({
   const list: SquadSection[] = sections ?? [{ key: "all", title: "", players }];
 
   return (
-    <>
+    <RosterPhotos.Provider value={portraitSlots(players)}>
       <div className="manager-toggle hidden md:flex" role="group" aria-label="Kadro görünümü">
         <button type="button" aria-pressed={!cards} onClick={() => setCards(false)}>
           Tablo
@@ -102,7 +104,7 @@ export function SquadView({
           onClose={close}
         />
       )}
-    </>
+    </RosterPhotos.Provider>
   );
 }
 

@@ -1,6 +1,5 @@
 import { POSITION_LABELS, type PlayerCondition, type PlayerPublic } from "@kagz/shared";
 import { Star } from "lucide-react";
-import { useContext } from "react";
 import { LoanTag } from "@/features/squad/LoanTag";
 import { NickTag } from "@/features/trolls/effects";
 import { abilityBand, BAND_BG } from "@/lib/rating";
@@ -8,7 +7,8 @@ import { cn } from "@/lib/utils";
 import { AvailabilityTags, isAvailable } from "./Availability";
 import { fullName } from "./player-utils";
 import { ConditionMeter } from "./PlayerStatus";
-import { PortraitClub, portraitKit, usePortrait } from "./SquadPortrait";
+import { nationality } from "./portrait-pool";
+import { RosterPhoto } from "./RosterPhoto";
 
 /**
  * Telefonda kadro kartı (Burak onayı, 2026-12-25): oyuncunun yüzü, MY'si, mevkii ve kondisyonu.
@@ -28,8 +28,6 @@ export function PlayerTile({
   status?: PlayerCondition;
   onOpen?: () => void;
 }) {
-  const club = useContext(PortraitClub);
-  const { ref, url } = usePortrait(player.id, player.position, portraitKit(club));
   const band = abilityBand(player.currentAbility);
   return (
     <article
@@ -40,24 +38,13 @@ export function PlayerTile({
       )}
     >
       <span
-        ref={ref}
         aria-hidden
-        className="relative flex aspect-[1/0.95] items-end justify-center overflow-hidden bg-linear-to-b from-[color-mix(in_srgb,var(--club-color,var(--color-home))_55%,var(--color-surface-2))] to-surface"
-      >
-        {url ? (
-          <img
-            src={url}
-            alt=""
-            className={cn(
-              "h-full w-full object-cover object-top",
-              !isAvailable(player) && "opacity-50 grayscale",
-            )}
-          />
-        ) : (
-          <span className="pb-3 font-display text-5xl font-bold text-white/20">
-            {player.shirtNumber ?? player.lastName[0]}
-          </span>
+        className={cn(
+          "grid aspect-square place-items-center overflow-hidden bg-surface-2",
+          !isAvailable(player) && "opacity-50 grayscale",
         )}
+      >
+        <RosterPhoto id={player.id} fallback={player.lastName} />
       </span>
       <span className="absolute top-1.5 left-1.5 flex flex-col items-center gap-0.5">
         <b
@@ -92,6 +79,7 @@ export function PlayerTile({
           </button>
           <NickTag playerId={player.id} />
         </h3>
+        <span className="text-xs text-muted">Milliyet · {nationality}</span>
         {note && <p className="line-clamp-2 text-[11px] leading-tight text-muted">{note}</p>}
         <AvailabilityTags player={player} compact />
         <LoanTag player={player} />
