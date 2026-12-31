@@ -1,0 +1,85 @@
+// @vitest-environment node
+import { it, expect } from "vitest";
+import { existsSync } from "node:fs";
+import { createRequire } from "node:module";
+import { createServer } from "vite";
+
+it.skipIf(!existsSync("/usr/bin/google-chrome"))("Krampon yakın plan", async () => {
+  const { chromium } = createRequire(import.meta.url)("@playwright/test");
+  const server = await createServer({
+    server: { host: "127.0.0.1", port: 0, open: false, hmr: false },
+    plugins: [
+      {
+        name: "contact-check",
+        enforce: "pre",
+        transform(code, id) {
+          if (!id.endsWith("/goal3d/scene.ts")) return;
+          return code.replace("if (boots && ball.mesh.visible)", `
+            if (boots) {
+              globalThis.dist = Infinity;
+              for (const rig of [...teams.home,...teams.away]) {
+                if(!rig.group.visible || rig.group.position.distanceTo(ball.mesh.position)>2)continue;
+                rig.group.traverse(obj=>{
+                  if(obj.name!=="Boot" || !obj.geometry)return;
+                  obj.updateWorldMatrix(true,false);
+                  const v = new THREE.Vector3();
+                  const a = obj.geometry.attributes.position;
+                  for(let i=0;i<a.count;i++) {
+                    v.fromBufferAttribute(a,i).applyMatrix4(obj.matrixWorld);
+                    globalThis.dist=Math.min(globalThis.dist,v.distanceTo(ball.mesh.position)-BALL_R);
+                  }
+                })
+              }
+            }
+            if (boots && ball.mesh.visible)`);
+        },
+      },
+    ],
+  });
+  await server.listen();
+  const browser = await chromium.launch({
+    executablePath: "/usr/bin/google-chrome",
+    args: ["--enable-unsafe-swiftshader", "--use-angle=swiftshader"],
+  });
+  try {
+    const page = await browser.newPage();
+    page.on("pageerror", (e) => console.log("DRAWERROR", e.message));
+    const base = server.resolvedUrls.local[0];
+    await page.route("**/*", (r) =>
+      r.request().url().startsWith(base) ? r.continue() : r.abort(),
+    );
+    await page.route(base + "check", (r) =>
+      r.fulfill({ contentType: "text/html", body: "<canvas></canvas>" }),
+    );
+    await page.goto(base + "check");
+    const result = await page.evaluate(`(async () => {
+      const { prepareTrial } = await import('/src/features/goal3d/trial-run.ts');
+      const c=document.querySelector('canvas');
+      const sheet=document.createElement('canvas');
+      sheet.width=960;sheet.height=360;
+      const ctx=sheet.getContext('2d');
+      const data=[];
+      for(const [row,version] of ['v58','v59'].entries()){
+        const m=await prepareTrial(c,()=>false,false,version,'balanced');
+        m.scene.resize(320,180);
+        const dr=m.review.marks.find(e=>e.kind==='dribble');
+        const kick=m.review.shots.find(s=>s.kind==='foot');
+        const pass=m.review.marks.find(e=>e.kind==='pass' && e.t>10);
+        for(const [col,t] of [dr.t+0.3,pass.t,kick.t].entries()){
+          m.draw(t-0.05,'boots',true);
+          m.draw(t,'boots',false);
+          ctx.drawImage(c,col*320,row*180,320,180);
+          data.push([version,t,window.dist]);
+        }
+        m.scene.dispose();
+      }
+      return [data,sheet.toDataURL('image/jpeg',0.79).split(',')[1]];
+    })()`);
+    console.log("BOOTDIST", JSON.stringify(result[0]));
+    for (const chunk of result[1].match(/.{1,1500}/g)) console.log("BOOTJPEG" + chunk);
+    expect(result[1].length).toBeGreaterThan(5000);
+  } finally {
+    await browser.close();
+    await server.close();
+  }
+}, 210000);

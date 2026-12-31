@@ -2132,13 +2132,14 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     point.y += chest ? 0.07 : 0.165;
     return w * ramp(-0.088, -0.008, cue.elapsed) * (1 - ramp(0.006, 0.098, cue.elapsed));
   }
-  function receive(cue: DuelCue, ball: THREE.Vector3) {
+  function receive(cue: DuelCue, ball: THREE.Vector3, precise = false) {
     const t = cue.elapsed;
     const lock = ramp(-0.16, -0.045, t) * (1 - ramp(0.09, 0.27, t)) * cue.weight;
     if (!lock || ball.y > 0.24) return false;
     body.getWorldPosition(world);
     const gap = Math.hypot(world.x - ball.x, world.z - ball.z);
-    const w = lock * (1 - ramp(0.64, 0.96, gap));
+    const reach = precise ? 0.72 : 0.64;
+    const w = lock * (1 - ramp(reach, 0.96, gap));
     const absorb = ramp(-0.085, 0.065, t) * (1 - ramp(0.09, 0.26, t));
     bend("spine_02", w, 0.19 - 0.25 * absorb, cue.foot * (0.32 - 0.53 * absorb));
     bend("neck_01", w, 0.25 - 0.33 * absorb, -cue.foot * 0.12);

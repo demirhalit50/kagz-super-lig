@@ -83,6 +83,7 @@ export type CameraMode = (typeof CAMERA_MODES)[number];
 
 export interface SceneOptions {
   continuous?: boolean;
+  preciseFeet?: boolean;
   teamNames?: { home?: string; away?: string };
   lowPower?: boolean;
   /** Gol tekrarının kalite kademesini sabitler (ölçüm için); verilmezse cihaza göre. */
@@ -126,6 +127,7 @@ export interface RenderState {
   /** Kamera ve oyuncular yumuşatmadan yerine geçer (ilk kare, baştan oynatma). */
   snap?: boolean;
   cameraCut?: boolean;
+  boots?: boolean;
   /** Maç içi ağır çekim tekrar (replays.ts): kamera bu açıdan bakar, yönetmen planları susar. */
   replay?: ReplayCamera;
   walkout?: number;
@@ -368,6 +370,7 @@ export function createGoalScene(
             slot,
             kit,
             actions: opts.actions,
+            preciseFeet: opts.preciseFeet,
             shirtNumber: opts.lineup?.[side][slot]?.shirtNumber ?? undefined,
             playerId: opts.lineup?.[side][slot]?.playerId,
             position: opts.lineup?.[side][slot]?.position,
@@ -783,6 +786,7 @@ export function createGoalScene(
       swapped,
       snap = false,
       cameraCut = false,
+      boots = false,
       replay,
       walkout,
       ceremony,
@@ -1292,6 +1296,8 @@ export function createGoalScene(
       for (const side of ["home", "away"] as const) {
         teams[side].forEach((rig, i) => {
           if (!rig.group.visible) return;
+          if (opts.preciseFeet && !fixedBall && footInfluence > 0 && ball.mesh.visible)
+            rig.finishTouch?.(ball.mesh.position, footInfluence);
           const { x, z } = rig.group.position;
           // Önceden atılan yan adımdan sonra koşu salınımındaki bir
           // krampon hâlâ pas yoluna uzanabilir. Yakın gerçek kemiklerde
@@ -1741,6 +1747,13 @@ export function createGoalScene(
       if (thump > 0 && live)
         aim.y += 0.55 * thump * Math.sin((hit!.age - 0.08) * 26) * Math.exp(-4 * (hit!.age - 0.08));
       camera.lookAt(aim);
+      if (boots && ball.mesh.visible) {
+        const p = ball.mesh.position;
+        camera.position.set(p.x + 0.52, p.y + 1.03, p.z + 2.35);
+        camera.fov = 32;
+        camera.updateProjectionMatrix();
+        camera.lookAt(p.x, p.y + 0.24, p.z);
+      }
       if (review && movement) {
         monitor ??= reviewMonitor(scene);
         monitor.group.visible = true;
@@ -1772,7 +1785,7 @@ export function createGoalScene(
       }
       const closeUp = !!replay || (!!shot && NEAR_SHOTS.has(shot.kind));
       // Halka oyunu izlerken topu süreni gösterir; kesilen yakın planda gereksizdir.
-      if (closeUp) ring.visible = false;
+      if (closeUp || boots) ring.visible = false;
       turf.update(camera, canvas.height, camLook, t);
       shadows.mesh.position.y = turf.pile;
       if (projected) projected.mesh.position.y = turf.pile;

@@ -7,7 +7,7 @@ import {
 } from "@kagz/engine";
 
 import type { Side, MatchEvent, TeamInstructions } from "@kagz/shared";
-export type TrialVersion = "classic" | "v53" | "v54" | "v55" | "v56" | "v57" | "v58";
+export type TrialVersion = "classic" | "v53" | "v54" | "v55" | "v56" | "v57" | "v58" | "v59";
 export type TrialPlan = "balanced" | "press" | "wings" | "direct";
 const plans: Record<TrialPlan, [Partial<TeamInstructions>, Partial<TeamInstructions>]> = {
   balanced: [{}, {}],
@@ -110,15 +110,16 @@ export function halfPlan(events: readonly MatchEvent[], side: Side, base: TeamIn
 
 // İki sentetik kadro ve sabit tohum. Lig, kullanıcı ve fikstür verisi okunmaz.
 export function trialByVersion(version: TrialVersion, plan: TrialPlan) {
-  const contact = version === "v56" || version === "v57" || version === "v58";
+  const dynamics = version === "v58" || version === "v59";
+  const contact = version === "v56" || version === "v57" || dynamics;
   return trialMatch(
     version !== "classic",
     plan,
     version === "v54" || version === "v55" || contact,
     version === "v55" || contact,
     contact,
-    version === "v57" || version === "v58",
-    version === "v58",
+    version === "v57" || dynamics,
+    dynamics,
   );
 }
 

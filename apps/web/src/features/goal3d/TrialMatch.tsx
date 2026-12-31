@@ -12,6 +12,7 @@ const versions = {
   v56: "V5.6 · Topa temas",
   v57: "V5.7 · Denge",
   v58: "V5.8 · İkinci hamle",
+  v59: "V5.9 · Ayak teması",
 };
 const shotNames = {
   foot: "Ayak",
@@ -55,7 +56,7 @@ export default function TrialMatch() {
   });
   const [view, setView] = useState(zero);
   const [info, setInfo] = useState<{ end: number; goals: number[]; review: Review }>();
-  const [version, setVersion] = useState<TrialVersion>("v58");
+  const [version, setVersion] = useState<TrialVersion>("v59");
   const [scenario, setScenario] = useState<TrialPlan>("balanced");
   const [focus, setFocus] = useState<number | null>(null);
   const [error, fail] = useState("");
@@ -315,19 +316,21 @@ export default function TrialMatch() {
           ))}
         </div>
         <p className="w-full text-xs text-slate-300">
-          {version === "v58"
-            ? "V5.8 · Kaleci refleksleri, seken top takibi ve uzak frikikte orta seçeneği."
-            : version === "v57"
-              ? "V5.7 · Hava topuna koşu, orta zamanlaması ve ceza sahası çizgisinde faul kararı."
-              : version === "v56"
-                ? "V5.6 · Son pas, koşu zamanlaması ve vuruş anında topa temas."
-                : version === "v55"
-                  ? "V5.5 · Vuruş mesafesi, koşucu seçimi ve kalecinin çizgiye dönüşü."
-                  : version === "v54"
-                    ? "V5.4 · Açık şut hattı, ileri pas ve boş alana taşıma."
-                    : version === "v53"
-                      ? "Saha konumuna göre kararlar ve devre arası uyarlaması."
-                      : "Önceki karar motoru ve sabit talimatlar."}{" "}
+          {version === "v59"
+            ? "V5.9 · İlk kontrol ve top sürüşü. Krampon yakın plan kamerasıyla izle."
+            : version === "v58"
+              ? "V5.8 · Kaleci refleksleri, seken top takibi ve uzak frikikte orta seçeneği."
+              : version === "v57"
+                ? "V5.7 · Hava topuna koşu, orta zamanlaması ve ceza sahası çizgisinde faul kararı."
+                : version === "v56"
+                  ? "V5.6 · Son pas, koşu zamanlaması ve vuruş anında topa temas."
+                  : version === "v55"
+                    ? "V5.5 · Vuruş mesafesi, koşucu seçimi ve kalecinin çizgiye dönüşü."
+                    : version === "v54"
+                      ? "V5.4 · Açık şut hattı, ileri pas ve boş alana taşıma."
+                      : version === "v53"
+                        ? "Saha konumuna göre kararlar ve devre arası uyarlaması."
+                        : "Önceki karar motoru ve sabit talimatlar."}{" "}
           Aynı kadrolar ve başlangıç tohumu. Geçişte süre korunur, pozisyonlar değişebilir.
         </p>
       </fieldset>
@@ -442,6 +445,7 @@ export default function TrialMatch() {
               <option value="stand">Tribün</option>
               <option value="homeBench">Kulübe</option>
               <option value="wide">Geniş</option>
+              {!fallback && <option value="boots">Krampon yakın plan</option>}
             </select>
             <select
               aria-label="Hız"

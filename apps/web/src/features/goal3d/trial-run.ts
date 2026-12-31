@@ -27,7 +27,7 @@ import {
   frameTime,
 } from "../match/replay";
 
-export type TrialMode = "broadcast" | "stand" | "homeBench" | "wide";
+export type TrialMode = "broadcast" | "stand" | "homeBench" | "wide" | "boots";
 // Kadro değişikliğinde yeni oyuncuyu çıkanın yuvasından ölç.
 export function trialShots(events: MatchEvent[], initial?: MatchLineups) {
   return events.flatMap((e, index) => {
@@ -83,7 +83,8 @@ export async function prepareTrial(
   signal?: AbortSignal,
 ) {
   const tactical = version !== "classic";
-  const dynamics = version === "v58";
+  const preciseFeet = version === "v59";
+  const dynamics = version === "v58" || preciseFeet;
   // Bir saniye sekme ve en fazla 1,5 saniye fiziksel temas bekleme süresi.
   const reboundWindow = dynamics ? 2.5 : 2;
   const showContact = dynamics || version === "v55" || version === "v56" || version === "v57";
@@ -119,6 +120,7 @@ export async function prepareTrial(
           away: { primary: "#f15217", secondary: "#131925" },
           teamNames: { home: "BOĞAZ", away: "ANADOLU" },
           continuous: true,
+          preciseFeet,
           lowPower,
           goalX: 1050,
           scorer: null,
@@ -208,7 +210,8 @@ export async function prepareTrial(
       const state: RenderState = {
         frame,
         t,
-        mode,
+        mode: mode === "boots" ? "close" : mode,
+        boots: mode === "boots",
         snap,
         cameraCut: previousMode !== mode,
         swapped,
