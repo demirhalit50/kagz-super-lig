@@ -84,8 +84,10 @@ export function Goal3DPage() {
           <ErrorBox error={match.error ?? replay.error} />
         ) : !data || !played || !replay.data ? (
           <p className="text-sm text-muted">Maç oynanınca 3D tekrar açılır.</p>
+        ) : replay.data.fixtureId !== fixtureId || data.fixture.id !== fixtureId ? (
+          <p role="alert">Kayıt bu maça ait değil. Sayfayı yeniden yükle.</p>
         ) : (
-          <div className="landscape-stage">
+          <div key={fixtureId} className="landscape-stage">
             <Link
               to={back}
               aria-label={highlights ? "Maç raporuna dön" : "Tam maça dön"}

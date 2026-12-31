@@ -3,6 +3,7 @@ import type { Side } from "@kagz/shared";
 import type { Kit, PlayerRig } from "./players";
 import type { BroadcastLook } from "./broadcast-look";
 import type { SceneOptions } from "./scene";
+import type { Turf } from "./turf";
 import { stadiumSurface } from "./software-ground";
 import { playerLook } from "./appearance";
 import { rasterizer } from "./software-raster";
@@ -18,11 +19,12 @@ export function softwareLook(
   referee: Group | undefined,
   ball: Mesh,
   goals: Group[],
+  maps: Turf["maps"],
 ): BroadcastLook {
   const context = canvas.getContext("2d");
   if (!context) throw Error("Çizim alanı yok");
   const g = context;
-  const ground = stadiumSurface(opts),
+  const ground = stadiumSurface(opts, maps),
     raster = rasterizer();
   const vp = new Matrix4(),
     p = new Vector3(),
@@ -34,20 +36,21 @@ export function softwareLook(
     h = 0;
   const official = { primary: "#20232d", secondary: "#191c25" };
   const players = (["home", "away"] as const).flatMap((side) =>
-    teams[side].map(({ group }, slot) => ({
+    teams[side].map(({ group, pelvis }, slot) => ({
+      pelvis,
       group,
       kit: slot ? opts[side] : { ...keepers[side], secondary: keepers[side].primary },
       skin: playerLook(opts.lineup?.[side][slot]?.playerId ?? side + "-" + slot).skin,
     })),
   );
-  if (referee) players.push({ group: referee, kit: official, skin: 0xda9168 });
+  if (referee) players.push({ pelvis: undefined, group: referee, kit: official, skin: 0xda9168 });
   function project(v: Vector3) {
     v.applyMatrix4(vp);
     v.x = ((v.x + 1) * w) / 2;
     v.y = ((1 - v.y) * h) / 2;
     return v;
   }
-  function shadow(pos: Vector3, size: number) {
+  function shadow(pos: Vector3, size: number, opacity = 0.42) {
     const d = -p.copy(pos).applyMatrix4(camera.matrixWorldInverse).z;
     if (d <= 0.1) return;
     project(p.set(pos.x, 0, pos.z));
@@ -59,7 +62,7 @@ export function softwareLook(
         const q = Math.max(0, 1 - ((x - p.x) / rx) ** 2 - ((y - p.y) / ry) ** 2);
         const at = (y * w + x) * 4;
         if (image)
-          for (let k = at; k < at + 3; k++) image.data[k] = image.data[k]! * (1 - 0.42 * q);
+          for (let k = at; k < at + 3; k++) image.data[k] = image.data[k]! * (1 - opacity * q);
       }
   }
   function net(mesh: Mesh) {
@@ -88,10 +91,27 @@ export function softwareLook(
   }
   function render() {
     if (!image) return;
+    camera.updateMatrixWorld();
     vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     ground(camera, w, h, pixels);
     raster.start(w, h, pixels);
-    for (const { group } of players) if (group.visible) shadow(group.position, 0.52);
+    for (const { group, pelvis: hip } of players) {
+      if (!group.visible) continue;
+      shadow(group.position, 0.48);
+      // Dört projektör veya gündüz güneşi. Gölge iskeletle birlikte yere yaklaşır.
+
+      const height = hip ? Math.max(0.15, Math.min(1.15, hip.getWorldPosition(a).y)) : 1;
+      const night = opts.atmosphere?.night;
+      for (let i = 0; i < (night ? 4 : 1); i++) {
+        const dx = night ? (i & 1 ? 1 : -1) : 0.97,
+          dz = night ? (i & 2 ? 0.67 : -0.67) : -0.67;
+        for (let j = 1; j <= 6; j++) {
+          const k = height * j * 0.255;
+          a.set(group.position.x + k * dx, 0, group.position.z + k * dz);
+          shadow(a, j < 3 ? 0.24 : j === 6 ? 0.2 : 0.32, night ? 0.14 : 0.25);
+        }
+      }
+    }
     shadow(ball.position, 0.17);
     for (const { group, kit, skin } of players) {
       if (!group.visible) continue;
@@ -145,7 +165,11 @@ export function softwareLook(
     render,
     setSize(width, height) {
       if (!width || !height) return;
-      const scale = Math.min(2, window.devicePixelRatio || 1, Math.sqrt(640000 / (width * height)));
+      const scale = Math.min(
+        2,
+        Math.max(1.25, window.devicePixelRatio || 1),
+        Math.sqrt(920000 / (width * height)),
+      );
       w = canvas.width = Math.max(1, Math.round(width * scale));
       h = canvas.height = Math.max(1, Math.round(height * scale));
       image = g.createImageData(w, h);

@@ -1,5 +1,6 @@
 import { openMatchGL, watchMatchSize } from "./display";
-import { trialBoard } from "./trial-board";
+import { motionWindow } from "./motion";
+import { matchPeriods, PITCH_LENGTH } from "@kagz/shared";
 import { useSponsors } from "@/hooks/queries";
 import { replayStepper } from "./replay-step";
 import type { MatchEvent, MatchLineups, PositionFrame, Side } from "@kagz/shared";
@@ -14,13 +15,18 @@ import { cuesInWindow } from "@/lib/audio/cues";
 import { soundEngine } from "@/lib/audio/engine";
 import { planFootwork } from "./duels";
 import { crowdTension } from "@/features/match/crowd-tension";
-import { eventCountAt, lineupsAt } from "@/features/match/replay";
+import {
+  eventCountAt,
+  lineupsAt,
+  sentOffIds,
+  sidesSwapped,
+  ballCarrier,
+} from "@/features/match/replay";
 import { playFrame } from "./play-track";
 import { cn } from "@/lib/utils";
 import { brawlActions, brawlCaptions, brawlClip, type ReplayCaption } from "./brawl";
 import {
   ballHeight,
-  clipActions,
   clipMatchTime,
   clipRealDuration,
   chanceClip,
@@ -47,12 +53,6 @@ const BRAWL_CAMERAS: { mode: CameraMode; label: string }[] = [
   { mode: "broadcast", label: "Yayın" },
 ];
 type Speed = 1 | 0.5;
-
-const COMPAT_CAMERAS: typeof GOAL_CAMERAS = [
-  { mode: "broadcast", label: "Yayın" },
-  { mode: "behindGoal", label: "Kale arkası" },
-  { mode: "close", label: "Yakın" },
-];
 
 interface ReplayData {
   events: MatchEvent[];
@@ -87,10 +87,6 @@ export function Goal3DViewer(props: Goal3DViewerProps) {
     () => (clip ? scorerSlot(lineups, events, clip.goal) : null),
     [clip, lineups, events],
   );
-  const actions = useMemo(
-    () => (clip ? clipActions(events, lineups, clip) : []),
-    [clip, lineups, events],
-  );
   if (!clip) return <p className="text-sm text-muted">Bu anda gol bulunamadı.</p>;
   return (
     <Replay3DViewer
@@ -99,7 +95,6 @@ export function Goal3DViewer(props: Goal3DViewerProps) {
       goalX={clip.goalX}
       highlight={scorer}
       cheerT={clip.goal.t}
-      actions={actions}
       cameras={GOAL_CAMERAS}
       label="3D gol tekrarı"
       fallback="Golü 2D tekrardan izleyebilirsin."
@@ -123,10 +118,6 @@ export function Chance3DViewer(props: Chance3DViewerProps) {
     () => (clip ? scorerSlot(lineups, events, clip.goal) : null),
     [clip, lineups, events],
   );
-  const actions = useMemo(
-    () => (clip ? clipActions(events, lineups, clip) : []),
-    [clip, lineups, events],
-  );
   if (!clip) return <p className="text-sm text-muted">Bu anda şut bulunamadı.</p>;
   return (
     <Replay3DViewer
@@ -134,7 +125,6 @@ export function Chance3DViewer(props: Chance3DViewerProps) {
       clip={clip}
       goalX={clip.goalX}
       highlight={shooter}
-      actions={actions}
       cameras={GOAL_CAMERAS}
       label="3D fırsat tekrarı"
       fallback="Fırsatı 2D tekrardan izleyebilirsin."
@@ -192,12 +182,12 @@ const CAPTION_CLASS: Record<ReplayCaption["tone"], string> = {
 };
 
 interface Replay3DViewerProps extends ReplayData {
-  clip: ClipWindow;
+  clip: ClipWindow & { goal: MatchEvent };
   /** Hücum edilen kalenin x'i (motor birimi). */
   goalX: number;
   /** Altında sarı halka olan oyuncu (golü atan, kavgayı başlatan). */
   highlight: { side: Side; slot: number } | null;
-  actions: ClipAction[];
+  actions?: ClipAction[];
   /** Seyircinin zıpladığı an (gol); kavgada yok. */
   cheerT?: number | null;
   cameras: { mode: CameraMode; label: string }[];
@@ -235,18 +225,31 @@ function Replay3DViewer(props: Replay3DViewerProps) {
   } = props;
   const atmosphere = useContext(MatchAtmosphereContext);
   const mascots = useContext(MatchMascotsContext);
-  // Hareketler topun karelerdeki gerçek vuruş ve varış anına; şutun yayı gerçek uçuş süresine.
-  const { actions: aligned, contacts } = useMemo(
-    () => planFootwork(events, lineups, frames, frameInterval, clip.start, clip.end, actions),
-    [actions, frames, frameInterval, events, lineups, clip],
-  );
-  const flights = useMemo(() => shotFlights(events, aligned), [events, aligned]);
-  // Top yüksekliği kaydı olmayan eski maçlarda yükseklik olaylardan tahmin edilir.
-  const recordsHeight = useMemo(() => frames.some((f) => (f.ballHeight ?? 0) > 0), [frames]);
+  // Yalnızca kavga tekrarı özel hareketler taşır. Gol ve şutlar tam maçın
+  // zaman çizelgesinden okunur, ayrı bir şut ya da sevinç planı kurulmaz.
+  const fight = useMemo(() => {
+    if (!actions) return;
+    const plan = planFootwork(
+      events,
+      lineups,
+      frames,
+      frameInterval,
+      clip.start,
+      clip.end,
+      actions,
+    );
+    return { ...plan, flights: shotFlights(events, plan.actions) };
+  }, [actions, events, lineups, frames, frameInterval, clip]);
+  const periods = useMemo(() => matchPeriods(events), [events]);
   const onEndRef = useRef(onEnd);
   onEndRef.current = onEnd;
   const output = useRef(props.onReplayFrame);
   output.current = props.onReplayFrame;
+  const hasRecording =
+    frameInterval > 0 &&
+    frames.length >= 2 &&
+    frames[0]!.t <= clip.start &&
+    frames[frames.length - 1]!.t + frameInterval >= clip.goal.t;
   const ended = useRef(false);
   // Sırt numaraları: tekrarın başındaki kadro (oyuna giren yedek kendi numarasıyla).
   const lineup = useMemo(() => {
@@ -256,12 +259,11 @@ function Replay3DViewer(props: Replay3DViewerProps) {
     return now;
   }, [lineups, events, clip]);
   const [loading, setLoading] = useState(true);
-  const [backend, setBackend] = useState<"webgl" | "cpu" | "board">("webgl");
-  const compatible = backend === "board";
+  const [backend, setBackend] = useState<"webgl" | "cpu">("webgl");
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    if (failed) onUnavailable?.();
-  }, [failed, onUnavailable]);
+    if (failed || !hasRecording) onUnavailable?.();
+  }, [failed, hasRecording, onUnavailable]);
   const [playing, setPlaying] = useState(true);
   const pauseOutput = props.onReplayPause;
   useEffect(() => {
@@ -298,7 +300,7 @@ function Replay3DViewer(props: Replay3DViewerProps) {
   songsRef.current = songs;
 
   useEffect(() => {
-    if (failed || !canvasRef.current || !boxRef.current) return;
+    if (failed || !canvasRef.current || !boxRef.current || !hasRecording) return;
     let raf = 0;
     let cancelled = false;
     const advance = replayStepper();
@@ -317,11 +319,8 @@ function Replay3DViewer(props: Replay3DViewerProps) {
     const canvas = canvasRef.current;
     const fail = () => {
       if (cancelled) return;
-      if (compatible) setFailed(true);
-      else {
-        setMode("broadcast");
-        setBackend(backend === "webgl" ? "cpu" : "board");
-      }
+      if (backend === "cpu") setFailed(true);
+      else setBackend("cpu");
     };
     const timer = window.setTimeout(fail, 20000);
     canvas.addEventListener("webglcontextlost", fail);
@@ -336,6 +335,13 @@ function Replay3DViewer(props: Replay3DViewerProps) {
     };
     let unwatch: (() => void) | undefined;
 
+    const aligned: ClipAction[] = fight?.actions ?? [];
+    let motion: ReturnType<typeof motionWindow> | undefined;
+    let second = -1,
+      flipped = false,
+      countAt = -1;
+    let active = lineups,
+      sentOff: ReadonlySet<string> = new Set();
     const draw = (now: number) => {
       const s = sceneRef.current;
       const L = live.current;
@@ -372,17 +378,42 @@ function Replay3DViewer(props: Replay3DViewerProps) {
       let count = 0;
       for (const cue of captions) if (cue.t <= t) count++;
       if (count !== previousShown) setShown((previousShown = count));
-      const frame = playFrame(frames, t, frameInterval);
-      if (s && frame) {
-        const recorded = recordsHeight ? (frame.ballHeight ?? 0) / 10 : undefined;
-        const height = ballHeight(events, t, recorded, flights);
+      if (s) {
         try {
+          const swapped = !fight && sidesSwapped(t, periods);
+          if (!fight && (!motion || second !== Math.floor(t) || flipped !== swapped)) {
+            second = Math.floor(t);
+            flipped = swapped;
+            motion = motionWindow(events, lineups, frames, frameInterval, second, swapped);
+            aligned.splice(0, aligned.length, ...motion.actions);
+          }
+          const frame = motion ? motion.frameAt(t, periods) : playFrame(frames, t, frameInterval);
+          if (!frame) throw Error("Eksik kayıt");
+          const at = eventCountAt(events, t);
+          if (at !== countAt) {
+            countAt = at;
+            active = lineupsAt(lineups, events, at);
+            sentOff = sentOffIds(events, at);
+          }
+          const goal = cheerT !== null && t >= cheerT ? cheerT : null;
           s.render({
             frame,
-            contacts,
-            movement: { frames, interval: frameInterval, events, lineups },
+            swapped,
+            contacts: motion?.contacts ?? fight?.contacts,
+            movement: { frames, interval: frameInterval, events, lineups: active, sentOff },
+            live: motion
+              ? {
+                  lineups: active,
+                  sentOff,
+                  carrier: ballCarrier(events, at, active),
+                  cheerT: goal,
+                  cheerSide: goal === null ? null : goalX === PITCH_LENGTH ? "home" : "away",
+                }
+              : undefined,
             t,
-            ballHeight: height,
+            ballHeight: motion
+              ? motion.height(t, frame)
+              : ballHeight(events, t, (frame.ballHeight ?? 0) / 10, fight?.flights),
             mode: L.mode,
             snap: L.snap,
             cameraCut: cut,
@@ -404,29 +435,25 @@ function Replay3DViewer(props: Replay3DViewerProps) {
       const options = {
         home,
         away,
-        goalX,
+        goalX: !fight && sidesSwapped(clip.start, periods) ? PITCH_LENGTH - goalX : goalX,
+        continuous: !fight,
         scorer: highlight,
         actions: aligned,
         lineup,
-        cheerT,
         atmosphere,
         mascots,
       };
-      if (compatible) {
-        sceneRef.current = trialBoard(canvas, aligned, options);
-      } else {
-        const cpu = backend === "cpu";
-        if (cpu ? !canvas.getContext("2d") : !openMatchGL(canvas, false)) return fail();
-        const [{ createGoalScene }, assets, software] = await Promise.all([
-          import("./scene"),
-          import("./assets").then((m) => m.loadGoalAssets()),
-          cpu ? import("./software-look") : undefined,
-          import("./kit-ready").then((m) => m.prepareKits([home, away], cpu)),
-        ]);
-        if (cancelled) return;
-        if (cpu && !assets.player) return fail();
-        sceneRef.current = createGoalScene(canvas, options, assets, software?.softwareLook);
-      }
+      const cpu = backend === "cpu";
+      if (cpu ? !canvas.getContext("2d") : !openMatchGL(canvas, options.continuous)) return fail();
+      const [{ createGoalScene }, assets, software] = await Promise.all([
+        import("./scene"),
+        import("./assets").then((m) => m.loadGoalAssets()),
+        cpu ? import("./software-look") : undefined,
+        import("./kit-ready").then((m) => m.prepareKits([home, away], cpu)),
+      ]);
+      if (cancelled) return;
+      if (!assets.player) return fail();
+      sceneRef.current = createGoalScene(canvas, options, assets, software?.softwareLook);
       window.clearTimeout(timer);
       live.current.snap = true;
       resize();
@@ -452,8 +479,8 @@ function Replay3DViewer(props: Replay3DViewerProps) {
     mascots,
     clip,
     backend,
-    compatible,
     failed,
+    hasRecording,
     frames,
     frameInterval,
     events,
@@ -461,10 +488,8 @@ function Replay3DViewer(props: Replay3DViewerProps) {
     away,
     goalX,
     highlight,
-    aligned,
-    contacts,
-    flights,
-    recordsHeight,
+    fight,
+    periods,
     lineups,
     lineup,
     captions,
@@ -476,10 +501,12 @@ function Replay3DViewer(props: Replay3DViewerProps) {
     setBackend("webgl");
     setMode(cameras[0]!.mode);
   };
+  if (!hasRecording)
+    return <p role="alert">Bu pozisyonun maç kaydı eksik. Başka bir görüntü gösterilmiyor.</p>;
   if (failed) {
     return (
       <p role="alert" className="rounded-lg border border-border p-3 text-sm text-muted">
-        Tarayıcı 3D çizemiyor ve uyumlu yayın açılamadı. {fallback}{" "}
+        Tarayıcı 3D çizemiyor veya oyuncu modeli yüklenemedi. {fallback}{" "}
         <Button size="sm" onClick={retry}>
           Yeniden dene
         </Button>
@@ -506,13 +533,7 @@ function Replay3DViewer(props: Replay3DViewerProps) {
           key={backend}
           ref={canvasRef}
           className="block size-full"
-          aria-label={
-            compatible
-              ? label.replace("3D", "Uyumlu")
-              : backend === "cpu"
-                ? label + " · İşlemci"
-                : label
-          }
+          aria-label={backend === "cpu" ? label + " · İşlemci" : label}
         />
         {backend !== "webgl" && !loading && (
           <button
@@ -520,7 +541,7 @@ function Replay3DViewer(props: Replay3DViewerProps) {
             onClick={retry}
             className="absolute right-2 top-2 z-10 rounded-lg bg-slate-950/85 px-3 py-2 text-xs font-semibold text-white"
           >
-            {compatible ? "Uyumlu yayın · 3D’yi yeniden dene" : "3D · İşlemci · WebGL dene"}
+            3D · İşlemci · WebGL dene
           </button>
         )}
         {loading && (
@@ -589,7 +610,7 @@ function Replay3DViewer(props: Replay3DViewerProps) {
         </Button>
         <span className="flex-1" />
         <div role="group" aria-label="Kamera" className="flex gap-1">
-          {(compatible ? COMPAT_CAMERAS : cameras).map((c) => (
+          {cameras.map((c) => (
             <Button
               key={c.mode}
               size="sm"

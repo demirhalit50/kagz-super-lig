@@ -1,3 +1,8 @@
+import { matchPeriods } from "@kagz/shared";
+import { sidesSwapped } from "../match/replay";
+import { motionWindow } from "./motion";
+import { Goal3DViewer } from "./Goal3DViewer";
+import { goalClip } from "./clip";
 import { loadGoalAssets } from "./assets";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -17,7 +22,7 @@ const view = vi.hoisted(() => ({
 }));
 vi.mock("./trial-board", () => ({ trialBoard: vi.fn(() => view) }));
 vi.mock("./scene", () => ({ createGoalScene: vi.fn(() => view) }));
-vi.mock("./assets", () => ({ loadGoalAssets: vi.fn(async () => ({})) }));
+vi.mock("./assets", () => ({ loadGoalAssets: vi.fn(async () => ({ player: {} })) }));
 vi.mock("./kit-ready", () => ({ prepareKits: vi.fn(async () => {}) }));
 vi.mock("@/hooks/queries", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/hooks/queries")>()),
@@ -37,7 +42,11 @@ it("WebGL kapalıysa özeti durdurmaz, sıradaki ana geçer ve yeni tuvalde 3D'y
   const { frames, frameInterval } = matchReplay(fixture);
   const moments = highlightMoments(events);
   expect(moments.length).toBeGreaterThan(1);
-  const context = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+  const context = vi
+    .spyOn(HTMLCanvasElement.prototype, "getContext")
+    .mockImplementation((type: string) =>
+      type === "2d" ? ({} as ReturnType<HTMLCanvasElement["getContext"]>) : null,
+    );
   vi.stubGlobal("ResizeObserver", undefined);
   const home = { primary: "#123455", secondary: "#ffffff" },
     away = { primary: "#ab1234", secondary: "#ffffff" };
@@ -51,31 +60,27 @@ it("WebGL kapalıysa özeti durdurmaz, sıradaki ana geçer ve yeni tuvalde 3D'y
     </MemoryRouter>,
   );
   await waitFor(() => expect(view.render).toHaveBeenCalled());
-  expect(trialBoard).toHaveBeenCalledWith(
-    expect.anything(),
-    expect.any(Array),
-    expect.objectContaining({ home, away }),
-  );
+  expect(trialBoard).not.toHaveBeenCalled();
   expect(view.render.mock.calls[0]![0].movement.frames).toBe(frames);
   fireEvent.click(screen.getByRole("button", { name: "Sonraki an" }));
   await screen.findByText(new RegExp("2/" + moments.length));
-  const old = vi.mocked(trialBoard).mock.calls.at(-1)![0];
+  const retry = await screen.findByText(/WebGL dene/);
+  const old = vi.mocked(createGoalScene).mock.calls.at(-1)![0];
   context.mockReturnValue({} as ReturnType<HTMLCanvasElement["getContext"]>);
-  fireEvent.click(await screen.findByText(/3D’yi yeniden dene/));
-  await waitFor(() => expect(createGoalScene).toHaveBeenCalledOnce());
-  const current = vi.mocked(createGoalScene).mock.calls[0]![0];
+  fireEvent.click(retry);
+  await waitFor(() => expect(createGoalScene).toHaveBeenCalledTimes(3));
+  const current = vi.mocked(createGoalScene).mock.calls.at(-1)![0];
   expect(current).not.toBe(old);
   fireEvent(current, new Event("webglcontextlost"));
-  expect(await screen.findByText(/3D’yi yeniden dene/)).toBeInTheDocument();
+  expect(await screen.findByText(/WebGL dene/)).toBeInTheDocument();
+  expect(trialBoard).not.toHaveBeenCalled();
   expect(screen.getByText(new RegExp("2/" + moments.length))).toBeInTheDocument();
 });
 
 it("iki çizim yolu da kullanılamıyorsa açıklama ve yeniden deneme sunar", async () => {
   vi.stubGlobal("ResizeObserver", undefined);
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
-  vi.mocked(trialBoard).mockImplementationOnce(() => {
-    throw Error("Canvas unavailable");
-  });
+
   const fixture = fixtures.find((f) => f.status === "played")!;
   const { events, lineups } = matchDetail(fixture);
   const { frames, frameInterval } = matchReplay(fixture);
@@ -91,8 +96,11 @@ it("iki çizim yolu da kullanılamıyorsa açıklama ve yeniden deneme sunar", a
     </MemoryRouter>,
   );
   expect(await screen.findByRole("alert")).toHaveTextContent("3D çizemiyor");
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation((type: string) =>
+    type === "2d" ? ({} as ReturnType<HTMLCanvasElement["getContext"]>) : null,
+  );
   fireEvent.click(screen.getByRole("button", { name: "Yeniden dene" }));
-  expect(await screen.findByText(/3D’yi yeniden dene/)).toBeInTheDocument();
+  expect(await screen.findByText(/WebGL dene/)).toBeInTheDocument();
 });
 
 it("WebGL olmadan aynı saha ve animasyonlarla 3D oynatır, kamera ve sonraki an çalışır", async () => {
@@ -128,5 +136,54 @@ it("WebGL olmadan aynı saha ve animasyonlarla 3D oynatır, kamera ve sonraki an
   fireEvent.click(screen.getByRole("button", { name: "Sonraki an" }));
   await waitFor(() => expect(createGoalScene).toHaveBeenCalledTimes(2));
   expect(view.dispose).toHaveBeenCalled();
+  expect(trialBoard).not.toHaveBeenCalled();
+});
+
+it("ikinci yarıda tam maçın aynı saniyedeki kadrosunu, kale yönünü ve konumlarını kullanır", async () => {
+  const f = fixtures.find(
+    (x) =>
+      x.status === "played" &&
+      matchDetail(x).events.some((e) => e.type === "goal" && e.minute > 50),
+  )!;
+  const { events, lineups } = matchDetail(f);
+  const goal = events.find((e) => e.type === "goal" && e.minute > 50)!;
+  const { frames, frameInterval } = matchReplay(f);
+  const kit = { primary: "#445522", secondary: "#eeeeee" };
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
+    {} as ReturnType<HTMLCanvasElement["getContext"]>,
+  );
+  const wrapper = (source: typeof frames) => (
+    <MemoryRouter>
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { enabled: false } } })}
+      >
+        <Goal3DViewer
+          home={kit}
+          away={kit}
+          goalT={goal.t}
+          frames={source}
+          {...{ frameInterval, events, lineups }}
+        />
+      </QueryClientProvider>
+    </MemoryRouter>
+  );
+  const { rerender } = render(wrapper(frames.slice(0, 5)));
+  expect(await screen.findByRole("alert")).toHaveTextContent("maç kaydı eksik");
+  expect(createGoalScene).not.toHaveBeenCalled();
+  rerender(wrapper(frames));
+  await waitFor(() => expect(view.render).toHaveBeenCalled());
+  const state = view.render.mock.calls[0]![0];
+  const periods = matchPeriods(events);
+  const t = goalClip(events, goal.t)!.start;
+  expect(sidesSwapped(t, periods)).toBe(true);
+  const plan = motionWindow(events, lineups, frames, frameInterval, Math.floor(t), true);
+  const frame = plan.frameAt(t, periods)!;
+  expect(state.t).toBe(t);
+  expect(state.swapped).toBe(true);
+  expect(state.frame).toEqual(frame);
+  expect(state.ballHeight).toBe(plan.height(t, frame));
+  expect(state.live.lineups).toBeTruthy();
+  expect(state.movement.frames).toBe(frames);
+  expect(vi.mocked(createGoalScene).mock.calls[0]![1].continuous).toBe(true);
   expect(trialBoard).not.toHaveBeenCalled();
 });

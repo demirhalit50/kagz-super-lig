@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { fixtures, matchDetail, matchReplay } from "@/mocks/data";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
+import { loadGoalAssets } from "../goal3d/assets";
 import { createGoalScene } from "../goal3d/scene";
 import { MatchStage } from "./MatchStage";
 import { MatchPitch3D } from "./MatchPitch3D";
@@ -123,7 +124,7 @@ it("saat, kamera, taraf değişimi ve kartları aynı sahneye aktarır", async (
   );
   expect(view.dispose).not.toHaveBeenCalled();
   fireEvent(canvas, new Event("webglcontextlost"));
-  expect(props.onFail).toHaveBeenCalledOnce();
+  await waitFor(() => expect(props.onFail).toHaveBeenCalledOnce());
   unmount();
   expect(view.dispose).toHaveBeenCalledOnce();
 });
@@ -170,6 +171,33 @@ it("ilk konumla 3D açılır, maç saati korunarak geçiş yapılır ve bağlam 
   await screen.findByText("Yayın");
   expect(view.render).toHaveBeenLastCalledWith(expect.objectContaining({ t: 19 }));
   fireEvent(screen.getByLabelText("3D maç sahası"), new Event("webglcontextlost"));
-  expect(screen.getByText(/Maç 2D sahada devam ediyor/)).toBeInTheDocument();
+  expect(await screen.findByText(/Maç 2D sahada devam ediyor/)).toBeInTheDocument();
   expect(screen.queryByLabelText("3D maç sahası")).toBeNull();
+});
+
+it("WebGL açılmadığında tam maç, kayıt saatini ve 3D kamerayı işlemcide korur", async () => {
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation((type: string) =>
+    type === "2d" ? ({} as ReturnType<HTMLCanvasElement["getContext"]>) : null,
+  );
+  vi.mocked(loadGoalAssets).mockResolvedValueOnce({ player: {} } as Awaited<
+    ReturnType<typeof loadGoalAssets>
+  >);
+  const { frames, frameInterval } = matchReplay(fixture);
+  const { events } = matchDetail(fixture);
+  const t = events.find((e) => e.type === "goal")?.t ?? 60;
+  render(
+    <MatchPitch3D {...props} frames={frames} interval={frameInterval} events={events} t={t} />,
+  );
+  await waitFor(() => expect(view.render).toHaveBeenCalled());
+  expect(createGoalScene).toHaveBeenCalledWith(
+    expect.anything(),
+    expect.objectContaining({ continuous: true, lowPower: true }),
+    expect.anything(),
+    expect.any(Function),
+  );
+  expect(view.render.mock.calls[0]![0].movement.frames).toBe(frames);
+  expect(view.render.mock.calls[0]![0].t).toBe(t);
+  fireEvent.click(screen.getByText("Tribün"));
+  expect(view.render.mock.calls.at(-1)![0].mode).toBe("stand");
+  expect(props.onFail).not.toHaveBeenCalled();
 });

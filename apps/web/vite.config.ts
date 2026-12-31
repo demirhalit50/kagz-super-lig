@@ -54,7 +54,10 @@ export default defineConfig(({ mode }) => {
                 url.origin === self.location.origin &&
                 /^\/matches\/[^/]+\/3d$/.test(url.pathname),
               handler: "NetworkOnly",
-              options: { precacheFallback: { fallbackURL: "/index.html" } },
+              options: {
+                fetchOptions: { cache: "no-cache" },
+                precacheFallback: { fallbackURL: "/index.html" },
+              },
             },
           ],
           globIgnores: ["**/mockServiceWorker.js", "**/push-sw.js"],

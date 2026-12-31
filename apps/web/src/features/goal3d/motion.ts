@@ -3,7 +3,7 @@ import { runOff } from "./shot-kinds";
 import { planCover } from "./cover";
 import { planFootwork } from "./duels";
 import type { MatchEvent, MatchLineups, PositionFrame } from "@kagz/shared";
-import { eventCountAt } from "../match/replay";
+import { eventCountAt, mirrorFrame, frameTime } from "../match/replay";
 import { careActions } from "./care";
 import { finaleActions } from "./finale";
 import { partyActions } from "./party";
@@ -86,6 +86,11 @@ export function motionWindow(
     actions,
     cover: planCover(events, initial, frames, interval, second),
     contacts,
+    // Tam maç ve özet aynı kayıt örneğini, devre geçişini ve savunma hareketini kullanır.
+    frameAt(t: number, periods: Parameters<typeof frameTime>[1]) {
+      const f = playFrame(frames, frameTime(t, periods, interval), interval);
+      return f && this.cover(swapped ? mirrorFrame(f) : f, t, swapped);
+    },
     height(t: number, frame: PositionFrame) {
       const plain = this.flight(t, frame);
       return (
