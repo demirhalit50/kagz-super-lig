@@ -3,42 +3,24 @@ import { abilityBand } from "@/lib/rating";
 import { clubKits, type Club, type PlayerPublic, type Position } from "@kagz/shared";
 import { fromDesign, kitCrestOf } from "@/features/goal3d/kit";
 import type { Kit } from "@/features/goal3d/players";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useEffect, useRef, useState } from "react";
 
+import { PlayerPhoto } from "./PlayerPhoto";
 import { cn } from "@/lib/utils";
 
 export const PortraitClub = createContext<Club | undefined>(undefined);
 export function SquadPortrait({ player, hero = false }: { player: PlayerPublic; hero?: boolean }) {
-  const club = useContext(PortraitClub);
-  const { ref, url } = usePortrait(player.id, player.position, portraitKit(club));
-  const picture = url ? { id: player.id, url } : undefined;
-  const { id } = player;
   const pictureNode = (
     <span
       aria-hidden
-      ref={ref}
       className={cn(
-        "inline-grid shrink-0 place-items-center overflow-hidden align-middle",
+        "inline-flex shrink-0 items-start justify-center overflow-hidden align-middle",
         hero
           ? "absolute inset-y-0 right-0 w-[35%]"
           : "size-10 rounded-full border border-white/10 bg-linear-to-br from-home/30 to-surface-2 text-xs font-semibold text-muted",
       )}
     >
-      {picture?.id === id ? (
-        <img
-          alt=""
-          className={
-            hero
-              ? "absolute bottom-0 h-full w-full object-cover object-top"
-              : "size-full scale-125 object-cover object-top"
-          }
-          src={picture.url}
-        />
-      ) : hero ? (
-        <span className="font-display text-6xl font-bold text-white/25">{player.shirtNumber}</span>
-      ) : (
-        player.firstName[0]! + player.lastName[0]!
-      )}
+      <PlayerPhoto player={player} />
     </span>
   );
   if (hero || abilityBand(player.currentAbility) !== 5) return pictureNode;
