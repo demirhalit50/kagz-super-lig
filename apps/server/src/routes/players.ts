@@ -1,3 +1,4 @@
+import { leaguePortraits } from "../domain/portraits";
 import {
   ATTRIBUTE_CHANGE_WEEKS,
   attributeDiff,
@@ -116,11 +117,13 @@ export function playerRoutes(app: FastifyInstance, { db }: AppDeps) {
       lastPerWeek(recentRows),
     );
     const ratings = await seasonRatings(db, season, [row.id]);
+    const photos = await leaguePortraits(db);
+    const details = withPlayingTime(
+      withMarketValue(withSeasonRating(rowToPublic(row, view), ratings), await pricingRules(db)),
+      await playingTimeRequestsOf(db, [row.id], new Date()),
+    );
     return {
-      player: withPlayingTime(
-        withMarketValue(withSeasonRating(rowToPublic(row, view), ratings), await pricingRules(db)),
-        await playingTimeRequestsOf(db, [row.id], new Date()),
-      ),
+      player: { ...details, portraitSlot: photos.get(row.id) ?? null },
       history: abilityHistory(history, {
         season,
         age: row.age,

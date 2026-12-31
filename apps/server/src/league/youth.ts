@@ -1,3 +1,4 @@
+import { leaguePortraits } from "../domain/portraits";
 import { randomBytes } from "node:crypto";
 import { Rng, generateYouthIntake, type GeneratedPlayer } from "@kagz/engine";
 import {
@@ -307,12 +308,13 @@ export async function youthSquad(
   const timezone = await getSetting(db, "league.timezone");
   const week = weekIndex(viewer.now, timezone);
   const rows = await youthPlayers(db, clubId);
+  const photos = await leaguePortraits(db);
   const ids = new Set(rows.map((p) => p.id));
   return {
     clubId,
     season,
     players: rows.map((p) => ({
-      player: rowToPublic(p, viewer.view),
+      player: { ...rowToPublic(p, viewer.view), portraitSlot: photos.get(p.id) ?? null },
       isNew: p.youthIntakeSeason === season,
       agesOut: p.age >= YOUTH_MAX_AGE,
       movedThisWeek: p.squadMovedAt !== null && weekIndex(p.squadMovedAt, timezone) === week,

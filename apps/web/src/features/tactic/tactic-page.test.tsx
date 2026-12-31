@@ -166,11 +166,18 @@ describe("taktik ekranı", () => {
     const group = screen.getByRole("radiogroup", { name: "Sahada gösterilen forma" });
     fireEvent.click(within(group).getByRole("radio", { name: /^İç saha forması/ }));
     const pitch = screen.getByRole("group", { name: /^İlk 11/ });
+    const toggle = screen.getByRole("group", { name: "Saha görünümü" });
+    const faces = () => pitch.querySelectorAll('img[src*="league-faces-v2-"]');
+    expect(faces()).toHaveLength(11);
+    fireEvent.click(within(toggle).getByRole("button", { name: "Formalar" }));
+    expect(faces()).toHaveLength(0);
     expect(pitch.querySelectorAll('img[src="/home.png"]')).toHaveLength(11);
     // Seçicide de görsel; deplasman formasının görseli yok: şablon.
     expect(within(group).getAllByRole("radio")[0]!.querySelector("img")).not.toBeNull();
     fireEvent.click(within(group).getByRole("radio", { name: /^Deplasman forması/ }));
     expect(pitch.querySelector("img")).toBeNull();
+    fireEvent.click(within(toggle).getByRole("button", { name: "Yüzler" }));
+    expect(faces()).toHaveLength(11);
   });
 
   it("kayıt yokken öneriyle açılır; dokununca bilgi ve adaylar, ikinci dokunuşta doğrudan yer değişir; kaydeder", async () => {

@@ -12,8 +12,7 @@ import { useState, type DragEvent, type PointerEvent } from "react";
 import { AbilityBadge } from "@/components/AbilityBadge";
 import { PlayerKit } from "@/components/Kit";
 import { FormMark, type StatusMap } from "@/features/squad/PlayerStatus";
-import { fromDesign } from "@/features/goal3d/kit";
-import { usePortrait } from "@/features/squad/SquadPortrait";
+import { RosterPhoto } from "@/features/squad/RosterPhoto";
 import { cn } from "@/lib/utils";
 import { isOutOfPosition, positionPenalty, type LineupDraft, type Spot } from "./lineup-editor";
 
@@ -178,38 +177,28 @@ export function PitchView({
   );
 }
 
-/**
- * Sahadaki ve yedek şeridindeki oyuncu: 3D yüzü (kulübün formasıyla); yüz hazır olana kadar ya da
- * WebGL yoksa forma simgesi ve numarası.
- */
+/** İlk 11 ve yedekler kadro ile aynı portreyi kullanır. */
 export function PlayerFace({
   player,
-  kit,
   className,
 }: {
   player: PlayerPublic;
   kit: KitDesign;
   className?: string;
 }) {
-  const { ref, url } = usePortrait(player.id, player.position, fromDesign(kit));
   return (
     <span
-      ref={ref}
       className={cn(
         "relative grid size-12 place-items-center overflow-hidden rounded-full",
-        url && "border-2 border-white/80 bg-background shadow-md",
+        "border-2 border-white/80 bg-background shadow-md",
         className,
       )}
     >
-      {url ? (
-        <img alt="" src={url} className="size-full origin-top scale-125 object-cover object-top" />
-      ) : (
-        <PlayerKit
-          kit={kit}
-          number={player.shirtNumber ?? undefined}
-          className="size-11 text-black drop-shadow-md"
-        />
-      )}
+      <RosterPhoto
+        id={player.id}
+        slot={player.portraitSlot}
+        fallback={player.lastName.slice(0, 1)}
+      />
     </span>
   );
 }

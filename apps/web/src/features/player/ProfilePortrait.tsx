@@ -1,3 +1,4 @@
+import { RosterPhoto } from "@/features/squad/RosterPhoto";
 import type { Club, PlayerPublic } from "@kagz/shared";
 import { useEffect, useRef } from "react";
 import { Shirt } from "lucide-react";
@@ -11,6 +12,21 @@ export function ProfilePortrait({
   player: PlayerPublic;
   club: Club | undefined;
 }) {
+  if (player.portraitSlot === undefined) return <StudioPortrait player={player} club={club} />;
+  return (
+    <div aria-hidden className="profile-art">
+      <div className="relative z-10 w-full">
+        <RosterPhoto
+          id={player.id}
+          slot={player.portraitSlot}
+          fallback={player.lastName.slice(0, 1)}
+        />
+      </div>
+    </div>
+  );
+}
+
+function StudioPortrait({ player, club }: { player: PlayerPublic; club: Club | undefined }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const { id, position } = player;
   const kitKey = JSON.stringify(portraitKit(club));

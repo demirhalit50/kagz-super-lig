@@ -1,3 +1,4 @@
+import { leaguePortraits } from "../domain/portraits";
 import { effectiveForm } from "@kagz/engine";
 import {
   OPPONENT_ANALYSIS_MATCHES,
@@ -285,14 +286,16 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
       rows.map((r) => r.id),
       new Date(),
     );
+    const photos = await leaguePortraits(db);
     return {
       club: toClub(club, joins(club.id), (await currentDivisions(db)).get(club.id)),
-      players: rows.map((r) =>
-        withPlayingTime(
+      players: rows.map((r) => ({
+        ...withPlayingTime(
           withMarketValue(withSeasonRating(rowToPublic(r, view), ratings), pricing),
           wantsTime,
         ),
-      ),
+        portraitSlot: photos.get(r.id) ?? null,
+      })),
     };
   });
 
