@@ -136,6 +136,7 @@ it("orta hedefine yazılmak yetmez, temas ve yükseklik aynı karede doğrulanı
     holder: 1,
     t: 10,
     limit: 11,
+    cfg: { trialBalance: false },
     possessionTime: { home: 0, away: 0 },
     lab: { frame: f, contact },
     keyframes: [{}],
