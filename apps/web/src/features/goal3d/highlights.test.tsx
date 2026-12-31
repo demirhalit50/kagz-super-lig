@@ -9,7 +9,14 @@ import { api } from "@/lib/api";
 import { fixtures, getResult, matchDetail, MOCK_PASSWORD, mockUser } from "@/mocks/data";
 import { handlers, resetMockSession } from "@/mocks/handlers";
 import { Goal3DPage } from "@/pages/Goal3DPage";
-import { CLIP_AFTER_SECONDS, CLIP_BEFORE_SECONDS, chanceClip, clipActions } from "./clip";
+import {
+  ACTION_LEAD,
+  alignActions,
+  CLIP_AFTER_SECONDS,
+  CLIP_BEFORE_SECONDS,
+  chanceClip,
+  clipActions,
+} from "./clip";
 import {
   BIG_CHANCE_MAX,
   BIG_CHANCE_MIN_XG,
@@ -73,6 +80,31 @@ describe("3D maç özeti anları", () => {
     expect(m[4]).toMatchObject({ ownGoal: true, score: { home: 2, away: 0 } });
   });
 
+  it("geniş özette düşük xG kurtarışları ve direkler kaybolmaz, tüm şutlar golü iki kez saymaz", () => {
+    const fixture = [
+      ev(2, "shot", { xg: 0.05 }),
+      ev(3, "save"),
+      ev(10, "shot", { xg: 0.03 }),
+      ev(11, "miss", { woodwork: "bar" }),
+      ev(20, "shot", { xg: 0.1, snapshot: { ...frame, ball: [590, 308] } }),
+      ev(21, "goal"),
+      ev(30, "brawl"),
+      ...[0.01, 0.03, 0.04, 0.02].flatMap((xg, i) => [
+        ev(40 + i * 5, "shot", { xg }),
+        ev(41 + i * 5, "miss"),
+      ]),
+      ev(60, "shot", { xg: null, side: "away" }),
+      ev(61, "block"),
+    ];
+    const wide = highlightMoments(fixture, "extended");
+    expect(wide.map((m) => m.t)).toEqual([2, 10, 21, 30, 45, 50, 60]);
+    expect(wide[2]!.distance).toBeCloseTo(46.11, 2);
+    const all = highlightMoments(fixture, "all");
+    expect(all.map((m) => m.t)).toEqual([2, 10, 21, 40, 45, 50, 55, 60]);
+    expect(momentLabel(all.at(-1)!, () => "Ali")).toContain("savunma engelledi");
+    expect(highlightMoments(fixture).map((m) => m.t)).toEqual([10, 21, 30]);
+  });
+
   it("en çok 3 büyük fırsat: xG'si en yüksekler, sırası maç saatine göre", () => {
     const many = [0.25, 0.6, 0.22, 0.5, 0.4].flatMap((xg, i) => [
       ev(100 + i * 100, "shot", { xg }),
@@ -113,6 +145,42 @@ describe("3D maç özeti anları", () => {
     );
     expect(momentLabel(brawl!, nameOf)).toBe("20' Kavga: Can Er başlattı");
     expect(momentLabel(own!, nameOf)).toBe("30' Gol: Efe Su (k.k.) (2-0)");
+  });
+
+  it("direkten dönen şutta kaleci kayıtlı temas yönüne uzanır, topa kurtarış eklenmez", () => {
+    const trace = [900, 900, 900, 960, 1050, 1062, 1062].map((x, i) => ({
+      t: i / 2,
+      home: [20, 340, 900, 324, ...Array(18).fill(200)],
+      away: [1030, 340, ...Array(20).fill(500)],
+      ball: [x, [324, 324, 324, 316, 303, 272, 272][i]!] as [number, number],
+      ballHeight: i === 4 ? 8 : 0,
+    }));
+    const original = JSON.stringify(trace);
+    const moves = alignActions(
+      [
+        {
+          kind: "strike",
+          t: 1 - ACTION_LEAD.strike,
+          slot: 1,
+          side: "home",
+          variant: 7,
+          target: { time: 2.35, miss: true, woodwork: true, height: 1.8 },
+        },
+      ],
+      trace,
+      0.5,
+    );
+    const dive = moves.find((a) => a.nearMiss);
+    expect(dive).toMatchObject({
+      kind: "dive",
+      side: "away",
+      slot: 0,
+      reach: { side: -1 },
+      missMove: "stretch",
+    });
+    expect(dive!.t + ACTION_LEAD.dive).toBeCloseTo(2);
+    expect(dive!.shotSeq).toBeUndefined();
+    expect(JSON.stringify(trace)).toBe(original);
   });
 
   it("fırsat tekrarı: şutun sonucundan 12 sn önce başlar, 2 sn sonra biter; kaleci uçar, sevinç yok", () => {
@@ -156,7 +224,7 @@ describe("3D maç özeti sayfası", () => {
 
   it("maç raporunda 'Maç özetini izle' (3D) bağlantısı ve an sayısı", () => {
     const match = matchDetail(played);
-    const count = highlightMoments(match.events).length;
+    const count = highlightMoments(match.events, "extended").length;
     render(
       <QueryClientProvider client={new QueryClient()}>
         <MemoryRouter>
@@ -171,7 +239,7 @@ describe("3D maç özeti sayfası", () => {
 
   it("anlar arasında önceki / sonraki ile gezilir; WebGL yoksa açıklama", async () => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
-    const moments = highlightMoments(getResult(played).events);
+    const moments = highlightMoments(getResult(played).events, "extended");
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={qc}>

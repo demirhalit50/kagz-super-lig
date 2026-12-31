@@ -792,16 +792,32 @@ export function nearMissDive(
   const lateral = straight ? Math.min(0.62, Math.abs(offset)) : Math.abs(offset);
   const missMove = straight ? "jump" : over ? "reach" : height < 0.75 ? "low" : "stretch";
   if (!Number.isFinite(offset + height + kx) || Math.abs(kx - x) > 0.15) return;
+  return missReaction(side, path.release, hit, kx, kz, x, aim, lateral, offset, height, missMove);
+}
+
+function missReaction(
+  side: Side,
+  release: number,
+  hit: number,
+  kx: number,
+  kz: number,
+  x: number,
+  aim: number,
+  lateral: number,
+  offset: number,
+  height: number,
+  missMove: NonNullable<ClipAction["missMove"]>,
+): ClipAction {
   const t = hit - ACTION_LEAD.dive;
   return {
     kind: "dive",
     slot: 0,
     side,
     t,
-    reactAt: Math.max(t, path.release + 0.08),
+    reactAt: Math.max(t, release + 0.08),
     nearMiss: true,
     missMove,
-    fingertip: !straight && lateral > 1.6,
+    fingertip: missMove !== "jump" && lateral > 1.6,
     parry: true,
     saveOrigin: { x: kx, z: kz },
     toward: { x, z: aim },
@@ -1805,13 +1821,51 @@ export function alignActions(
       save.reactAt = Math.max(save.t, release + Math.min(0.16, (hi - release) * 0.55));
   }
   // Son falsoyu çizgide ölç. Auta giden top eldivene bağlanmaz.
-  for (const kick of aligned.slice()) {
-    if (!kick.drive || !kick.target?.miss || kick.target.block || kick.target.woodwork) continue;
+  for (let i = 0; i < actions.length; i++) {
+    const kick = aligned[i]!;
+    const raw = actions[i]!;
+    if (!raw.target?.miss && !raw.delivery?.miss) continue;
     const side = kick.side === "home" ? "away" : "home";
-    const dive = nearMissDive(kick.drive, side, (t) => {
+    const keeper = (t: number): [number, number] => {
       const f = at(t)[side];
       return toWorld(f[0]!, f[1]!);
-    });
+    };
+    let dive: ClipAction | undefined;
+    if (raw.target?.woodwork || raw.delivery?.preserveFlight) {
+      // Direk temasını olay saatinden değil, çizgi üzerindeki kayıt örneğinden al.
+      // Kafa vuruşunun delivery bilgisi hizalama sırasında kalkabilir.
+      const release = kick.air?.release ?? kick.t + ACTION_LEAD[kick.kind];
+      const end = raw.target?.time ?? raw.delivery!.end;
+      const dir = side === "away" ? 1 : -1;
+      for (
+        let j = Math.max(0, Math.ceil((release + 0.1) / interval));
+        j < frames.length && j * interval <= end + interval;
+        j++
+      ) {
+        const impact = frames[j]!;
+        const [x, z] = toWorld(...impact.ball);
+        if (Math.abs(dir * x - PITCH_LENGTH / 20) > 0.15 || Math.abs(z) > 3.8) continue;
+        const bar = Math.abs(z) < 3.5;
+        const height = bar ? 2.44 : (impact.ballHeight ?? 0) / 10 + 0.11;
+        const [kx, kz] = keeper(Math.max(release, impact.t - ACTION_LEAD.dive));
+        const offset = dir * (z - kz);
+        if (!Number.isFinite(offset + kx) || Math.abs(x - kx) > 7) break;
+        dive = missReaction(
+          side,
+          release,
+          impact.t,
+          kx,
+          kz,
+          x,
+          z,
+          Math.abs(offset),
+          offset,
+          height,
+          bar ? (Math.abs(offset) < 0.95 ? "jump" : "reach") : height < 0.75 ? "low" : "stretch",
+        );
+        break;
+      }
+    } else if (kick.drive) dive = nearMissDive(kick.drive, side, keeper);
     if (
       dive &&
       !aligned.some((a) => a.slot === 0 && a.side === side && Math.abs(a.t - dive.t) < 0.8)

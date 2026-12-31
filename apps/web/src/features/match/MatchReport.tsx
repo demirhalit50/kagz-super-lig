@@ -106,7 +106,7 @@ export function MatchReport({
   const subs = useMemo(() => reportSubstitutions(match), [match]);
   const brawl = useMemo(() => reportBrawl(match), [match]);
   const xg = useMemo(() => xgSeries(match.events), [match.events]);
-  const moments = useMemo(() => highlightMoments(match.events).length, [match.events]);
+  const moments = useMemo(() => highlightMoments(match.events, "extended").length, [match.events]);
   const timeline = useMemo(() => keyMoments(match), [match]);
   const score = match.fixture.score;
   const stats = match.stats;

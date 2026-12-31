@@ -174,7 +174,7 @@ function PitchView({
     [finished, initial, events, frames, interval, interview],
   );
   const hasSummary = useMemo(
-    () => finished && highlightMoments(events).length > 0,
+    () => finished && highlightMoments(events, "extended").length > 0,
     [finished, events],
   );
   const screening = film && ready && cuts.length > 0;

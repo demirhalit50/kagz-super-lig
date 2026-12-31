@@ -83,6 +83,7 @@ export type CameraMode = (typeof CAMERA_MODES)[number];
 
 export interface SceneOptions {
   continuous?: boolean;
+  highlightReplay?: boolean;
   teamNames?: { home?: string; away?: string };
   lowPower?: boolean;
   /** Gol tekrarının kalite kademesini sabitler (ölçüm için); verilmezse cihaza göre. */
@@ -456,6 +457,8 @@ export function createGoalScene(
   const ballFx = createBallFx();
   const ballSpeed = new THREE.Vector3();
   const ballBefore = new THREE.Vector3();
+  let previousVisible = false;
+  const correction = new THREE.Vector3();
   const ballPress = new THREE.Vector3();
   scene.add(ball.mesh, ballFx.group);
 
@@ -821,6 +824,7 @@ export function createGoalScene(
         const dt = lastT === null || snap ? 0 : Math.max(0, walkout - lastT);
         lastT = walkout;
         ball.mesh.visible = ring.visible = false;
+        referee?.update(null, walkout, dt, true, false);
         const exitTime = walkout + EXIT_SECONDS - 6;
         const leader = entranceStep("home", 0, exitTime);
         const forward = leader.z - 34.4;
@@ -1097,7 +1101,20 @@ export function createGoalScene(
       const lost = opts.actions.some(
         ({ drive: d }) => d?.over !== undefined && t > d.end && runOff(d, t - d.end)?.gone,
       );
-      ball.mesh.visible = !lost && (!(record as PlayFrame).hidden || (held?.weight ?? 0) > 0.99);
+      // Aut sonrası uçuş sona erdiğinde ham kayıt hâlâ sahanın dışında olabilir.
+      // Panodan eski çıkış noktasına atlamasın. Yeni duran top bu kurala girmez.
+      const outside = Math.abs(record.ball[0] / 10 - 52.5) > 52.5;
+      const departed =
+        opts.highlightReplay &&
+        outside &&
+        !fixedBall &&
+        !held &&
+        opts.actions.some(
+          ({ drive: d }) =>
+            d?.over !== undefined && t > d.end && t < d.end + 4 && !runOff(d, t - d.end),
+        );
+      ball.mesh.visible =
+        !lost && !departed && (!(record as PlayFrame).hidden || (held?.weight ?? 0) > 0.99);
       ball.mesh.position.set(bx, radius + ballHeight, bz);
       const gestures = signals(movement, t, carrying);
       const step = upcomingStep(movement, record.t);
@@ -1419,6 +1436,27 @@ export function createGoalScene(
         if (group.visible)
           shadows.put(shadowCount++, group.position.x, group.position.z, 1, 0.76, group.rotation.y);
       }
+      // Seyrek kare ile ayak, kafa ve eldiven izleri arasındaki tek karelik kopmayı
+      // gerçek geçen süreye yay. Kesmede, yeni topta ve görünmezken önceki izi taşıma.
+      if (
+        opts.highlightReplay &&
+        previousVisible &&
+        ball.mesh.visible &&
+        !jump &&
+        !fixedBall &&
+        dt > 0 &&
+        dt < 0.2
+      ) {
+        correction.subVectors(ball.mesh.position, ballBefore);
+        const distance = correction.length();
+        const limit = dt * 48;
+        if (distance > limit || Math.abs(correction.y) > dt * 18) {
+          if (distance > limit) correction.multiplyScalar(limit / distance);
+          correction.y = THREE.MathUtils.clamp(correction.y, -dt * 18, dt * 18);
+          ball.mesh.position.copy(ballBefore).add(correction);
+        }
+      }
+      previousVisible = ball.mesh.visible;
       // Dönüş ekseni ve hızı, ayağın/eldivenin değiştirdiği son yolu izlesin.
       ballHeight = Math.max(0, ball.mesh.position.y - radius);
       // Çime ve ayağa çarpma anları kayıttan: ezilme, kalkan çim ve su aynı ana denk gelir.
@@ -1667,9 +1705,14 @@ export function createGoalScene(
           jump || cameraCut ? 1 : 1 - Math.exp(-dt * (8 + 90 / Math.max(3, distance))),
         );
       } else camLook.lerp(target.look, pan);
+      // Özetlerde yerden oyuna yaklaş; yüksek top ve uzak şutta uçuşu geniş kadrajda tut.
+      const tele =
+        opts.highlightReplay && camera.aspect > 1.25
+          ? 0.8 + 0.1 * THREE.MathUtils.smoothstep(ballHeight, 1, 4)
+          : 0.9;
       // Uzun topta kamera yukarı bakar: geniş telefon ekranında da top kadrajdan çıkmaz.
       if (live && mode === "broadcast" && !shot) {
-        const half = THREE.MathUtils.degToRad(broadcastFov(camera.aspect) * 0.9) * 0.5;
+        const half = THREE.MathUtils.degToRad(broadcastFov(camera.aspect) * tele) * 0.5;
         const angle = (p: THREE.Vector3) =>
           Math.atan2(p.y - camPos.y, Math.hypot(p.x - camPos.x, p.z - camPos.z));
         const lift = angle(ball.mesh.position) - half * 0.78 - angle(camLook);
@@ -1687,7 +1730,7 @@ export function createGoalScene(
           ? shotFov
           : mode === "broadcast"
             ? broadcastFov(camera.aspect) *
-              (opts.continuous ? 0.9 + 0.2 * THREE.MathUtils.smoothstep(ballHeight, 3, 10) : 0.8)
+              (opts.continuous ? tele + 0.2 * THREE.MathUtils.smoothstep(ballHeight, 3, 10) : 0.8)
             : mode === "behindGoal"
               ? THREE.MathUtils.lerp(BASE_FOV, 24, party)
               : BASE_FOV;
@@ -1754,7 +1797,7 @@ export function createGoalScene(
           projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
         );
         // Telefonda ayrıntılı baş ve krampon yalnızca yakın planlarda çizilir.
-        const far = live ? (low ? 12 : 18) : quality().detailDistance;
+        const far = live ? (low ? 12 : opts.highlightReplay ? 36 : 18) : quality().detailDistance;
         for (const side of ["home", "away"] as const) {
           for (const { group, setDistant } of teams[side]) {
             if (!group.visible) continue;
