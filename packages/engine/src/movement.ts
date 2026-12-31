@@ -1112,16 +1112,14 @@ export function* movementSteps(
           }
           // Geriye koşan alıcıyı duruyor varsayma. Kesilen pasta da savunmacı
           // top geçtikten sonra değil, uçuşun sonunda erişebilmeli.
-          // Tek vuruşluk ortada topu alıcının hızlanıp yetişeceği noktaya indir.
-          // Duran topların yerleşimi ve vuruş saati aynı kalır.
-          const firstTimeCross = input.trialShotControl && oneTouch && kspeed === BALL_SPEED.cross;
           if (
             stepping &&
             phase === "open" &&
-            (firstTimeCross || (kspeed === BALL_SPEED.pass && !shotFollows(kIdx))) &&
+            kspeed === BALL_SPEED.pass &&
             !k.stray &&
             holder >= 0 &&
             target % 11 !== 0 &&
+            !shotFollows(kIdx) &&
             gap > CONTROL
           ) {
             for (let n = 0; n < 4; n++) {
