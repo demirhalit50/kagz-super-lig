@@ -27,11 +27,7 @@ export function SquadPortrait({ player, hero = false }: { player: PlayerPublic; 
       )}
     >
       {photo ? (
-        <RosterPhoto
-          id={id}
-          slot={player.portraitSlot}
-          fallback={player.lastName.slice(0, 1)}
-        />
+        <RosterPhoto id={id} slot={player.portraitSlot} fallback={player.lastName.slice(0, 1)} />
       ) : picture?.id === id ? (
         <img
           alt=""
