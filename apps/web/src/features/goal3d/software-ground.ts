@@ -185,7 +185,10 @@ export function stadiumSurface(opts: SceneOptions, maps: Turf["maps"]) {
           const end = ((rx < 0 ? -62 : 62) - x) / rx,
             side = ((rz < 0 ? -39 : 39) - z) / rz;
           const height = y + ry * Math.min(end, side);
-          const u = Math.floor(24 * (end < side ? z + rz * end : x + rx * side)) & 1023;
+          // Dört reklam panosunun da ön yüzü sahaya bakar.
+          const along =
+            end < side ? (z + rz * end) * (rx < 0 ? -1 : 1) : (x + rx * side) * (rz > 0 ? -1 : 1);
+          const u = Math.floor(24 * along) & 1023;
           const v = Math.floor(511 - height * 32);
           out[k] =
             v < 0
