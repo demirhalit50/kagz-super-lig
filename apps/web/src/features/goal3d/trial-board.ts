@@ -1,4 +1,4 @@
-import { ACTION_LEAD, type ClipAction } from "./clip";
+import { ACTION_LEAD, shotPosition, type ClipAction } from "./clip";
 import type { PlayFrame } from "./play-track";
 import type { GoalScene, SceneOptions, RenderState } from "./scene";
 
@@ -7,6 +7,51 @@ type V = [number, number, number];
 type Point = { x: number; y: number; scale: number; depth: number };
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 const tau = 2 * Math.PI;
+// İşlemci görünümünde de vuruşun aynı tepki ve temas saatlerini kullan.
+// İkinci hamle başladığında önceki kurtarışın toparlanması sona erer.
+export function keeperMotion(
+  actions: ClipAction[],
+  side: ClipAction["side"],
+  t: number,
+  z: number,
+) {
+  let selected: ClipAction | undefined;
+  let start = -Infinity;
+  for (const a of actions) {
+    if (a.slot !== 0 || a.side !== side || !a.reach) continue;
+    if (!["dive", "concede", "catch", "keeperBlock"].includes(a.kind)) continue;
+    const hit = a.t + ACTION_LEAD[a.kind];
+    const react = a.reactAt ?? a.t;
+    if (react >= hit || t < react || t > hit + 1.08 || react < start) continue;
+    selected = a;
+    start = react;
+  }
+  if (!selected?.reach) return;
+  const hit = selected.t + ACTION_LEAD[selected.kind];
+  const age = t - hit;
+  const smooth = (u: number) => {
+    const v = clamp(u, 0, 1);
+    return v * v * (3 - 2 * v);
+  };
+  const push = smooth((t - start) / (hit - start));
+  const fall = smooth(age / 0.39);
+  const recovery = 1 - smooth((age - 0.39) / 0.69);
+  const weight = push * recovery;
+  const aim = selected.toward;
+  const lateral = aim ? aim.z + 34 - z : (selected.reach.side ?? 0) * selected.reach.lateral;
+  const height = selected.reach.interceptHeight ?? selected.reach.height;
+  const jump = selected.missMove === "jump" || (Math.abs(lateral) < 0.7 && height > 1.9);
+  const low = height < 0.75;
+  const stretch = jump ? 0 : clamp((selected.reach.lateral - 0.25) / 1.1, 0, 1);
+  const sign = Math.sign(lateral);
+  const angle = sign * stretch * weight * ((low ? 1.44 : 1.06) + (low ? 0.06 : 0.44) * fall);
+  const lift = clamp(height - (jump ? 2.04 : 1.55), 0, 0.68);
+  const drop = low ? 0.52 : 0.09;
+  const hip = 0.93 + weight * ((lift - drop * stretch) * (1 - fall) - 0.69 * stretch * fall);
+  const drift = sign * Math.min(1.5, Math.max(0, Math.abs(lateral) - 1.14)) * weight;
+  return { angle, hip, drift, weight, jump, low, sign };
+}
+
 export function trialBoard(
   canvas: HTMLCanvasElement,
   actions: ClipAction[],
@@ -67,13 +112,26 @@ export function trialBoard(
     canvas.width = Math.round(w * scale);
     canvas.height = Math.round(h * scale);
   }
-  function render({ frame, live, t, mode, snap, walkout, ceremony, ballHeight }: RenderState) {
+  function render({
+    frame,
+    live,
+    t,
+    mode,
+    snap,
+    walkout,
+    ceremony,
+    ballHeight,
+    swapped,
+  }: RenderState) {
     targets.length = 0;
     if (!canvas.width || !canvas.height) return;
     const W = canvas.width,
       H = canvas.height;
-    const bx = frame.ball[0] / 10,
-      bz = frame.ball[1] / 10;
+    const rawX = frame.ball[0] / 10;
+    const rawZ = frame.ball[1] / 10;
+    const [sxBall, szBall] = shotPosition(actions, t, rawX - 52.5, rawZ - 34, swapped);
+    const bx = sxBall + 52.5,
+      bz = szBall + 34;
     const dt = t - last,
       cut = snap || dt <= 0 || dt > 0.55 || last < 0;
     last = t;
@@ -355,6 +413,8 @@ export function trialBoard(
                   Math.abs(t - a.t - ACTION_LEAD[a.kind]) < 0.45,
               )
             : undefined;
+        const move =
+          j === 0 && walkout === undefined ? keeperMotion(actions, side, t, z) : undefined;
         const age = kick ? t - kick.t - ACTION_LEAD[kick.kind] : 1;
         const swingKick =
           age < -0.2 ? 0 : age < 0 ? Math.cos(age * 17) * 0.99 : Math.max(0, 1 - age / 0.38);
@@ -422,6 +482,36 @@ export function trialBoard(
               line(u, v, r + 0.024, "#0a112560");
               line(u, v, r, c);
             };
+            if (move && move.weight > 0) {
+              const { angle, weight, drift, sign, jump, low } = move;
+              const sin = Math.sin(angle),
+                cos = Math.cos(angle);
+              const facing = x < 52.5 ? 1 : -1;
+              const joint = (u: number, h: number, forward = 0): V => [
+                x + facing * forward,
+                z + drift + u * cos + h * sin,
+                Math.max(0.08, move.hip + h * cos - u * sin),
+              ];
+              for (const s of [-1, 1]) {
+                const knee = joint(s * 0.16, -0.42, 0.12);
+                const toe = joint(s * 0.24, -0.84, -0.19 * weight);
+                limb(joint(s * 0.11, 0), knee, 0.17, shorts);
+                limb(knee, toe, 0.12, shirt);
+                limb(toe, [toe[0] + facing * 0.17, toe[1], toe[2]], 0.105, "#191e28");
+                const reach = jump || s === sign ? 1 : 0.78;
+                const arm = weight * reach;
+                const elbow = joint(s * (0.3 - 0.09 * arm), 0.18 + arm * 0.51, 0.18);
+                const glove = joint(s * 0.18, 0.02 + arm * (low ? 0.91 : 1.02), 0.33);
+                limb(joint(s * 0.17, 0.44), elbow, 0.13, shirt);
+                limb(elbow, glove, 0.105, skin);
+                ellipse(project(glove), 0.1, 0.12, "#fffdf1");
+              }
+              limb(joint(0, 0), joint(0, 0.1), 0.34, shorts);
+              limb(joint(0, 0.11), joint(0, 0.46), 0.36, shirt);
+              ellipse(project(joint(0, 0.66, 0.06)), 0.132, 0.15, skin);
+              ellipse(project(joint(0, 0.76, 0.04)), 0.12, 0.09, "#241e20");
+              return;
+            }
             const near = cs * (cz - z) - sn * (cx - x) > 0 ? 1 : -1;
             function half(s: number) {
               const swing =
