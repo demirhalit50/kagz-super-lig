@@ -1,3 +1,4 @@
+import { RosterPhoto } from "@/features/squad/RosterPhoto";
 import {
   AGE_OUT_DECISION_LABELS,
   AGE_OUT_DECISIONS,
@@ -205,6 +206,9 @@ function PlayerLine({ y }: { y: YouthPlayer }) {
         to={`/players/${p.id}`}
         className="block min-h-11 content-center truncate font-medium underline-offset-2 hover:underline"
       >
+        <span className="mr-2 inline-block size-9 overflow-hidden rounded-full align-middle">
+          <RosterPhoto id={p.id} slot={p.portraitSlot} fallback={p.lastName.slice(0, 1)} />
+        </span>
         {p.firstName} {p.lastName}
       </Link>
       <span className="text-xs text-muted tabular-nums">

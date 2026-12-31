@@ -6,5 +6,13 @@ it("kadro sıralaması değişse de 33 oyuncunun portreleri ayrı ve sabittir", 
   const slots = portraitSlots(players);
   expect(new Set(slots.values()).size).toBe(33);
   expect(portraitSlots(players.reverse())).toEqual(slots);
-  expect([...slots.values()].slice(0, 14).every((n) => n < 25)).toBe(true);
+});
+
+it("sunucunun ilk, son ve boş hücrelerini korur", () => {
+  const slots = portraitSlots([
+    { id: "a", portraitSlot: 0 },
+    { id: "b", portraitSlot: 575 },
+    { id: "c", portraitSlot: null },
+  ]);
+  expect([...slots.values()]).toEqual([0, 575, -1]);
 });

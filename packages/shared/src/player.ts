@@ -174,6 +174,8 @@ const playerBaseShape = {
 export const PlayerPublicSchema = z
   .object({
     ...playerBaseShape,
+    /** Lig genelinde benzersiz fotoğraf sırası. Eski istemciler ve kayıtlar için isteğe bağlı. */
+    portraitSlot: z.number().int().nonnegative().nullish(),
     /**
      * Görünen özellikler: tam puan + ara puan, 0,2 adımlı (14,4 ekranda 72). Maçta da bu değerler
      * geçerlidir (GAME_DESIGN › Oyuncu modeli › Ara puanlar). `currentAbility` tam puanlardan

@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 export const PortraitClub = createContext<Club | undefined>(undefined);
 export function SquadPortrait({ player, hero = false }: { player: PlayerPublic; hero?: boolean }) {
   const club = useContext(PortraitClub);
-  const photo = useContext(RosterPhotos).has(player.id);
+  const photo = useContext(RosterPhotos).has(player.id) || player.portraitSlot !== undefined;
   const { ref, url } = usePortrait(player.id, player.position, portraitKit(club), !photo);
   const picture = url ? { id: player.id, url } : undefined;
   const { id } = player;
@@ -27,7 +27,11 @@ export function SquadPortrait({ player, hero = false }: { player: PlayerPublic; 
       )}
     >
       {photo ? (
-        <RosterPhoto id={id} fallback={player.lastName.slice(0, 1)} />
+        <RosterPhoto
+          id={id}
+          slot={player.portraitSlot}
+          fallback={player.lastName.slice(0, 1)}
+        />
       ) : picture?.id === id ? (
         <img
           alt=""

@@ -1,32 +1,31 @@
-// İlk atlasın seçilen hücreleri (sıfır tabanlı). İkinci atlas kalabalık kadrolar için.
-const preferred = [0, 2, 4, 5, 6, 8, 10, 11, 12, 14, 16, 17, 18, 19];
-const extra = [1, 3, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24];
-const pool = [...preferred, ...extra.map((i) => i + 25)];
+export const capacity = 16 * 36;
 
-function rank(id: string) {
+export function fallbackSlot(id: string) {
   let value = 2166136261;
   for (const char of id) value = Math.imul(value ^ char.charCodeAt(0), 16777619);
-  return value >>> 0;
+  return (value >>> 0) % capacity;
 }
 
-// Taktik, mevkiler, ilk 11 ve yedek sıralaması yüzleri değiştirmez.
-export function portraitSlots(players: readonly { id: string }[]) {
-  const ids = [...new Set(players.map((player) => player.id))].sort();
-  ids.sort((a, b) => rank(a) - rank(b));
-  const free = new Set(pool);
+// Eski sunucuda yalnızca kadro içi çakışmaları çöz. null, havuzun dolduğunu belirtir.
+export function portraitSlots(players: readonly { id: string; portraitSlot?: number | null }[]) {
   const slots = new Map<string, number>();
-  for (const id of ids) {
-    if (!free.size) {
-      for (const slot of pool) free.add(slot);
+  for (const { id, portraitSlot } of players) {
+    if (portraitSlot !== undefined) slots.set(id, portraitSlot ?? -1);
+  }
+  const used = new Set(slots.values());
+  for (const id of players.map((p) => p.id).sort()) {
+    if (slots.has(id)) continue;
+    const start = fallbackSlot(id);
+    for (let i = 0; i < capacity; i++) {
+      const slot = (start + i) % capacity;
+      if (used.has(slot)) continue;
+      slots.set(id, slot);
+      used.add(slot);
+      break;
     }
-    const choices = [...free].filter((i) => i < 25);
-    const slotsLeft = choices.length ? choices : [...free];
-    const slot = slotsLeft.reduce((a, b) => (rank(id + "/" + a) > rank(id + "/" + b) ? a : b));
-    slots.set(id, slot);
-    free.delete(slot);
+    if (!slots.has(id)) slots.set(id, -1);
   }
   return slots;
 }
 
-// Mevcut ligdeki bütün oyuncular Türk. İleride oyuncu kaydından okunabilir.
 export const nationality = "Türk";
