@@ -1,3 +1,4 @@
+import type { Turf } from "./turf";
 import type { PerspectiveCamera } from "three";
 import type { SceneOptions } from "./scene";
 
@@ -14,27 +15,35 @@ function surface(w: number, h: number) {
 function pixels(g: CanvasRenderingContext2D) {
   return new Uint32Array(g.getImageData(0, 0, g.canvas.width, g.canvas.height).data.buffer);
 }
-function pitch(night: boolean, wet: boolean) {
+function pitch(night: boolean, wet: boolean, { field, tuft }: Turf["maps"]) {
   const g = surface(2048, 1536);
+  // WebGL'deki saha yıpranması ve çim öbeklerini aynı dünya koordinatlarında bir kez işle.
+  const image = g.createImageData(2048, 1536);
+  const data = image.data;
+  for (let j = 0, k = 0; j < 1536; j++) {
+    const z = j / 16 - 48;
+    const row = (j >> 2) * 512;
+    const tile = ((((j * 512) / 96) | 0) & 511) * 512;
+    const band = Math.floor(z / 5.667) & 1 ? 1 : -1;
+    for (let i = 0; i < 2048; i++, k += 4) {
+      const x = i / 16 - 64,
+        d = 52.5 - Math.abs(x);
+      const u = d < 16.5 ? d / 5.5 : 3 + (d - 16.5) / 6;
+      const lane = Math.floor(x > 0 ? 18 - u : u) & 1 ? 1 : -1;
+      const f = (row + (i >> 2)) * 4;
+      const t = (tile + ((((i * 512) / 96) | 0) & 511)) * 4;
+      const wear = field[f + 1]! / 255;
+      const tone = (field[f]! - 128) * 0.11 + (tuft[t]! - 128) * 0.16 + (tuft[t + 1]! - 128) * 0.05;
+      const light = (d < 0 || Math.abs(z) > 34 ? 0.72 : 1) * (night ? 0.96 : 1) * (wet ? 0.88 : 1);
+      data[k] = (52 + 13 * lane + band * 3 + tone + wear * 38 + field[f + 2]! * 0.06) * light;
+      data[k + 1] = (132 + 17 * lane + band * 4 + tone - wear * 6) * light;
+      data[k + 2] = (61 + 3 * lane + tone * 0.55 - wear * 9) * light;
+      data[k + 3] = 255;
+    }
+  }
+  g.putImageData(image, 0, 0);
   g.translate(1024, 768);
   g.scale(16, 16);
-  g.fillStyle = "#155633";
-  g.fillRect(-64, -48, 128, 96);
-  for (let i = 0; i < 20; i++) {
-    g.fillStyle = i % 2 ? (wet ? "#257446" : "#338c49") : wet ? "#20693c" : "#287c41";
-    g.fillRect(-52.5 + 5.25 * i, -34, 5.25, 68);
-  }
-  const light = g.createRadialGradient(0, 0, 4, 0, 0, 69);
-  light.addColorStop(0, night ? "#fbffcd23" : "#fffacc17");
-  light.addColorStop(1, "#00193155");
-  g.fillStyle = light;
-  g.fillRect(-64, -48, 128, 96);
-  let seed = 42;
-  const sample = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
-  for (let i = 0; i < 48000; i++) {
-    g.fillStyle = i % 2 ? "#dafa9420" : "#00210929";
-    g.fillRect(sample() * 120 - 60, sample() * 80 - 40, 0.058, 0.092);
-  }
   g.strokeStyle = "#ecfbee";
   g.lineWidth = 0.145;
   g.strokeRect(-52.5, -34, 105, 68);
@@ -68,31 +77,59 @@ function pitch(night: boolean, wet: boolean) {
   far.drawImage(g.canvas, 0, 0, 512, 384);
   return { near, far: pixels(far) };
 }
-function terrace(color: string) {
+function terrace(color: string, second: string) {
   const g = surface(1024, 512);
   g.fillStyle = "#102238";
   g.fillRect(0, 0, 1024, 512);
   let seed = 781;
   const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
-  for (let y = 44; y < 482; y += 12)
-    for (let x = 0; x < 1024; x += 8) {
-      if (x % 256 < 16 || rand() < 0.045) continue;
-      g.fillStyle = rand() < 0.58 ? color : rand() < 0.45 ? "#dddcc9" : "#263e59";
-      g.fillRect(x, y, 7, 8);
-      g.fillStyle = rand() < 0.6 ? "#bc9274" : "#6b4736";
-      g.fillRect(x + 1, y - 4, 5, 4);
-      g.fillStyle = "#141825";
-      g.fillRect(x + 1, y - 5, 5, 2);
+  for (let j = 0; j < 37; j++) {
+    const y = 40 + j * 12;
+    g.fillStyle = "#303e51";
+    g.fillRect(0, y + 6, 1024, 2);
+    for (let col = 0; col < 128; col++) {
+      const x = col * 8 + rand() * 2;
+      if (x % 256 < 18 || rand() < 0.04) continue;
+      const top = y + rand() * 4;
+      const shirt =
+        rand() < 0.58 ? color : rand() < 0.55 ? second : rand() < 0.5 ? "#283548" : "#b4b8bb";
+      const face = rand() < 0.57 ? "#d7a27d" : "#925637";
+      g.fillStyle = "#0b1622";
+      g.fillRect(x, top + 4, 6, 6);
+      g.fillStyle = shirt;
+      g.beginPath();
+      g.ellipse(x + 3, top + 2, 3.2, 4.4, 0, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = face;
+      g.beginPath();
+      g.arc(x + 3, top - 3, 2, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = "#19171c";
+      g.fillRect(x + 1, top - 5, 4, 1.7);
+      if (rand() < 0.29) {
+        g.strokeStyle = shirt;
+        g.lineWidth = 1.5;
+        g.beginPath();
+        g.moveTo(x - 1, top - 5);
+        g.lineTo(x + 3, top + 2);
+        g.lineTo(x + 7, top - 6);
+        g.stroke();
+        if (rand() < 0.5) {
+          g.fillStyle = second;
+          g.fillRect(x - 2, top - 7, 10, 2);
+        }
+      }
     }
+  }
   for (const y of [0, 248, 480]) {
     g.fillStyle = "#091430";
     g.fillRect(0, y, 1024, 32);
     g.fillStyle = "#4dcbe0";
     g.fillRect(0, y, 1024, 2);
     g.fillStyle = "#f1fcff";
-    g.font = "bold 21px sans-serif";
+    g.font = "italic bold 18px sans-serif";
     for (let x = 14; x < 1024; x += 256)
-      g.fillText(y === 480 ? "KAGZ TV   /   MAÇ GÜNÜ" : "KAGZ    SÜPER LİG", x, y + 24);
+      g.fillText(y === 480 ? "KAGZ TV      /      MAÇ GÜNÜ" : "KAGZ    SÜPER LİG", x, y + 24, 225);
   }
   const dark = g.createLinearGradient(0, 0, 0, 512);
   dark.addColorStop(0, "#050f26ba");
@@ -104,10 +141,15 @@ function terrace(color: string) {
   far.drawImage(g.canvas, 0, 0, 512, 256);
   return pixels(far);
 }
-export function stadiumSurface(opts: SceneOptions) {
-  const grass = pitch(!!opts.atmosphere?.night, !!opts.atmosphere?.rain);
-  const home = terrace(opts.home.primary),
-    away = terrace(opts.away.primary);
+function blend(a: number, b: number, k: number) {
+  const rb = (((a & 0xff00ff) * (256 - k) + (b & 0xff00ff) * k) >>> 8) & 0xff00ff;
+  const green = (((a & 0xff00) * (256 - k) + (b & 0xff00) * k) >>> 8) & 0xff00;
+  return 0xff000000 | rb | green;
+}
+export function stadiumSurface(opts: SceneOptions, maps: Turf["maps"]) {
+  const grass = pitch(!!opts.atmosphere?.night, !!opts.atmosphere?.rain, maps);
+  const home = terrace(opts.home.primary, opts.home.secondary),
+    away = terrace(opts.away.primary, opts.away.secondary);
   return (camera: PerspectiveCamera, w: number, h: number, out: Uint32Array) => {
     const { x, y, z } = camera.position,
       m = camera.matrixWorld.elements;
@@ -125,10 +167,20 @@ export function stadiumSurface(opts: SceneOptions) {
         const gx = x + t * rx,
           gz = z + t * rz;
         if (Math.abs(gx) < 62 && Math.abs(gz) < 39) {
-          out[k] =
-            t * t > y * focal * 0.12
-              ? grass.far[Math.floor(192 + gz * 4) * 512 + Math.floor(256 + gx * 4)]!
-              : grass.near[Math.floor(768 + gz * 16) * 2048 + Math.floor(1024 + gx * 16)]!;
+          const far = t * t > y * focal * 0.24;
+          const width = far ? 512 : 2048,
+            scale = far ? 4 : 16;
+          const map = far ? grass.far : grass.near;
+          const fx = (64 + gx) * scale - 0.5,
+            fy = (48 + gz) * scale - 0.5;
+          const ix = fx | 0,
+            iy = fy | 0,
+            at = iy * width + ix;
+          const a = ((fx - ix) * 256) | 0,
+            b = ((fy - iy) * 256) | 0;
+          const row1 = blend(map[at]!, map[at + 1]!, a);
+          const row2 = blend(map[at + width]!, map[at + width + 1]!, a);
+          out[k] = blend(row1, row2, b);
         } else {
           const end = ((rx < 0 ? -62 : 62) - x) / rx,
             side = ((rz < 0 ? -39 : 39) - z) / rz;

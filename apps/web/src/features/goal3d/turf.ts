@@ -318,6 +318,7 @@ const RULES = /* glsl */ `
 `;
 
 export interface Turf {
+  maps: { field: Uint8Array; tuft: Uint8Array };
   ground: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshStandardMaterial>;
   /**
    * Yakın plan yapraklarını kameraya ve baktığı yere (`focus`) göre yerleştirir; yaprak
@@ -346,8 +347,9 @@ export function createTurf(
   const sharp = lowPower ? 4 : 8;
   const blade = dataTexture(data as Uint8Array<ArrayBuffer>, px, px, sharp);
   blade.wrapS = blade.wrapT = THREE.RepeatWrapping;
-  const field = dataTexture(fieldTexels(), FIELD_PX, FIELD_PY, 4);
-  const tuft = dataTexture(tuftTexels(), TUFT_PX, TUFT_PX, sharp);
+  const maps = { field: fieldTexels(), tuft: tuftTexels() };
+  const field = dataTexture(maps.field, FIELD_PX, FIELD_PY, 4);
+  const tuft = dataTexture(maps.tuft, TUFT_PX, TUFT_PX, sharp);
   tuft.wrapS = tuft.wrapT = THREE.RepeatWrapping;
   const marks = linesTexture(lowPower, opts.maxTexture);
   const uniforms = {
@@ -382,6 +384,7 @@ export function createTurf(
   let pressed = 0;
   return {
     ground,
+    maps,
     get pile() {
       return blades?.mesh.visible ? 0.014 : 0;
     },

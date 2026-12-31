@@ -210,7 +210,7 @@ export function createGoalScene(
   assets: GoalAssets = { player: null, stadium: null, grass: null },
   software?: typeof softwareLook,
 ): GoalScene {
-  if (software) opts = { ...opts, lowPower: true, level: LEVELS.length - 1, continuous: false };
+  if (software) opts = { ...opts, lowPower: true, level: LEVELS.length - 1 };
   // Tam maçta doğrudan çizim, kenar yumuşatma donanımda (MSAA). Tekrarda görüntü işleme zinciri
   // kendi hedefine çizer (broadcast-look.ts), kademesi cihaza göre (quality.ts).
   const renderer = software
@@ -378,7 +378,7 @@ export function createGoalScene(
 
   const pitchStart = scene.children.length;
   const edge =
-    assets.player && opts.continuous
+    assets.player && opts.continuous && !software
       ? touchline(scene, assets.player, opts, !!opts.lowPower)
       : null;
   const mascots: Partial<Record<Side, MascotRig>> = {};
@@ -467,10 +467,17 @@ export function createGoalScene(
   const grade: GradeSettings = {};
   const buildLook = () => {
     if (software)
-      return software(canvas, camera, opts, teams, keepers, referee?.rig.group, ball.mesh, [
-        leftGoal,
-        rightGoal,
-      ]);
+      return software(
+        canvas,
+        camera,
+        opts,
+        teams,
+        keepers,
+        referee?.rig.group,
+        ball.mesh,
+        [leftGoal, rightGoal],
+        turf.maps,
+      );
     if (!renderer) throw Error("3D");
     return createBroadcastLook(renderer, scene, camera, opts.continuous ? null : quality(), [
       stands.group,
@@ -626,7 +633,7 @@ export function createGoalScene(
     time: number,
     party = 0,
   ) {
-    if (opts.continuous) {
+    if (opts.continuous && mode !== "behindGoal" && mode !== "shooter" && mode !== "player") {
       // Güney tribününde orta merdivenin sekizinci sırası, ayakta göz hizası.
       if (mode === "stand") {
         target.pos.set(0.36, 8 * ROW_RISE + 1.86, 34 + SIDE_GAP + 7.5 * ROW_DEPTH);
@@ -1451,7 +1458,7 @@ export function createGoalScene(
       shadows.mesh.instanceMatrix.needsUpdate = true;
       let sx = bx;
       let sz = bz;
-      const focus = live ? live.carrier : opts.scorer;
+      const focus = live && mode !== "shooter" && mode !== "player" ? live.carrier : opts.scorer;
       ring.visible = false;
       if (focus) {
         const s = teams[focus.side][focus.slot];
@@ -1529,7 +1536,10 @@ export function createGoalScene(
           pos.y += w * (restart.long ? 2.8 : -1.25);
         }
       }
-      const shot = live && mode === "broadcast" && !replay ? shotAt(shots, t) : undefined;
+      const cut = live && mode === "broadcast" && !replay ? shotAt(shots, t) : undefined;
+      // İşlemci çiziminde saha dışı modeller gösterilmediğinden kamerayı boş tribüne kesme.
+      const shot =
+        software && cut && (EDGE_SHOTS.has(cut.kind) || cut.kind === "mascot") ? undefined : cut;
       if (shot?.from !== onAir?.from) {
         // Plana keserek girilir; oyun sürerken (korner, serbest vuruş) kamera kayarak döner.
         if (shot || (onAir && onAir.kind !== "corner" && onAir.kind !== "freeKick"))

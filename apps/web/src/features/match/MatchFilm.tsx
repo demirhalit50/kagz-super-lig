@@ -7,17 +7,8 @@ import { matchPeriods } from "@kagz/shared";
 import { motionWindow } from "../goal3d/motion";
 import type { ClipAction } from "../goal3d/clip";
 import type { GoalScene } from "../goal3d/scene";
-import { playFrame } from "../goal3d/play-track";
 import { planReplays, replayCamera } from "../goal3d/replays";
-import {
-  eventCountAt,
-  lineupsAt,
-  sentOffIds,
-  mirrorFrame,
-  sidesSwapped,
-  ballCarrier,
-  frameTime,
-} from "./replay";
+import { eventCountAt, lineupsAt, sentOffIds, sidesSwapped, ballCarrier } from "./replay";
 
 interface Props {
   interview?: Interview;
@@ -89,9 +80,8 @@ export function MatchFilm({
           lineups = lineupsAt(initial, events, count);
           sentOff = sentOffIds(events, count);
         }
-        const f = playFrame(frames, frameTime(t, periods, interval), interval);
-        if (!f) throw Error("Eksik kayıt");
-        const frame = windowPlan.cover(swapped ? mirrorFrame(f) : f, t, swapped);
+        const frame = windowPlan.frameAt(t, periods);
+        if (!frame) throw Error("Eksik kayıt");
         const angle =
           cut.kind === "replay"
             ? replays.find((r) => r.goalTime === cut.event?.t && r.angle === "behind")

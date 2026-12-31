@@ -32,6 +32,7 @@ export function Highlights3D(props: Highlights3DProps) {
   const moments = useMemo(() => highlightMoments(events), [events]);
   const names = useMemo(() => lineupNames(lineups), [lineups]);
   const [index, setIndex] = useState(0);
+  const [restart, setRestart] = useState(0);
   const [finished, setFinished] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -88,7 +89,10 @@ export function Highlights3D(props: Highlights3DProps) {
             variant="secondary"
             size="icon"
             aria-label="Özeti baştan izle"
-            onClick={() => go(0)}
+            onClick={() => {
+              setRestart((r) => r + 1);
+              go(0);
+            }}
           >
             <RotateCcw />
           </Button>
@@ -104,7 +108,7 @@ export function Highlights3D(props: Highlights3DProps) {
           </Button>
         )}
       </div>
-      <div className="min-h-0 flex-1">
+      <div className="min-h-0 flex-1" key={restart}>
         {m.kind === "goal" ? (
           <Goal3DViewer key={index} {...shared} goalT={m.t} />
         ) : m.kind === "chance" ? (

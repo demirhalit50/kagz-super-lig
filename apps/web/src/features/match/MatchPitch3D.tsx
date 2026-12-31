@@ -1,5 +1,6 @@
 import { openMatchGL, watchMatchSize } from "../goal3d/display";
-import { trialBoard } from "../goal3d/trial-board";
+import { Link, useParams } from "react-router";
+import { highlights3dLink, highlightMoments } from "../goal3d/highlights";
 import { useSponsors } from "@/hooks/queries";
 import { interviewFor, TALK_LENGTH } from "../goal3d/interview";
 import { MatchFilm } from "./MatchFilm";
@@ -32,11 +33,11 @@ import { fromDesign } from "../goal3d/kit";
 import { MatchAtmosphereContext } from "../goal3d/match-weather";
 import { MatchMascotsContext } from "../goal3d/mascot-context";
 import type { GoalScene, RenderState } from "../goal3d/scene";
-import { playFrame } from "../goal3d/play-track";
+
 import { FINALE_SECONDS } from "../goal3d/finale";
 import { planReplays, replayAt, replayCamera } from "../goal3d/replays";
 import { useFinaleClock } from "./finale";
-import { eventCountAt, frameTime, mirrorFrame } from "./replay";
+import { eventCountAt } from "./replay";
 import { KitColorsContext, KitCrestsContext, WornKitsContext, type PitchSlot } from "./Pitch";
 
 const angles = {
@@ -118,7 +119,8 @@ function PitchView({
   const canvas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<GoalScene | null>(null);
   const mounted = useRef<HTMLCanvasElement | null>(null);
-  const [compatible, setCompatible] = useState(false);
+  const [cpu, setCpu] = useState(false);
+  const { fixtureId } = useParams();
   const [ready, setReady] = useState(false);
   const [mode, setMode] = useState<Angle>("broadcast");
   const worn = useContext(WornKitsContext);
@@ -171,6 +173,10 @@ function PitchView({
         : [],
     [finished, initial, events, frames, interval, interview],
   );
+  const hasSummary = useMemo(
+    () => finished && highlightMoments(events).length > 0,
+    [finished, events],
+  );
   const screening = film && ready && cuts.length > 0;
   useEffect(() => {
     if (!cuts.length) setFilm(false);
@@ -197,11 +203,10 @@ function PitchView({
   );
   // Top temastan temasa düz gider (goal3d/play-track.ts); 2D'nin yumuşatılmış karesi yalnızca yedek.
   const periods = useMemo(() => matchPeriods(events), [events]);
-  const played = useMemo(() => {
-    const f = playFrame(frames, frameTime(t, periods, interval), interval);
-    return f ? (swapped ? mirrorFrame(f) : f) : recorded;
-  }, [frames, t, periods, interval, swapped, recorded]);
-  const frame = useMemo(() => motion.cover(played, t, swapped), [motion, played, t, swapped]);
+  const frame = useMemo(
+    () => motion.frameAt(t, periods) ?? motion.cover(recorded, t, swapped),
+    [motion, t, periods, recorded, swapped],
+  );
   useLayoutEffect(() => {
     if (screening) return;
     actions.current.splice(0, actions.current.length, ...motion.actions);
@@ -215,10 +220,12 @@ function PitchView({
     let closed = false;
     let unwatch: (() => void) | undefined;
     setReady(false);
+    let failed = false;
     const fail = () => {
-      if (closed) return;
-      if (compatible) onFail();
-      else setCompatible(true);
+      if (closed || failed) return;
+      failed = true;
+      if (cpu) onFail();
+      else setCpu(true);
     };
     el.addEventListener("webglcontextlost", fail);
     const timer = window.setTimeout(fail, 20000);
@@ -239,7 +246,8 @@ function PitchView({
       unwatch = watchMatchSize(el, resize);
       resize();
       window.clearTimeout(timer);
-      setHasModel(model);
+      if (failed) return;
+      setHasModel(model && !cpu);
       setReady(true);
     }
     async function open() {
@@ -249,22 +257,25 @@ function PitchView({
         window.matchMedia?.("(pointer: coarse)")?.matches &&
         Math.min(window.innerWidth, window.innerHeight) <= 768;
       const limited = navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 6;
-      const lowPower = limited || !!smallScreen;
+      const lowPower = cpu || limited || !!smallScreen;
       // Kenar yumuşatma (MSAA) telefonda da açık: karo tabanlı mobil GPU'larda ucuzdur; sahne kare
       // hızı düşerse çözünürlüğü kendisi indirir (goal3d/scene.ts › otomatik kalite, 2026-12-21).
       const smoothEdges = true;
-      if (!openMatchGL(el, smoothEdges)) return fail();
-      const [{ createGoalScene }, { loadGoalAssets }, { prepareKits }] = await Promise.all([
-        import("../goal3d/scene"),
-        import("../goal3d/assets"),
-        import("../goal3d/kit-ready"),
-      ]);
-      if (closed) return;
+      if (cpu ? !el.getContext("2d") : !openMatchGL(el, smoothEdges)) return fail();
+      const [{ createGoalScene }, { loadGoalAssets }, { prepareKits }, software] =
+        await Promise.all([
+          import("../goal3d/scene"),
+          import("../goal3d/assets"),
+          import("../goal3d/kit-ready"),
+          cpu ? import("../goal3d/software-look") : undefined,
+        ]);
+      if (closed || failed) return;
       const [assets] = await Promise.all([
         loadGoalAssets(),
         prepareKits([kits.home, kits.away], lowPower),
       ]);
-      if (closed) return;
+      if (closed || failed) return;
+      if (cpu && !assets.player) return fail();
       const view = createGoalScene(
         el,
         {
@@ -280,21 +291,11 @@ function PitchView({
           actions: actions.current,
         },
         assets,
+        ...(software ? ([software.softwareLook] as const) : []),
       );
       attach(view, !!assets.player);
     }
-    if (compatible) {
-      try {
-        attach(
-          trialBoard(el, actions.current, { ...kits, goalX: PITCH_LENGTH, scorer: null }),
-          false,
-        );
-      } catch {
-        fail();
-      }
-    } else {
-      void open().catch(fail);
-    }
+    void open().catch(fail);
     return () => {
       closed = true;
       window.clearTimeout(timer);
@@ -305,7 +306,7 @@ function PitchView({
       scene.current = null;
       last.current = null;
     };
-  }, [kits, onFail, homeName, awayName, atmosphere, mascots, compatible]);
+  }, [kits, onFail, homeName, awayName, atmosphere, mascots, cpu]);
   const [sizeVersion, redraw] = useState(0);
   useLayoutEffect(() => {
     if (!scene.current || !ready || screening || canvas.current !== mounted.current) return;
@@ -329,14 +330,14 @@ function PitchView({
       scene.current.render(state);
       last.current = { mode, t, swapped };
     } catch {
-      if (compatible) onFail();
-      else setCompatible(true);
+      if (cpu) onFail();
+      else setCpu(true);
     }
   }, [
     ready,
     screening,
     sizeVersion,
-    compatible,
+    cpu,
     interview,
     events,
     frames,
@@ -364,9 +365,9 @@ function PitchView({
   return (
     <div className="relative aspect-video w-full overflow-hidden rounded-lg bg-[#07131e] text-white match-wide:absolute match-wide:inset-0 match-wide:h-full">
       <canvas
-        key={compatible ? "compat" : "webgl"}
+        key={cpu ? "cpu" : "webgl"}
         ref={canvas}
-        aria-label={compatible ? "Uyumlu maç sahası" : "3D maç sahası"}
+        aria-label={cpu ? "3D maç sahası · İşlemci" : "3D maç sahası"}
         className="block size-full"
         onClick={(e) => {
           const rect = e.currentTarget.getBoundingClientRect();
@@ -374,13 +375,13 @@ function PitchView({
           if (slot) selectPlayer(slot);
         }}
       />
-      {compatible && ready && !screening && (
+      {cpu && ready && !screening && (
         <button
           type="button"
           className="absolute bottom-12 left-2 z-10 rounded-lg bg-slate-950/85 px-2 py-2 text-xs font-semibold text-white"
-          onClick={() => setCompatible(false)}
+          onClick={() => setCpu(false)}
         >
-          Uyumlu yayın · 3D dene
+          3D · İşlemci · WebGL dene
         </button>
       )}
       {!ready && (
@@ -390,7 +391,7 @@ function PitchView({
             role="status"
             className="pointer-events-none absolute top-2 rounded-md bg-slate-950/90 px-3 py-1 text-xs text-cyan-200"
           >
-            {compatible ? "Uyumlu yayın hazırlanıyor…" : "3D saha hazırlanıyor…"}
+            {cpu ? "3D saha işlemcide hazırlanıyor…" : "3D saha hazırlanıyor…"}
           </span>
         </div>
       )}
@@ -415,12 +416,22 @@ function PitchView({
       {!screening && (
         <>
           {ready && cuts.length > 0 && (
-            <button
-              className="absolute left-1/2 bottom-3 z-10 -translate-x-1/2 rounded-lg bg-teal-400 px-4 py-2 font-bold text-slate-950"
-              onClick={() => setFilm(true)}
-            >
-              Maç özeti
-            </button>
+            <div className="absolute left-1/2 bottom-3 z-10 flex -translate-x-1/2 gap-2 whitespace-nowrap">
+              {fixtureId && hasSummary && (
+                <Link
+                  className="rounded-lg bg-teal-400 px-4 py-2 font-bold text-slate-950"
+                  to={highlights3dLink(fixtureId)}
+                >
+                  Maç özeti
+                </Link>
+              )}
+              <button
+                className="rounded-lg bg-slate-950/90 px-4 py-2 font-bold text-white"
+                onClick={() => setFilm(true)}
+              >
+                Maç filmi
+              </button>
+            </div>
           )}
           {ready && (
             <div className="pointer-events-none absolute inset-x-0 top-0 flex justify-end bg-gradient-to-b from-black/60 to-transparent px-2 pt-2 pb-5">
