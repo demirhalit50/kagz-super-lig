@@ -1,4 +1,5 @@
 import type { PositionFrame, MatchEvent } from "@kagz/shared";
+import { ACTION_LEAD } from "./clip";
 import { trackOf, type PlayFrame } from "./play-track";
 
 type Move = (f: PlayFrame, t: number) => void;
@@ -7,7 +8,12 @@ const clamp = (x: number) => Math.max(0, Math.min(1, x));
 
 // Kurgusal maçta iki temas arasına eklenen hareketler. Başlangıç ve bitişte
 // konum ve hız farkı sıfır. Duran toplara, vuruşlara ve uçuşlara uygulanmaz.
-export function trialMotion(frames: PositionFrame[], dt: number, events: MatchEvent[]) {
+export function trialMotion(
+  frames: PositionFrame[],
+  dt: number,
+  events: MatchEvent[],
+  dynamics = false,
+) {
   const { holder, legs, legOf } = trackOf(frames, dt);
   const moves = new Map<number, Move>();
   let previous = 0;
@@ -100,9 +106,13 @@ export function trialMotion(frames: PositionFrame[], dt: number, events: MatchEv
       }
       row[j] = px + mx * space;
       row[j + 1] = py + my * space;
+      // Baskıda kısa dokun, boş alanda ilk adımda topu en çok 22 cm öne aç.
+      const touch = dynamics ? Math.sin(Math.PI * clamp((t - from) / 0.75)) ** 2 : 0;
+      const lead = touch * (1 - load) * Math.min(2.2, length / span / 24);
+      const shield = load * w * away * 1.6;
       f.ball = [
-        f.ball[0] + (mx - uy * load * w * away * 1.6) * space,
-        f.ball[1] + (my + ux * load * w * away * 1.6) * space,
+        f.ball[0] + (mx - uy * shield + ux * lead) * space,
+        f.ball[1] + (my + ux * shield + uy * lead) * space,
       ];
     };
     for (let i = first; i < end; i++) if (legOf[i] === -1) moves.set(i, apply);
@@ -169,8 +179,25 @@ export function trialApproach(
   frames: PositionFrame[],
   dt: number,
   swapped: boolean,
+  dynamics = false,
 ) {
   for (const a of actions) {
+    if (dynamics && !a.slot && a.reactAt !== undefined && a.reach) {
+      const hit = a.t + ACTION_LEAD[a.kind];
+      if (a.nearMiss) {
+        // Son anda dışa açılan topa uzan, topu eldivene bağlama.
+        if (a.reach.lateral > 1.4 && a.reach.height > 0.75) a.fingertip = true;
+      } else if (a.flight && a.shotSeq !== undefined) {
+        const { release, dx, dz } = a.flight;
+        const span = hit - release;
+        if (span > 0.1) {
+          const pace = Math.hypot(dx, dz) / span;
+          const delay = a.followUp ? 0.095 : 0.18 - 0.055 * clamp((pace - 14) / 16);
+          const ready = release + Math.min(delay, span * 0.55);
+          a.reactAt = Math.max(a.t, ready, a.reactAt - 0.045);
+        }
+      }
+    }
     const s = a.stance;
     if (
       !s ||

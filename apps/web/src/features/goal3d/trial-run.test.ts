@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { trialMatch, trialByVersion } from "@/mocks/trial";
+import { trialApproach } from "./trial-motion";
 import { frameStats, trialShots } from "./trial-run";
 import { describePlay, playFrame } from "./play-track";
 import { motionWindow } from "./motion";
@@ -169,4 +170,23 @@ it("V5.7 iki yönde de şutları fiziksel temasla kaydeder", () => {
     if (s.kind === "header") expect(s.height).toBeGreaterThan(1.4);
     if (s.kind === "foot" || s.kind === "freeKick") expect(s.distance).toBeLessThanOrEqual(35);
   }
+}, 60000);
+
+it("V5.8 seken topa temas eder ve kaleci ikinci vuruştan sonra tepki verir", () => {
+  const { frames, events, lineups } = trialByVersion("v58", "direct");
+  const i = events.findIndex(
+    (e, j) => e.type === "shot" && events[j - 1]?.type === "save" && events[j + 1]?.type === "save",
+  );
+  expect(i).toBeGreaterThan(0);
+  const shot = events[i]!;
+  expect(shot.t - events[i - 1]!.t).toBeLessThanOrEqual(2);
+  const contact = trialShots(events, lineups).find((s) => s.t === shot.t)!;
+  expect(contact.gap).toBeLessThanOrEqual(1.4);
+  expect(contact.height).toBe(0);
+  const { actions } = motionWindow(events, lineups, frames, 0.5, Math.floor(shot.t), true);
+  trialApproach(actions, frames, 0.5, true, true);
+  const save = actions.find((a) => a.shotSeq === shot.seq)!;
+  expect(save.followUp).toBe(true);
+  expect(save.reactAt).toBeGreaterThan(save.flight!.release);
+  expect(save.reactAt).toBeLessThan(save.t + ACTION_LEAD[save.kind]);
 }, 60000);

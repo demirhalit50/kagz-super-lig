@@ -1423,7 +1423,11 @@ function foul(c: MatchContext, defender: number): void {
   }
   if (play === "shot" && foulAt) {
     const dx = c.pos === "home" ? PITCH_L - foulAt[0] : foulAt[0];
-    if (dx ** 2 + (foulAt[1] - PITCH_W / 2) ** 2 > 345 ** 2) play = null;
+    const distanceSq = dx ** 2 + (foulAt[1] - PITCH_W / 2) ** 2;
+    if (distanceSq > 345 ** 2) {
+      const delivery = c.cfg.trialDynamics && c.lab?.contact && distanceSq <= 410 ** 2;
+      play = delivery && c.rng.chance(plan.wideCross) ? "cross" : null;
+    }
   }
   if (play) c.holder = setPieceTaker(A, play === "shot" ? "freeKickShot" : "freeKickCross");
   emit(c, "freeKick", c.pos, c.holder);
@@ -2132,6 +2136,36 @@ function cornerCounter(c: MatchContext): void {
 
 // --- Şut ---
 
+// Seken topun yönünü kalecinin temas noktasından çıkar. Savunma eşit
+// uzaklıktaysa ikinci şut yok. Konumlar desimetre, uçuş süresi bir saniye.
+function looseSave(c: MatchContext) {
+  if (!c.cfg.trialDynamics || !c.lab?.contact || c.t + 2 > c.limit) return;
+  if (c.pending.at(-3)?.type === "save") return;
+  const hit = c.keyframes.at(-1)!;
+  const dz = hit.y - PITCH_W / 2;
+  if (Math.abs(dz) < 10) return;
+  c.lab.contact.sync();
+  const f = c.lab.frame!;
+  const x = hit.x + (c.pos === "home" ? -62 : 62);
+  const y = hit.y + Math.sign(dz) * 32;
+  let slot = -1;
+  let best = 58;
+  for (const side of [c.pos, other(c.pos)]) {
+    const team = side === c.pos ? attacking(c) : defending(c);
+    for (let i = 1; i < 11; i++) {
+      if (team.sentOffAt[i]! <= c.t) continue;
+      if (c.subs.some((s) => s.t === c.t && s.side === side && s.slot === i)) continue;
+      const d = Math.hypot(f[side][2 * i]! - x, f[side][2 * i + 1]! - y);
+      if (d > best) continue;
+      if (side !== c.pos) return;
+      best = d;
+      slot = i;
+    }
+  }
+  const grip = defending(c).attrs[0]!.goalkeeping.handling;
+  if (slot >= 0 && c.rng.chance(0.52 - grip * 0.018)) return { slot, x, y };
+}
+
 /**
  * Şut; `xgFactor` duran top talimatlarının xG oran çarpanı (yoksa 1). `spot`: ceza sahasında topun
  * ayağa geldiği yerden çekilen şut (bkz. `arrive`); nokta o yerdir (`at` görseldeki yeri), xG
@@ -2253,8 +2287,17 @@ function shoot(
     emit(c, "save", other(c.pos), 0);
     kickTo(c, BALL_SPEED.shot, c.shotAt);
     keyframe(c, toAbs(other(c.pos), 0.03, 0.5 - netOffset(c)), { side: other(c.pos), holder: 0 });
+    const toCorner = c.rng.chance(MODEL.restart.saveCorner);
+    const loose = toCorner ? undefined : looseSave(c);
+    if (loose) kickTo(c, 7, c.t);
     advance(c, 1);
-    if (c.rng.chance(MODEL.restart.saveCorner)) return corner(c, undefined, shotSide(c));
+    if (toCorner) return corner(c, undefined, shotSide(c));
+    if (loose) {
+      c.holder = loose.slot;
+      c.zone = BOX;
+      keyframe(c, [loose.x, loose.y]);
+      return shoot(c, "foot", 1, undefined, true);
+    }
     return keeperBall(c);
   }
   // Direk (GAME_DESIGN › Direk): kaçan şutların bir kısmı yan direğe ya da üst direğe çarpar.

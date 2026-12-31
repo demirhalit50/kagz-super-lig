@@ -11,6 +11,7 @@ const versions = {
   v55: "V5.5 · Şut kararı",
   v56: "V5.6 · Topa temas",
   v57: "V5.7 · Denge",
+  v58: "V5.8 · İkinci hamle",
 };
 const shotNames = {
   foot: "Ayak",
@@ -28,6 +29,9 @@ const options = {
 };
 const moments = [
   ["shot", "Şut"],
+  ["save", "Kurtarış"],
+  ["rebound", "İkinci şut"],
+  ["freeKick", "Frikik"],
   ["cross", "Orta"],
   ["pass", "Pas"],
   ["dribble", "Dribling"],
@@ -51,7 +55,7 @@ export default function TrialMatch() {
   });
   const [view, setView] = useState(zero);
   const [info, setInfo] = useState<{ end: number; goals: number[]; review: Review }>();
-  const [version, setVersion] = useState<TrialVersion>("v57");
+  const [version, setVersion] = useState<TrialVersion>("v58");
   const [scenario, setScenario] = useState<TrialPlan>("balanced");
   const [focus, setFocus] = useState<number | null>(null);
   const [error, fail] = useState("");
@@ -311,17 +315,19 @@ export default function TrialMatch() {
           ))}
         </div>
         <p className="w-full text-xs text-slate-300">
-          {version === "v57"
-            ? "V5.7 · Hava topuna koşu, orta zamanlaması ve ceza sahası çizgisinde faul kararı."
-            : version === "v56"
-              ? "V5.6 · Son pas, koşu zamanlaması ve vuruş anında topa temas."
-              : version === "v55"
-                ? "V5.5 · Vuruş mesafesi, koşucu seçimi ve kalecinin çizgiye dönüşü."
-                : version === "v54"
-                  ? "V5.4 · Açık şut hattı, ileri pas ve boş alana taşıma."
-                  : version === "v53"
-                    ? "Saha konumuna göre kararlar ve devre arası uyarlaması."
-                    : "Önceki karar motoru ve sabit talimatlar."}{" "}
+          {version === "v58"
+            ? "V5.8 · Kaleci refleksleri, seken top takibi ve uzak frikikte orta seçeneği."
+            : version === "v57"
+              ? "V5.7 · Hava topuna koşu, orta zamanlaması ve ceza sahası çizgisinde faul kararı."
+              : version === "v56"
+                ? "V5.6 · Son pas, koşu zamanlaması ve vuruş anında topa temas."
+                : version === "v55"
+                  ? "V5.5 · Vuruş mesafesi, koşucu seçimi ve kalecinin çizgiye dönüşü."
+                  : version === "v54"
+                    ? "V5.4 · Açık şut hattı, ileri pas ve boş alana taşıma."
+                    : version === "v53"
+                      ? "Saha konumuna göre kararlar ve devre arası uyarlaması."
+                      : "Önceki karar motoru ve sabit talimatlar."}{" "}
           Aynı kadrolar ve başlangıç tohumu. Geçişte süre korunur, pozisyonlar değişebilir.
         </p>
       </fieldset>
@@ -475,7 +481,7 @@ export default function TrialMatch() {
                 Maç toplamı · {review.xg.toFixed(2).replace(".", ",")} xG
               </span>
             </div>
-            <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-3 lg:grid-cols-9">
               {moments.map(([kind, label]) => {
                 const list = review.marks.filter((m) => m.kind === kind);
                 const m =

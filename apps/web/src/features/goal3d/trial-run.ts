@@ -83,7 +83,9 @@ export async function prepareTrial(
   signal?: AbortSignal,
 ) {
   const tactical = version !== "classic";
-  const showContact = version === "v55" || version === "v56" || version === "v57";
+  const dynamics = version === "v58";
+  const showContact = dynamics || version === "v55" || version === "v56" || version === "v57";
+  const kinds = ["dribble", "cross", "shot", "pass", "tackle", "goal", "save", "freeKick"];
   const gl = board
     ? null
     : (canvas.getContext("webgl2", { antialias: true }) ??
@@ -98,7 +100,7 @@ export async function prepareTrial(
   if (!board && !assets?.player) throw Error("3D oyuncu modeli yüklenemedi.");
   const { frames, events, lineups: initial, adjustments } = data;
   describePlay(frames, events, initial, true);
-  const move = tactical ? trialMotion(frames, interval, events) : null;
+  const move = tactical ? trialMotion(frames, interval, events, dynamics) : null;
   const periods = matchPeriods(events);
   const goals = events.filter((e) => e.type === "goal");
   const end = (frames.length - 1) * interval;
@@ -137,9 +139,14 @@ export async function prepareTrial(
       shots: trialShots(events, showContact ? initial : undefined),
       half: events.find((e) => e.type === "halfTime")?.t ?? Infinity,
       xg: events.reduce((sum, e) => (e.type === "shot" ? sum + (e.xg ?? 0) : sum), 0),
-      marks: events
-        .filter((e) => ["dribble", "cross", "shot", "pass", "tackle", "goal"].includes(e.type))
-        .map((e) => ({ t: e.t, kind: e.type, side: e.side })),
+      marks: events.flatMap((e, i) => {
+        if (!kinds.includes(e.type)) return [];
+        const mark = { t: e.t, kind: e.type, side: e.side };
+        const prev = events[i - 1];
+        if (e.type === "shot" && prev?.type === "save" && e.t - prev.t <= 2)
+          return [mark, { ...mark, kind: "rebound" }];
+        return [mark];
+      }),
     },
     scene,
     draw(t: number, mode: TrialMode, jump: boolean) {
@@ -173,7 +180,7 @@ export async function prepareTrial(
         jump || last < 0 || t < last || t - last > 0.5 || swapped !== sidesSwapped(last, periods);
       if (!plan || snap || Math.floor(last) !== Math.floor(t)) {
         plan = motionWindow(events, initial, frames, interval, Math.floor(t), swapped);
-        if (tactical) trialApproach(plan.actions, frames, interval, swapped);
+        if (tactical) trialApproach(plan.actions, frames, interval, swapped, dynamics);
         actions.splice(0, actions.length, ...plan.actions);
       }
       const next = eventCountAt(events, t);
