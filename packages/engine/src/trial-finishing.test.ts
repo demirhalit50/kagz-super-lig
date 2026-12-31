@@ -1,3 +1,6 @@
+import { checkRange, runner, shotReady, restartRunner } from "./shot-control";
+import type { MatchContext } from "./context";
+import type { PositionFrame } from "@kagz/shared";
 import { expect, it } from "vitest";
 import { shotOpening } from "./pitch-reading";
 
@@ -22,4 +25,96 @@ it("yakın baskı, dar açı, uzak mesafe ve altıpas şut teşviki almaz", () =
   expect(shotOpening([96, 45], [], 0)).toBe(false);
   expect(shotOpening([79, 34], [], 0)).toBe(false);
   expect(shotOpening([101, 34], [], 0)).toBe(false);
+});
+
+it("orta saha şutu iki yönde de engellenir, top gelmeden vuruş seçilmez", () => {
+  const f: PositionFrame = {
+    t: 0,
+    home: [40, 340, 546, 303],
+    away: [986, 336, 504, 377],
+    ball: [590, 308],
+  };
+  expect(shotReady(f, "home", 1, true)).toBe(false);
+  expect(shotReady({ ...f, ball: [460, 372] }, "away", 1, false)).toBe(false);
+  f.home[2] = 864;
+  f.home[3] = 340;
+  f.away[2] = 186;
+  f.away[3] = 340;
+  expect(shotReady({ ...f, ball: [807, 340] }, "home", 1, true)).toBe(false);
+  expect(shotReady({ ...f, ball: [870, 340] }, "home", 1, true)).toBe(true);
+  expect(shotReady({ ...f, ball: [180, 340] }, "away", 1, true)).toBe(true);
+  expect(shotReady({ ...f, ball: [790, 340], home: [40, 340, 785, 340] }, "home", 1, true)).toBe(
+    false,
+  );
+  expect(shotReady({ ...f, ball: [790, 340], home: [40, 340, 785, 340] }, "home", 1, false)).toBe(
+    true,
+  );
+});
+
+it("ortada pasör, ceza sahasına uzak oyuncu ve kırmızı kartlı oyuncu seçilmez", () => {
+  const home = [40, 340, 945, 310, 465, 332, 940, 340, 880, 370, ...Array(12).fill(300)];
+  const sentOffAt = Array(11).fill(Infinity);
+  sentOffAt[3] = 5;
+  const ctx = {
+    pos: "home",
+    holder: 1,
+    subs: [],
+    t: 20,
+    lab: { frame: { home } },
+    cfg: { trialShotControl: true },
+    teams: { home: { sentOffAt, ps: { crossType: "early" } } },
+  } as unknown as MatchContext;
+  expect(runner(ctx, 2)).toBe(4);
+  expect(runner(ctx, 3)).toBe(4);
+  sentOffAt[4] = 5;
+  expect(runner(ctx, -1)).toBe(-1);
+  expect(restartRunner(ctx, 8)).toBe(2);
+  ctx.cfg.trialShotControl = false;
+  expect(runner(ctx, 2)).toBe(2);
+});
+
+it("yedek, sahaya girdiği anda önceki oyuncunun konumundan şut atamaz veya orta alamaz", () => {
+  const frame = {
+    t: 7,
+    home: [32, 340, 890, 340, 920, 340, ...Array(16).fill(300)],
+    ball: [890, 340],
+  };
+  const ctx = {
+    pos: "home",
+    holder: 1,
+    t: 7,
+    zone: { band: 4, lane: 1 },
+    subs: [
+      { slot: 1, side: "home", t: 7 },
+      { slot: 2, side: "home", t: 7 },
+    ],
+    cfg: { trialShotControl: true },
+    lab: { frame },
+    teams: { home: { ps: { crossType: "early" }, sentOffAt: Array(11).fill(Infinity) } },
+  } as unknown as MatchContext;
+  const w = { shot: 2, pass: 1, cross: 1, dribble: 1 };
+  checkRange(ctx, w);
+  expect(w.shot).toBe(0);
+  expect(w.cross).toBe(0);
+  expect(w.pass).toBe(1);
+  expect(w.dribble).toBe(1);
+  ctx.t++;
+  expect(runner(ctx, 2)).toBe(2);
+});
+
+it("yerden orta için dar açıdaki oyuncu yerine geriden gelen koşucuyu arar", () => {
+  const home = [40, 340, 900, 80, 965, 345, 920, 340, ...Array(14).fill(300)];
+  const ps = { crossType: "early" };
+  const c = {
+    holder: 1,
+    pos: "home",
+    t: 30,
+    subs: [],
+    cfg: { trialShotControl: true },
+    lab: { frame: { home } },
+    teams: { home: { ps, sentOffAt: Array(11).fill(Infinity) } },
+  } as unknown as MatchContext;
+  expect(runner(c, 2)).toBe(2);
+  ps.crossType = "lowCross";
+  expect(runner(c, 2)).toBe(3);
 });

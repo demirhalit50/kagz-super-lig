@@ -276,6 +276,16 @@ export function rankOutlets(
       c.zone.band < 4
     )
       score *= 0.32;
+    if (c.cfg.trialShotControl && to.band >= 3 && to.lane === 1) {
+      // Şut pası için hedef bölgeye ilk dokunuşta yetişen koşucuyu ara.
+      // Yalnızca alıcı tercihi değişir. Kapalı hat ve ofsayt cezaları korunur.
+      const finish = distance(target, [105, 34]);
+      if (reachable < 0.3) score *= 0.22;
+      else if (finish >= 9 && finish <= 23 && lane > 1.2 && room > 1.5) {
+        const skill = a.attrs[i]!.technical.shooting / 20;
+        score *= 1 + reachable * free * (1 + skill);
+      }
+    }
     if (length > 35 && !c.onCounter) score *= 0.36;
     weights[i]! *= 1 + (0.36 + 0.6 * read) * (clamp(score, 0.06, 4) - 1);
   }
@@ -359,7 +369,13 @@ export function advanceOutlet(c: MatchContext, to: Zone): Zone {
     )
       continue;
     const { room, lane } = corridor(ball, target, rivals);
-    if (room < (finalPass ? 2 : 2.8) || lane < (finalPass ? 1.4 : 1.75)) continue;
+    // Savunma ile arada alan varken koşu yoluna oyna. Daralan koridorda bekle.
+    const running = c.cfg.trialShotControl && finalPass && gap < 4 && t[0] > ball[0] + 2;
+    if (
+      room < (running ? 1.6 : finalPass ? 2 : 2.8) ||
+      lane < (running ? 1.2 : finalPass ? 1.4 : 1.75)
+    )
+      continue;
     const score =
       Math.min(lane, 5) + Math.min(room, 6) - gap * 0.55 + (zone.lane === to.lane ? 2 : 0);
     if (score > best) {

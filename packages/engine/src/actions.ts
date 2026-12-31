@@ -188,6 +188,7 @@ import {
   type BallPhase,
   type Keyframe,
 } from "./positions";
+import { checkRange, runner, restartRunner } from "./shot-control";
 import { pickAction, shotRank } from "./selector";
 import { noteTactic } from "./tactic-log";
 import {
@@ -738,6 +739,7 @@ export function step(c: MatchContext): void {
   if (c.lab) {
     adaptChoices(c, weights);
     decide(c, weights);
+    checkRange(c, weights);
   }
   const spot = takeSpot(c);
   const roll = spot ? spot.rank : c.rng.next();
@@ -1473,7 +1475,8 @@ function cross(c: MatchContext): void {
       // Yerden kesilen orta: ceza sahasındaki arkadaş ilk vuruşla, ayakla vurur (kafa vuruşundan
       // biraz iyi bir pozisyon; net pozisyon değil). Geri çevrim: ceza sahasına koşan arkadaş
       // ayakla, iyi pozisyondan vurur.
-      const receiver = pickReceiver(A, BOX, c.rng, c.holder);
+      const planned = pickReceiver(A, BOX, c.rng, c.holder);
+      const receiver = runner(c, planned);
       emit(c, "cross", c.pos, c.holder, { target: receiver });
       advance(c, 2);
       c.holder = receiver;
@@ -1482,13 +1485,14 @@ function cross(c: MatchContext): void {
       keyframe(c);
       return shoot(c, "foot", delivery);
     }
-    const header = toTarget
+    const plannedHeader = toTarget
       ? pickSlot(
           A.aerialTargets.map((w, i) => (i === target ? w * targetPickWeight(strength(c)) : w)),
           c.rng,
           c.holder,
         )
       : pickAerialTarget(A, c.rng, c.holder);
+    const header = runner(c, plannedHeader);
     emit(c, "cross", c.pos, c.holder, { target: header });
     advance(c, 2);
     c.holder = header;
@@ -1665,7 +1669,8 @@ function longThrow(c: MatchContext): void {
   });
   kickTo(c, BALL_SPEED.cross, c.t);
   if (c.rng.chance(p)) {
-    const header = pickAerialTarget(A, c.rng, c.holder);
+    const selected = pickAerialTarget(A, c.rng, c.holder);
+    const header = restartRunner(c, selected);
     emit(c, "longThrow", c.pos, c.holder, { target: header });
     advance(c, MODEL.duration.throwFlight);
     c.holder = header;
@@ -2008,7 +2013,8 @@ function setPieceDelivery(c: MatchContext, isCorner: boolean): void {
   });
   kickTo(c, BALL_SPEED.cross);
   if (c.rng.chance(p)) {
-    const header = pickAerialTarget(A, c.rng, c.holder);
+    const selected = pickAerialTarget(A, c.rng, c.holder);
+    const header = restartRunner(c, selected);
     emit(c, "cross", c.pos, c.holder, { target: header });
     c.holder = header;
     c.zone = BOX;

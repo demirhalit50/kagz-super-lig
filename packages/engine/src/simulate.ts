@@ -177,6 +177,7 @@ function run(
   const input = {
     ...(releases ? { releases } : {}),
     lab: !!review,
+    trialShotControl: !!review && cfg.trialShotControl,
     ...(inspect ? { inspect } : {}),
     keyframes: c.keyframes,
     teams,
@@ -335,8 +336,9 @@ function run(
       // Şut anında iki kareyi karıştırmak uçuşun ilk metrelerini şuta ekler.
       // Maç saatini değiştirmeden vuruş başlangıcını kullan.
       snapshot:
-        (e.type === "shot" && e.shotKind === "foot" ? releases?.get(e.t) : undefined) ??
-        movement.snapshots[seq]!,
+        (e.type === "shot" && (e.shotKind === "foot" || (review && cfg.trialShotControl))
+          ? releases?.get(e.t)
+          : undefined) ?? movement.snapshots[seq]!,
     };
   });
   // Asist: gol olayının ikinci oyuncusu (maç sonu, olaylardan).

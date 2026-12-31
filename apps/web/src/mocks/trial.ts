@@ -7,7 +7,7 @@ import {
 } from "@kagz/engine";
 
 import type { Side, MatchEvent, TeamInstructions } from "@kagz/shared";
-export type TrialVersion = "classic" | "v53" | "v54";
+export type TrialVersion = "classic" | "v53" | "v54" | "v55";
 export type TrialPlan = "balanced" | "press" | "wings" | "direct";
 const plans: Record<TrialPlan, [Partial<TeamInstructions>, Partial<TeamInstructions>]> = {
   balanced: [{}, {}],
@@ -109,7 +109,21 @@ export function halfPlan(events: readonly MatchEvent[], side: Side, base: TeamIn
 }
 
 // İki sentetik kadro ve sabit tohum. Lig, kullanıcı ve fikstür verisi okunmaz.
-export function trialMatch(tactical = false, plan: TrialPlan = "balanced", finishing = tactical) {
+export function trialByVersion(version: TrialVersion, plan: TrialPlan) {
+  return trialMatch(
+    version !== "classic",
+    plan,
+    version === "v54" || version === "v55",
+    version === "v55",
+  );
+}
+
+export function trialMatch(
+  tactical = false,
+  plan: TrialPlan = "balanced",
+  finishing = tactical,
+  shotControl = false,
+) {
   const squads = generateBalancedSquads(new Rng("kagz-tv-squads-01"), 2);
   function team(i: number, name: string): EngineTeam {
     const players = squads[i]!.map((p, j) => ({
@@ -131,6 +145,7 @@ export function trialMatch(tactical = false, plan: TrialPlan = "balanced", finis
     substitutions: true,
     tacticalMovement: tactical,
     trialFinishing: tactical && finishing,
+    ...(tactical && shotControl ? { trialShotControl: true } : {}),
   };
   const seed = "kagz-tv-match-01";
   const baseline = simulateMatch(home, away, seed, cfg);

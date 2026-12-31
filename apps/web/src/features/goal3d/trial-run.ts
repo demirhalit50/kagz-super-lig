@@ -1,6 +1,9 @@
 import { OPENING, LINEUP_AT, openingFrame } from "./opening-trial";
 import {
   FRAME_INTERVAL_SECONDS as interval,
+  PITCH_LENGTH,
+  PITCH_WIDTH,
+  type MatchEvent,
   matchPeriods,
   matchClock,
   type MatchLineups,
@@ -25,6 +28,33 @@ import {
 } from "../match/replay";
 
 export type TrialMode = "broadcast" | "stand" | "homeBench" | "wide";
+// Aynı ölçü iki sürümde de yalnız ayak şutunun fiziksel çıkışını kullanır.
+export function trialShots(events: readonly MatchEvent[]) {
+  return events.flatMap((e) => {
+    if (e.type !== "shot" || e.shotKind !== "foot" || !e.side || !e.snapshot) return [];
+    const f = e.snapshot;
+    const home = e.side === "home";
+    const gx = home ? PITCH_LENGTH : 0;
+    const [x, y] = f.ball;
+    const keeper = (home ? f.away : f.home)[0];
+    const distance = Math.hypot(gx - x, PITCH_WIDTH / 2 - y) / 10;
+    return [
+      {
+        t: e.t,
+        side: e.side,
+        minute: e.minute,
+        added: e.added,
+        distance,
+        depth:
+          keeper === undefined || keeper < 0 || keeper > PITCH_LENGTH
+            ? undefined
+            : Math.abs(keeper - gx) / 10,
+        xg: e.xg,
+      },
+    ];
+  });
+}
+
 export function frameStats(gaps: number[]) {
   const sorted = [...gaps].sort((a, b) => a - b);
   const total = gaps.reduce((a, b) => a + b, 0);
@@ -93,6 +123,7 @@ export async function prepareTrial(
     goals,
     review: {
       adjustments,
+      shots: trialShots(events),
       half: events.find((e) => e.type === "halfTime")?.t ?? Infinity,
       xg: events.reduce((sum, e) => (e.type === "shot" ? sum + (e.xg ?? 0) : sum), 0),
       marks: events

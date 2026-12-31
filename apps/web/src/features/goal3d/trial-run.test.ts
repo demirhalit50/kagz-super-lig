@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import { trialMatch } from "@/mocks/trial";
-import { frameStats } from "./trial-run";
+import { trialMatch, trialByVersion } from "@/mocks/trial";
+import { frameStats, trialShots } from "./trial-run";
 import { describePlay, playFrame } from "./play-track";
 import { motionWindow } from "./motion";
 import { openingFrame, LINEUP_AT } from "./opening-trial";
@@ -126,3 +126,20 @@ it("dengeli taslakta aynı kadro ve tohumla V5.3'e göre daha az pas ve daha ço
   expect(count(next, "shot")).toBeGreaterThan(count(previous, "shot"));
   expect(count(next, "pass")).toBeLessThan(count(previous, "pass"));
 }, 60000);
+
+it("V5.5 tek başına çalışır ve eski sürümün kararları tekrar üretilebilir", () => {
+  const previous = trialByVersion("v54", "direct");
+  const match = trialByVersion("v55", "direct");
+  const same = trialByVersion("v55", "direct");
+  const old = trialMatch(true, "direct", true);
+  expect(previous.events).toEqual(old.events);
+  expect(match.lineups).toEqual(previous.lineups);
+  expect(match.meta.seed).toBe(previous.meta.seed);
+  expect(match.events).toEqual(same.events);
+  const shots = trialShots(match.events);
+  expect(shots.length).toBeGreaterThan(0);
+  expect(shots.every((s) => Number.isFinite(s.distance) && s.depth !== undefined)).toBe(true);
+  expect(shots.filter((s) => s.distance > 35).length).toBeLessThan(
+    trialShots(previous.events).filter((s) => s.distance > 35).length,
+  );
+}, 90000);

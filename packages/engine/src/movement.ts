@@ -380,6 +380,7 @@ const SWAY_HZ = 0.17;
 
 export interface MovementInput {
   lab?: boolean;
+  trialShotControl?: boolean;
   /** Şutun ilk fizik noktasını oyuncularla birlikte, uçuş başlamadan kaydet. */
   releases?: Map<number, PositionFrame>;
   inspect?: (seq: number, frame: PositionFrame) => void;
@@ -2594,7 +2595,14 @@ export function* movementSteps(
         if (slot === 0) {
           // Kaleci: topla direkler arasındaki açının ortasında (`keeperSpot`).
           const [kx, ky] = keeperSpot(rbx * L, rby * W, ph, !inPos);
-          setTarget(idx, home, kx / L, ky / W);
+          // Açık oyunda uzaktan şut ihtimali varken çizgiye zamanında dön.
+          // Rakip yarı sahadayken süpürücü kaleci, duran toplarda eski düzen.
+          const depth = home ? bx : L - bx;
+          const ready =
+            input.trialShotControl && !inPos && ph === "open"
+              ? Math.min(kx, 1.7 + Math.max(0, depth - 14) * 0.048 + Math.max(0, depth - 45) * 0.12)
+              : kx;
+          setTarget(idx, home, ready / L, ky / W);
           continue;
         }
         const shape = shapes[side];
