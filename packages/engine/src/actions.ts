@@ -1,5 +1,5 @@
 import { approachDepth, finishSide } from "./finish-plan";
-import { decide, advanceOutlet } from "./pitch-reading";
+import { decide, advanceOutlet, localPress, passTempo } from "./pitch-reading";
 import {
   adaptChoices,
   adjustLanes,
@@ -188,6 +188,14 @@ import {
   type BallPhase,
   type Keyframe,
 } from "./positions";
+import {
+  checkRange,
+  insideArea,
+  meetDelivery,
+  runner,
+  restartRunner,
+  settlePass,
+} from "./shot-control";
 import { pickAction, shotRank } from "./selector";
 import { noteTactic } from "./tactic-log";
 import {
@@ -385,7 +393,7 @@ function pressingOn(c: MatchContext): number {
   const A = attacking(c);
   const D = defending(c);
   const condition = averageCondition(D);
-  return matchup(
+  const intensity = matchup(
     c,
     (s) =>
       effectivePressing(
@@ -399,6 +407,7 @@ function pressingOn(c: MatchContext): number {
       ),
     false,
   );
+  return c.cfg.trialCover && c.lab?.contact ? localPress(c, intensity) : intensity;
 }
 
 /** Kontra atakta pas ve uzun topun başarı çarpanı (yerine dönen takıma karşı daha düşük). */
@@ -700,6 +709,7 @@ export function kickoff(c: MatchContext, side: Side): void {
 
 /** Maçın bir adımı: topa sahip oyuncu için bir aksiyon seçilir ve oynanır. */
 export function step(c: MatchContext): void {
+  settlePass(c);
   c.onCounter = c.counter > 0;
   if (c.onCounter) c.counter--;
   c.inTransition = c.regainWindow > 0;
@@ -738,6 +748,7 @@ export function step(c: MatchContext): void {
   if (c.lab) {
     adaptChoices(c, weights);
     decide(c, weights);
+    checkRange(c, weights);
   }
   const spot = takeSpot(c);
   const roll = spot ? spot.rank : c.rng.next();
@@ -878,6 +889,8 @@ function pass(c: MatchContext, recycle = false): void {
       // Zaman geçiren (önde) takım topu ayağında tutar.
       (wasting(A.ps, lead(c)) ? wasteForward(strength(c)) : 0);
     if (push !== 0) dir.forward = clamp(dir.forward + push, 0.05, 1 - dir.back - 0.05);
+    if (c.lab?.contact && from.band === 3 && runner(c, -1) >= 0)
+      dir.forward = Math.min(0.75, dir.forward + 0.32);
     const r = c.rng.next();
     const band =
       r < dir.forward ? from.band + 1 : r < dir.forward + dir.back ? from.band - 1 : from.band;
@@ -890,13 +903,14 @@ function pass(c: MatchContext, recycle = false): void {
 
   const pressing = pressingOn(c);
   const there = zoneKey(mirrorZone(to));
+  const tempo = c.cfg.trialCover && c.lab?.contact ? passTempo(c) : A.ins.tempo;
   const p = passSuccess({
     from: from.band,
     to: to.band,
     passer: A.attrs[c.holder]!,
     pressing,
     defPositioning: D.defPositioning[there]!,
-    tempo: A.ins.tempo,
+    tempo,
     passingStyle: A.ins.passingStyle,
     // Boşa çıkan arkadaşlar ↔ pas yolunu kapatan rakipler (çalışkanlık). Ceza sahasına girişte
     // belirleyici olan pozisyon alma ve hızdır; orada sayılmaz.
@@ -920,9 +934,7 @@ function pass(c: MatchContext, recycle = false): void {
       numbersOdds(A.formation, D.formation, to, strength(c)) *
       matchup(c, (s) => lineEffect(from.band, to.band, D.ins.defensiveLine, s)) *
       // Tempo: alçak blokta bekleyen rakibe son üçte birde sabırlı oyun kazanır, acele kaybeder.
-      matchup(c, (s) =>
-        tempoBlockEffect(A.ins.tempo, D.ins.defensiveLine, D.ins.mentality, to.band, s),
-      ) *
+      matchup(c, (s) => tempoBlockEffect(tempo, D.ins.defensiveLine, D.ins.mentality, to.band, s)) *
       (inBox(to)
         ? matchup(c, (s) => widthEffect("center", defWidth(c), s) * stretchEffect(A.ins.width, s))
         : 1) *
@@ -1333,9 +1345,16 @@ function duel(c: MatchContext, side: Side, slot: number): void {
 /** Topa sahip oyuncu ikili mücadeleyi kaybetti: faul ya da top kaybı. */
 function loseDuel(c: MatchContext, defender: number, fromDribble = false): void {
   const D = defending(c);
+  let zone = c.zone;
+  if (fromDribble && c.cfg.trialBalance && c.lab?.contact && c.lab.frame) {
+    const own = c.lab.frame[c.pos];
+    const x = own[2 * c.holder]!;
+    const y = own[2 * c.holder + 1]!;
+    if (insideArea(c.pos, x, y)) zone = BOX;
+  }
   let p =
     foulChance({
-      zone: c.zone,
+      zone,
       defender: D.attrs[defender]!,
       defenderRole: D.bias[defender]!,
       pressing: D.ins.pressing,
@@ -1361,6 +1380,14 @@ function loseDuel(c: MatchContext, defender: number, fromDribble = false): void 
 
 function foul(c: MatchContext, defender: number): void {
   const fouler = other(c.pos);
+  let foulAt: [number, number] | undefined;
+  if (c.lab?.contact && c.cfg.trialBalance && c.zone.band >= 3) {
+    c.lab.contact.sync();
+    const own = c.lab.frame![c.pos];
+    foulAt = [own[2 * c.holder]!, own[2 * c.holder + 1]!];
+    if (insideArea(c.pos, ...foulAt)) c.zone = BOX;
+    else if (inBox(c.zone)) c.zone = { band: 3, lane: 1 };
+  }
   c.stats.fouls[fouler]++;
   duel(c, fouler, defender);
   emit(c, "foul", fouler, defender, { target: c.holder, targetSide: c.pos });
@@ -1394,10 +1421,18 @@ function foul(c: MatchContext, defender: number): void {
   } else if (z.band >= 3 && isWide(z.lane) && c.rng.chance(plan.wideCross)) {
     play = "cross";
   }
+  if (play === "shot" && foulAt) {
+    const dx = c.pos === "home" ? PITCH_L - foulAt[0] : foulAt[0];
+    const distanceSq = dx ** 2 + (foulAt[1] - PITCH_W / 2) ** 2;
+    if (distanceSq > 345 ** 2) {
+      const delivery = c.cfg.trialDynamics && c.lab?.contact && distanceSq <= 410 ** 2;
+      play = delivery && c.rng.chance(plan.wideCross) ? "cross" : null;
+    }
+  }
   if (play) c.holder = setPieceTaker(A, play === "shot" ? "freeKickShot" : "freeKickCross");
   emit(c, "freeKick", c.pos, c.holder);
   // Serbest vuruş faulün olduğu yerden (önceden bölgede rastgele bir noktadan).
-  keyframe(c, duelPoint(c) ?? undefined, { phase: "freeKick", place: true });
+  keyframe(c, foulAt ?? duelPoint(c) ?? undefined, { phase: "freeKick", place: true });
   if (play === "shot") return shoot(c, "freeKick");
   if (play === "cross") return setPieceDelivery(c, false);
   wasteTime(c);
@@ -1473,24 +1508,26 @@ function cross(c: MatchContext): void {
       // Yerden kesilen orta: ceza sahasındaki arkadaş ilk vuruşla, ayakla vurur (kafa vuruşundan
       // biraz iyi bir pozisyon; net pozisyon değil). Geri çevrim: ceza sahasına koşan arkadaş
       // ayakla, iyi pozisyondan vurur.
-      const receiver = pickReceiver(A, BOX, c.rng, c.holder);
+      const planned = pickReceiver(A, BOX, c.rng, c.holder);
+      const receiver = runner(c, planned);
       emit(c, "cross", c.pos, c.holder, { target: receiver });
       advance(c, 2);
       c.holder = receiver;
       c.zone = BOX;
       c.quality = low ? 0 : 1;
       keyframe(c);
-      return shoot(c, "foot", delivery);
+      return shoot(c, "foot", delivery, undefined, true);
     }
-    const header = toTarget
+    const plannedHeader = toTarget
       ? pickSlot(
           A.aerialTargets.map((w, i) => (i === target ? w * targetPickWeight(strength(c)) : w)),
           c.rng,
           c.holder,
         )
       : pickAerialTarget(A, c.rng, c.holder);
+    const header = runner(c, plannedHeader);
     emit(c, "cross", c.pos, c.holder, { target: header });
-    advance(c, 2);
+    advance(c, c.lab?.contact && c.cfg.trialBalance ? 2.5 : 2);
     c.holder = header;
     c.zone = BOX;
     c.quality = 0;
@@ -1499,6 +1536,8 @@ function cross(c: MatchContext): void {
       c,
       aerialShotKind(c.rng.next(), A.attrs[header]!, c.cfg.aerialShots, "header"),
       delivery,
+      undefined,
+      true,
     );
   }
   emit(c, "cross", c.pos, c.holder);
@@ -1665,7 +1704,8 @@ function longThrow(c: MatchContext): void {
   });
   kickTo(c, BALL_SPEED.cross, c.t);
   if (c.rng.chance(p)) {
-    const header = pickAerialTarget(A, c.rng, c.holder);
+    const selected = pickAerialTarget(A, c.rng, c.holder);
+    const header = restartRunner(c, selected);
     emit(c, "longThrow", c.pos, c.holder, { target: header });
     advance(c, MODEL.duration.throwFlight);
     c.holder = header;
@@ -1675,6 +1715,9 @@ function longThrow(c: MatchContext): void {
     return shoot(
       c,
       aerialShotKind(c.rng.next(), A.attrs[header]!, c.cfg.aerialShots, "cornerHeader"),
+      1,
+      undefined,
+      true,
     );
   }
   emit(c, "longThrow", c.pos, c.holder);
@@ -1683,17 +1726,23 @@ function longThrow(c: MatchContext): void {
 }
 
 /** Savunmacı topu kendi kalesine sokar; gol hücum eden takıma yazılır. */
-function ownGoal(c: MatchContext, defender: number): void {
+function ownGoal(c: MatchContext, defender: number, shotAt?: number): void {
   c.lastShot = null;
   emit(c, "ownGoal", other(c.pos), defender);
-  scoreGoal(c, defender, null, other(c.pos));
+  scoreGoal(c, defender, null, other(c.pos), shotAt);
 }
 
 /**
  * Gol: skor, moral ve santra. `scorer` golü atan yuva; kendi kalesine golde rakip takımdan
  * (`scorerSide`). Golü kazanan her zaman topa sahip takımdır.
  */
-function scoreGoal(c: MatchContext, scorer: number, xg: number | null, scorerSide?: Side): void {
+function scoreGoal(
+  c: MatchContext,
+  scorer: number,
+  xg: number | null,
+  scorerSide?: Side,
+  deflectedAt?: number,
+): void {
   const A = attacking(c);
   const D = defending(c);
   c.score[c.pos]++;
@@ -1708,7 +1757,9 @@ function scoreGoal(c: MatchContext, scorer: number, xg: number | null, scorerSid
     ...(!scorerSide && c.lastShot ? { difficulty: goalDifficulty(c.lastShot) } : {}),
   });
   // Görsel: top ağlara (şuttan ya da kendi kalesine golde sekmeden).
-  kickTo(c, BALL_SPEED.shot, scorerSide || !c.lastShot ? c.t : c.shotAt);
+  // Savunmaya çarpıp giren şutta ilk temas bloktan önce gerçekleşir.
+  const start = scorerSide || !c.lastShot ? c.t : c.shotAt;
+  kickTo(c, BALL_SPEED.shot, deflectedAt ?? start);
   keyframe(c, toAbs(c.pos, 1 + (GOAL_NET_DEPTH * 10) / PITCH_L, 0.5 + netOffset(c)), {
     phase: "goal",
     holder: -1,
@@ -2006,10 +2057,13 @@ function setPieceDelivery(c: MatchContext, isCorner: boolean): void {
           )
         : 1),
   });
-  kickTo(c, BALL_SPEED.cross);
+  c.lab?.contact?.sync();
+  kickTo(c, BALL_SPEED.cross, c.lab?.contact ? c.t : undefined);
   if (c.rng.chance(p)) {
-    const header = pickAerialTarget(A, c.rng, c.holder);
+    const selected = pickAerialTarget(A, c.rng, c.holder);
+    const header = restartRunner(c, selected);
     emit(c, "cross", c.pos, c.holder, { target: header });
+    if (c.lab?.contact) advance(c, c.cfg.trialBalance ? 2.5 : 2);
     c.holder = header;
     c.zone = BOX;
     c.quality = 0;
@@ -2020,6 +2074,8 @@ function setPieceDelivery(c: MatchContext, isCorner: boolean): void {
       c,
       kind,
       kind === "cornerHeader" ? cornerHeaderXg(routine, defense, strength(c)) : 1,
+      undefined,
+      true,
     );
   }
   emit(c, "cross", c.pos, c.holder);
@@ -2054,7 +2110,7 @@ function groundCorner(c: MatchContext, routine: "short" | "edgeOfBox"): void {
     // Ceza yayında boştaki oyuncu ilk vuruşla vurur (iyi pozisyon); kısa kornerde oyun sürer.
     if (routine === "edgeOfBox") {
       c.quality = 1;
-      return shoot(c, "foot");
+      return shoot(c, "foot", 1, undefined, true);
     }
     return;
   }
@@ -2080,6 +2136,36 @@ function cornerCounter(c: MatchContext): void {
 
 // --- Şut ---
 
+// Seken topun yönünü kalecinin temas noktasından çıkar. Savunma eşit
+// uzaklıktaysa ikinci şut yok. Konumlar desimetre, uçuş süresi bir saniye.
+function looseSave(c: MatchContext) {
+  if (!c.cfg.trialDynamics || !c.lab?.contact || c.t + 2 > c.limit) return;
+  if (c.pending.at(-3)?.type === "save") return;
+  const hit = c.keyframes.at(-1)!;
+  const dz = hit.y - PITCH_W / 2;
+  if (Math.abs(dz) < 10) return;
+  c.lab.contact.sync();
+  const f = c.lab.frame!;
+  const x = hit.x + (c.pos === "home" ? -62 : 62);
+  const y = hit.y + Math.sign(dz) * 32;
+  let slot = -1;
+  let best = 58;
+  for (const side of [c.pos, other(c.pos)]) {
+    const team = side === c.pos ? attacking(c) : defending(c);
+    for (let i = 1; i < 11; i++) {
+      if (team.sentOffAt[i]! <= c.t) continue;
+      if (c.subs.some((s) => s.t === c.t && s.side === side && s.slot === i)) continue;
+      const d = Math.hypot(f[side][2 * i]! - x, f[side][2 * i + 1]! - y);
+      if (d > best) continue;
+      if (side !== c.pos) return;
+      best = d;
+      slot = i;
+    }
+  }
+  const grip = defending(c).attrs[0]!.goalkeeping.handling;
+  if (slot >= 0 && c.rng.chance(0.52 - grip * 0.018)) return { slot, x, y };
+}
+
 /**
  * Şut; `xgFactor` duran top talimatlarının xG oran çarpanı (yoksa 1). `spot`: ceza sahasında topun
  * ayağa geldiği yerden çekilen şut (bkz. `arrive`); nokta o yerdir (`at` görseldeki yeri), xG
@@ -2090,9 +2176,19 @@ function shoot(
   kind: ShotKind,
   xgFactor = 1,
   spot?: { x: number; y: number; rank: number; at: [number, number] },
+  firstTime = false,
 ): void {
   const A = attacking(c);
   const D = defending(c);
+  const restart = kind === "penalty" || kind === "freeKick";
+  if (c.lab?.contact && (restart || firstTime)) {
+    const head = kind === "header" || kind === "cornerHeader";
+    const height = head ? 1.85 : kind === "volley" ? 0.85 : kind === "bicycle" ? 1.55 : 0;
+    if (!meetDelivery(c, height, restart)) {
+      c.quality = 0;
+      return;
+    }
+  }
   const shooter = c.holder;
   const attributes = A.attrs[shooter]!;
   const defPositioning = D.defPositioning[zoneKey(mirrorZone(c.zone))]!;
@@ -2103,11 +2199,10 @@ function shoot(
       : spot
         ? [spot.x, spot.y]
         : zonePoint(c.zone, c.rng.next(), c.rng.next());
-  keyframe(
-    c,
-    spot ? spot.at : toAbs(c.pos, sx, sy),
-    kind === "penalty" || kind === "freeKick" ? { phase: kind, place: true } : {},
-  );
+  if (!c.lab?.contact) {
+    const aim = spot ? spot.at : toAbs(c.pos, sx, sy);
+    keyframe(c, aim, restart ? { phase: kind, place: true } : {});
+  }
   c.shotAt = c.t;
   // Karşı karşıya: ceza sahasında net pozisyondan ayak şutu (kalecinin çıkışı da belirleyici).
   const oneOnOne = kind === "foot" && c.quality === 2 && inBox(c.zone);
@@ -2158,7 +2253,8 @@ function shoot(
   if (c.rng.chance(o.block)) {
     const blocker = pickInterceptor(D, mirrorZone(c.zone), c.rng);
     if (inBox(c.zone) && c.rng.chance(ownGoalChance(D.attrs[blocker]!))) {
-      return ownGoal(c, blocker);
+      const at = c.cfg.trialBalance && c.lab?.contact ? c.shotAt : undefined;
+      return ownGoal(c, blocker, at);
     }
     emit(c, "block", other(c.pos), blocker);
     kickTo(c, BALL_SPEED.shot, c.shotAt);
@@ -2191,8 +2287,17 @@ function shoot(
     emit(c, "save", other(c.pos), 0);
     kickTo(c, BALL_SPEED.shot, c.shotAt);
     keyframe(c, toAbs(other(c.pos), 0.03, 0.5 - netOffset(c)), { side: other(c.pos), holder: 0 });
+    const toCorner = c.rng.chance(MODEL.restart.saveCorner);
+    const loose = toCorner ? undefined : looseSave(c);
+    if (loose) kickTo(c, 7, c.t);
     advance(c, 1);
-    if (c.rng.chance(MODEL.restart.saveCorner)) return corner(c, undefined, shotSide(c));
+    if (toCorner) return corner(c, undefined, shotSide(c));
+    if (loose) {
+      c.holder = loose.slot;
+      c.zone = BOX;
+      keyframe(c, [loose.x, loose.y]);
+      return shoot(c, "foot", 1, undefined, true);
+    }
     return keeperBall(c);
   }
   // Direk (GAME_DESIGN › Direk): kaçan şutların bir kısmı yan direğe ya da üst direğe çarpar.

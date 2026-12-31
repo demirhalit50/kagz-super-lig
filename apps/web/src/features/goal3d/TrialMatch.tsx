@@ -1,9 +1,39 @@
+import { formatMatchMinute } from "@kagz/shared";
 import { OPENING } from "./opening-trial";
 import { useEffect, useRef, useState } from "react";
 import { frameStats, prepareTrial, type TrialMode } from "./trial-run";
 
 import type { TrialPlan, TrialVersion } from "@/mocks/trial";
-const versions = { classic: "Önceki kararlar", v53: "V5.3", v54: "Yeni oyun" };
+const versions = {
+  classic: "Önceki kararlar",
+  v53: "V5.3",
+  v54: "V5.4",
+  v55: "V5.5 · Şut kararı",
+  v56: "V5.6 · Topa temas",
+  v57: "V5.7 · Denge",
+  v58: "V5.8 · İkinci hamle",
+  v59: "V5.9 · Ayak teması",
+  v60: "V6.0 · Kademe ve pres",
+};
+const descriptions: Record<TrialVersion, string> = {
+  v60: "V6.0 · Koşu takibi, geriye çıkarılan paslar ve baskı altında üçgen kurma.",
+  v59: "V5.9 · İlk kontrol ve top sürüşü. Krampon yakın plan kamerasıyla izle.",
+  v58: "V5.8 · Kaleci refleksleri, seken top takibi ve uzak frikikte orta seçeneği.",
+  v57: "V5.7 · Hava topuna koşu, orta zamanlaması ve ceza sahası çizgisinde faul kararı.",
+  v56: "V5.6 · Son pas, koşu zamanlaması ve vuruş anında topa temas.",
+  v55: "V5.5 · Vuruş mesafesi, koşucu seçimi ve kalecinin çizgiye dönüşü.",
+  v54: "V5.4 · Açık şut hattı, ileri pas ve boş alana taşıma.",
+  v53: "Saha konumuna göre kararlar ve devre arası uyarlaması.",
+  classic: "Önceki karar motoru ve sabit talimatlar.",
+};
+const shotNames = {
+  foot: "Ayak",
+  header: "Kafa",
+  volley: "Vole",
+  bicycle: "Rövaşata",
+  freeKick: "Frikik",
+  penalty: "Penaltı",
+};
 const options = {
   balanced: "Dengeli oyun",
   press: "Kısa pas × Önde pres",
@@ -12,6 +42,9 @@ const options = {
 };
 const moments = [
   ["shot", "Şut"],
+  ["save", "Kurtarış"],
+  ["rebound", "İkinci şut"],
+  ["freeKick", "Frikik"],
   ["cross", "Orta"],
   ["pass", "Pas"],
   ["dribble", "Dribling"],
@@ -35,7 +68,7 @@ export default function TrialMatch() {
   });
   const [view, setView] = useState(zero);
   const [info, setInfo] = useState<{ end: number; goals: number[]; review: Review }>();
-  const [version, setVersion] = useState<TrialVersion>("v54");
+  const [version, setVersion] = useState<TrialVersion>("v60");
   const [scenario, setScenario] = useState<TrialPlan>("balanced");
   const [focus, setFocus] = useState<number | null>(null);
   const [error, fail] = useState("");
@@ -241,6 +274,9 @@ export default function TrialMatch() {
     reload((n) => n + 1);
   }
   const review = info?.review;
+  const shots = review?.shots ?? [];
+  const selected = shots.find((s) => s.t === focus);
+  const metres = (n: number) => n.toFixed(1).replace(".", ",") + " m";
   return (
     <section className="mx-auto max-w-6xl overflow-hidden rounded-2xl border border-slate-700 bg-slate-950 text-slate-100">
       <header className="flex flex-wrap items-center justify-between gap-3 p-4">
@@ -263,7 +299,7 @@ export default function TrialMatch() {
         disabled={testing}
         className="flex flex-wrap items-center gap-2 border-y border-slate-700 bg-slate-900 px-4 py-2"
       >
-        <strong className="mr-auto text-xs tracking-wider text-teal-300">V5.4 · OYNANIŞ</strong>
+        <strong className="mr-auto text-xs tracking-wider text-teal-300">TASLAK · OYNANIŞ</strong>
         <select
           aria-label="Taktik eşleşmesi"
           className={button}
@@ -292,12 +328,8 @@ export default function TrialMatch() {
           ))}
         </div>
         <p className="w-full text-xs text-slate-300">
-          {version === "v54"
-            ? "V5.4 · Açık şut hattı, ileri pas ve boş alana taşıma."
-            : version === "v53"
-              ? "Saha konumuna göre kararlar ve devre arası uyarlaması."
-              : "Önceki karar motoru ve sabit talimatlar."}{" "}
-          Aynı kadrolar ve başlangıç tohumu. Geçişte süre korunur, pozisyonlar değişebilir.
+          {descriptions[version]} Aynı kadrolar ve başlangıç tohumu. Geçişte süre korunur,
+          pozisyonlar değişebilir.
         </p>
       </fieldset>
       {fallback && (
@@ -411,6 +443,7 @@ export default function TrialMatch() {
               <option value="stand">Tribün</option>
               <option value="homeBench">Kulübe</option>
               <option value="wide">Geniş</option>
+              {!fallback && <option value="boots">Krampon yakın plan</option>}
             </select>
             <select
               aria-label="Hız"
@@ -450,7 +483,7 @@ export default function TrialMatch() {
                 Maç toplamı · {review.xg.toFixed(2).replace(".", ",")} xG
               </span>
             </div>
-            <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-3 lg:grid-cols-9">
               {moments.map(([kind, label]) => {
                 const list = review.marks.filter((m) => m.kind === kind);
                 const m =
@@ -502,6 +535,21 @@ export default function TrialMatch() {
               >
                 İkinci yarı
               </button>
+              {focus !== null && !fallback && (
+                <button
+                  className={button}
+                  onClick={() =>
+                    update({
+                      time: review.contactAt(focus),
+                      mode: "boots",
+                      jump: true,
+                      pause: true,
+                    })
+                  }
+                >
+                  Yakın planda durdur
+                </button>
+              )}
               {focus !== null && (
                 <button
                   className={button}
@@ -513,6 +561,50 @@ export default function TrialMatch() {
                 </button>
               )}
             </div>
+            {version !== "classic" && version !== "v53" && shots.length > 0 && (
+              <div className="mt-3 border-t border-slate-700 pt-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <strong className="text-slate-100">
+                    {version === "v54" ? "Ayak şutları" : "Tüm şutlar"} · {shots.length}
+                  </strong>
+                  <span className="text-teal-300">
+                    35 m üzeri · {shots.filter((s) => s.distance > 35).length}
+                  </span>
+                </div>
+                <select
+                  aria-label="Şuta git"
+                  className={button + " mt-2 w-full"}
+                  value=""
+                  onChange={(e) => {
+                    const shot = shots[Number(e.target.value)];
+                    if (!shot || e.target.value === "") return;
+                    setFocus(shot.t);
+                    update({ time: Math.max(0, shot.t - 3), speed: 1, jump: true, pause: false });
+                  }}
+                >
+                  <option value="" disabled>
+                    Şut seç ve 3 saniye öncesinden izle
+                  </option>
+                  {shots.map((s, i) => (
+                    <option key={i} value={i}>
+                      {formatMatchMinute(s)} · {s.side === "home" ? "Boğaz FK" : "Anadolu SK"} ·{" "}
+                      {s.kind && shotNames[s.kind]} · {metres(s.distance)}
+                    </option>
+                  ))}
+                </select>
+                {selected && (
+                  <p className="mt-2 text-slate-200" aria-live="polite">
+                    {formatMatchMinute(selected)} · Şut {metres(selected.distance)}
+                    {selected.gap !== undefined && " · Yatay mesafe " + metres(selected.gap)}
+                    {selected.gap !== undefined && " · Top yüksekliği " + metres(selected.height)}
+                    {selected.depth !== undefined &&
+                      " · Kaleci çizgiden " + metres(selected.depth) + " önde"}
+                    {selected.xg !== null &&
+                      " · " + selected.xg.toFixed(3).replace(".", ",") + " xG"}
+                  </p>
+                )}
+              </div>
+            )}
             {view.t >= review.half &&
               review.adjustments.map((line) => (
                 <p key={line} className="mt-2 text-sm text-teal-200">

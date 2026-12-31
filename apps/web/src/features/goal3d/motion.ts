@@ -20,6 +20,7 @@ export function motionWindow(
   interval: number,
   second: number,
   swapped: boolean,
+  reboundWindow = 2,
 ) {
   // Geriye doğru bekleyen duran toplar ve kadro değişiklikleri de hesaba katılır.
   const start = second - 10;
@@ -31,7 +32,7 @@ export function motionWindow(
     interval,
     start,
     end,
-    clipActions(events, initial, { start, end }),
+    clipActions(events, initial, { start, end, reboundWindow }),
     true,
   );
   const { parties, walls, cares, finale, stage } = trackOf(frames, interval);

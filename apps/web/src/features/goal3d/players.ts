@@ -63,6 +63,8 @@ export type Wear = "suit" | "track" | "bib";
 
 export interface PlayerRig {
   group: THREE.Group;
+  boots?: THREE.Mesh[];
+  finishTouch?(ball: THREE.Vector3, influence: number): void;
   setIdentity?(id: string, position?: string): void;
   setDistant?(distant: boolean): void;
   setNumber?(number: number | undefined): void;
@@ -508,6 +510,7 @@ function turn(from: number, to: number, k: number): number {
 }
 
 interface RigOptions {
+  preciseFeet?: boolean;
   playerId?: string;
   position?: string;
   side: Side;
@@ -749,6 +752,10 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
   const tips = [root.getObjectByName("middle_04_leaf_l"), root.getObjectByName("middle_04_leaf_r")];
   const toes = [root.getObjectByName("ball_l"), root.getObjectByName("ball_r")];
 
+  // Ayak hedefi, iki takımın top düzeltmesi bittikten sonra çözülür.
+  let tap = 0,
+    tapSide = 1,
+    tapLoad = 0;
   const aimed = new THREE.Vector3();
   /** Topun eldivene varacağı yer, kalecinin kendi ekseninde. */
   const ball3 = (a: ClipAction, t: number) => {
@@ -765,6 +772,17 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
 
   return {
     contact,
+    boots: o.preciseFeet
+      ? ["foot_l", "foot_r"]
+          .map((name) => root.getObjectByName(name)?.getObjectByName("Boot"))
+          .filter((mesh): mesh is THREE.Mesh => mesh instanceof THREE.Mesh)
+      : undefined,
+    finishTouch(ball, influence) {
+      if (!tap) return;
+      const gap = ball.distanceTo(contact.point);
+      const weight = tap * influence * (1 - smooth(0.12, 0.36, gap));
+      football.tapBall(ball, yaw, tapSide, weight, tapLoad);
+    },
     bodyOffset: body.position,
     pelvis: root.getObjectByName("pelvis"),
     shirt: root.getObjectByName("spine_03"),
@@ -804,6 +822,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       setPlay,
       guard,
     ) {
+      tap = 0;
       // Seken topa ikinci vuruş, önceki hava mücadelesinin dönüşünden öncelikli.
       const step = !keeper && shootingStep(o.actions, o.side, o.slot, t, x, z);
       const aerial = keeper || step ? undefined : airStep(o.actions, o.side, o.slot, t, x, z);
@@ -1600,13 +1619,12 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
             z + cos * ahead - sin * across,
           );
           contact.weight = cue.weight;
-          football.tapBall(
-            contact.point,
-            yaw,
-            side >= 0 ? 1 : -1,
-            touch * cue.weight * smooth(0.6, 1.8, speed),
-            load,
-          );
+          const strength = touch * cue.weight * smooth(0.6, 1.8, speed);
+          if (o.preciseFeet) {
+            tap = smooth(0, 0.88, strength);
+            tapSide = side >= 0 ? 1 : -1;
+            tapLoad = load;
+          } else football.tapBall(contact.point, yaw, side >= 0 ? 1 : -1, strength, load);
           football.stopBall(
             contact.point,
             side >= 0 ? 1 : -1,
@@ -1614,7 +1632,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
           );
           contact.carrying = true;
         }
-      } else if (cue?.trap && !act && !keeper && football.receive(cue, ball)) {
+      } else if (cue?.trap && !act && !keeper && football.receive(cue, ball, o.preciseFeet)) {
         // Alıcı ayağını topa götürdü. Eski burun düzeltmesi ikinci kez çekmesin.
         contact.weight = 0;
       } else if (

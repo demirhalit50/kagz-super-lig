@@ -174,9 +174,17 @@ function run(
   const live = new LiveOrderQueue(orders);
 
   const releases = review ? new Map<number, PositionFrame>() : undefined;
+  const contact =
+    review && cfg.trialShotControl && cfg.trialContact
+      ? { owner: -1, sync: syncMovement }
+      : undefined;
+  if (review && contact) review.contact = contact;
   const input = {
+    contact,
     ...(releases ? { releases } : {}),
     lab: !!review,
+    trialCover: !!contact && cfg.trialCover,
+    trialShotControl: !!review && cfg.trialShotControl,
     ...(inspect ? { inspect } : {}),
     keyframes: c.keyframes,
     teams,
@@ -198,13 +206,16 @@ function run(
     while (times.length < c.pending.length) times.push(c.pending[times.length]!.t);
   };
   const stream = review ? movementSteps(input, times, true, 0) : null;
-  const play = () => {
+  function syncMovement() {
     if (stream && review) {
       syncTimes();
       const snap = stream.next(c.t);
       if (snap.done) throw new Error("Early movement end");
       review.frame = snap.value;
     }
+  }
+  const play = () => {
+    syncMovement();
     const before = c.minute;
     tickMinutes(c, refreshTeam);
     if (c.minute !== before) {
@@ -335,8 +346,9 @@ function run(
       // Şut anında iki kareyi karıştırmak uçuşun ilk metrelerini şuta ekler.
       // Maç saatini değiştirmeden vuruş başlangıcını kullan.
       snapshot:
-        (e.type === "shot" && e.shotKind === "foot" ? releases?.get(e.t) : undefined) ??
-        movement.snapshots[seq]!,
+        (e.type === "shot" && (e.shotKind === "foot" || (review && cfg.trialShotControl))
+          ? releases?.get(e.t)
+          : undefined) ?? movement.snapshots[seq]!,
     };
   });
   // Asist: gol olayının ikinci oyuncusu (maç sonu, olaylardan).

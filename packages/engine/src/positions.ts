@@ -39,6 +39,8 @@ export interface Keyframe {
    */
   speed?: number;
   kickAt?: number;
+  /** Tek vuruşta buluşma yüksekliği (metre). Yerden çevrilen top için sıfır. */
+  finishHeight?: number;
   /** Duran top: top bu noktaya konur (santra, korner, penaltı, serbest vuruş, kale vuruşu, taç). */
   place?: boolean;
   /**

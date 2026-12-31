@@ -1,10 +1,11 @@
 import { expect, it } from "vitest";
-import { trialMatch } from "@/mocks/trial";
-import { frameStats } from "./trial-run";
+import { trialMatch, trialByVersion } from "@/mocks/trial";
+import { trialApproach } from "./trial-motion";
+import { frameStats, trialShots } from "./trial-run";
 import { describePlay, playFrame } from "./play-track";
 import { motionWindow } from "./motion";
 import { openingFrame, LINEUP_AT } from "./opening-trial";
-import { ACTION_LEAD } from "./clip";
+import { ACTION_LEAD, clipActions } from "./clip";
 import { chooseKind } from "./shot-kinds";
 
 it("aynı kurgusal maç ve pozisyon lig verisi olmadan yeniden üretilir", () => {
@@ -125,4 +126,92 @@ it("dengeli taslakta aynı kadro ve tohumla V5.3'e göre daha az pas ve daha ço
     match.events.filter((e) => e.type === kind).length;
   expect(count(next, "shot")).toBeGreaterThan(count(previous, "shot"));
   expect(count(next, "pass")).toBeLessThan(count(previous, "pass"));
+}, 60000);
+
+it("V5.5 tek başına çalışır ve eski sürümün kararları tekrar üretilebilir", () => {
+  const previous = trialByVersion("v54", "direct");
+  const match = trialByVersion("v55", "direct");
+  const same = trialByVersion("v55", "direct");
+  const old = trialMatch(true, "direct", true);
+  expect(previous.events).toEqual(old.events);
+  expect(match.lineups).toEqual(previous.lineups);
+  expect(match.meta.seed).toBe(previous.meta.seed);
+  expect(match.events).toEqual(same.events);
+  const shots = trialShots(match.events);
+  expect(shots.length).toBeGreaterThan(0);
+  expect(shots.every((s) => Number.isFinite(s.distance) && s.depth !== undefined)).toBe(true);
+  expect(shots.filter((s) => s.distance > 35).length).toBeLessThan(
+    trialShots(previous.events).filter((s) => s.distance > 35).length,
+  );
+}, 90000);
+
+it("V5.6 ortada ve duran topta fiziksel teması bekler", () => {
+  const match = trialByVersion("v56", "wings");
+  const shots = trialShots(match.events, match.lineups);
+  expect(shots.some((s) => s.kind === "header")).toBe(true);
+  expect(shots.some((s) => s.kind === "foot")).toBe(true);
+  expect(shots.length).toBe(match.stats.shots.home + match.stats.shots.away);
+  for (const shot of shots) {
+    expect(shot.gap).toBeLessThanOrEqual(1.5);
+    if (shot.kind === "header") expect(shot.height).toBeGreaterThan(1.4);
+    if (shot.kind === "foot") {
+      expect(shot.height).toBeLessThanOrEqual(0.4);
+      expect(shot.distance).toBeLessThanOrEqual(34.5);
+    }
+  }
+}, 60000);
+
+it("V5.7 iki yönde de şutları fiziksel temasla kaydeder", () => {
+  const match = trialByVersion("v57", "wings");
+  const shots = trialShots(match.events, match.lineups);
+  expect(shots.some((s) => s.kind === "header")).toBe(true);
+  for (const s of shots) {
+    expect(s.gap).toBeLessThanOrEqual(1.5);
+    if (s.kind === "header") expect(s.height).toBeGreaterThan(1.4);
+    if (s.kind === "foot" || s.kind === "freeKick") expect(s.distance).toBeLessThanOrEqual(35);
+  }
+}, 60000);
+
+it("V5.8 seken topa temas eder ve kaleci ikinci vuruştan sonra tepki verir", () => {
+  const { frames, events, lineups } = trialByVersion("v58", "direct");
+  const i = events.findIndex(
+    (e, j) => e.type === "shot" && events[j - 1]?.type === "save" && events[j + 1]?.type === "save",
+  );
+  expect(i).toBeGreaterThan(0);
+  const shot = events[i]!;
+  expect(shot.t - events[i - 1]!.t).toBeLessThanOrEqual(2);
+  const contact = trialShots(events, lineups).find((s) => s.t === shot.t)!;
+  expect(contact.gap).toBeLessThanOrEqual(1.4);
+  expect(contact.height).toBe(0);
+  const shifted = events.map((e) => (e === shot ? { ...e, t: events[i - 1]!.t + 2.5 } : e));
+  const window = { start: shot.t - 4, end: shot.t + 4 };
+  const late = clipActions(shifted, lineups, { ...window, reboundWindow: 2.5 });
+  expect(late.some((a) => a.reboundShot === shot.seq)).toBe(true);
+  const classic = clipActions(shifted, lineups, window);
+  expect(classic.some((a) => a.reboundShot === shot.seq)).toBe(false);
+  const { actions } = motionWindow(events, lineups, frames, 0.5, Math.floor(shot.t), true);
+  trialApproach(actions, frames, 0.5, true, true);
+  const save = actions.find((a) => a.shotSeq === shot.seq)!;
+  expect(save.followUp).toBe(true);
+  expect(save.reactAt).toBeGreaterThan(save.flight!.release);
+  expect(save.reactAt).toBeLessThan(save.t + ACTION_LEAD[save.kind]);
+}, 60000);
+
+it("V5.9 görsel ayak ayarı maçın kararlarını değiştirmez", () => {
+  const prev = trialByVersion("v58", "balanced");
+  const next = trialByVersion("v59", "balanced");
+  expect(next.score).toEqual(prev.score);
+  expect(next.events).toEqual(prev.events);
+}, 90000);
+
+it("V6.0 pres altında her iki kalede temas sınırını korur", () => {
+  const match = trialByVersion("v60", "press");
+  const shots = trialShots(match.events, match.lineups);
+  expect(shots.length).toBe(match.stats.shots.home + match.stats.shots.away);
+  expect(new Set(shots.map((s) => s.side)).size).toBe(2);
+  for (const s of shots) {
+    expect(s.gap).toBeLessThanOrEqual(1.5);
+    if (s.kind === "foot") expect(s.distance).toBeLessThanOrEqual(34.5);
+    if (s.kind === "header") expect(s.height).toBeGreaterThan(1.4);
+  }
 }, 60000);

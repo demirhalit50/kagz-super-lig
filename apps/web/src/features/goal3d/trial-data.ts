@@ -1,13 +1,15 @@
-import { trialMatch, type TrialPlan, type TrialVersion } from "@/mocks/trial";
-type Data = Pick<ReturnType<typeof trialMatch>, "frames" | "events" | "lineups" | "adjustments">;
+import { trialByVersion, type TrialPlan, type TrialVersion } from "@/mocks/trial";
+type Data = Pick<
+  ReturnType<typeof trialByVersion>,
+  "frames" | "events" | "lineups" | "adjustments"
+>;
 export async function trialData(
   version: TrialVersion,
   plan: TrialPlan,
   signal?: AbortSignal,
 ): Promise<Data | undefined> {
   if (signal?.aborted) return;
-  if (typeof Worker === "undefined")
-    return trialMatch(version !== "classic", plan, version === "v54");
+  if (typeof Worker === "undefined") return trialByVersion(version, plan);
   let worker: Worker | undefined;
   let stop: (() => void) | undefined;
   try {
@@ -24,7 +26,7 @@ export async function trialData(
       task.postMessage({ version, plan });
     });
   } catch {
-    if (!signal?.aborted) return trialMatch(version !== "classic", plan, version === "v54");
+    if (!signal?.aborted) return trialByVersion(version, plan);
   } finally {
     if (stop) signal?.removeEventListener("abort", stop);
     worker?.terminate();

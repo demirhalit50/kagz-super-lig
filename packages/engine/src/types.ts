@@ -104,6 +104,16 @@ export interface EngineConfig {
   tacticalMovement?: boolean;
   /** Yalnızca kurgusal taslak maçta açık koridor ve bitiriş kararları. */
   trialFinishing?: boolean;
+  /** V5.5 taslak maçı. Canlı ve arşiv maçlarının kararları değişmez. */
+  trialShotControl?: boolean;
+  /** V5.6 denemesi. Yalnızca taktik hareket ve şut kontrolüyle kullanılır. */
+  trialContact?: boolean;
+  /** V5.7 deneme maçında ceza sahası ve hava topu kararları. */
+  trialBalance?: boolean;
+  /** Yalnızca deneme maçında seken top ve ikinci hamle. */
+  trialDynamics?: boolean;
+  /** V6.0 denemesi. Kademeyi ve presi sahadaki mesafelere göre ayarla. */
+  trialCover?: boolean;
   /**
    * Ev sahibi avantajı. Topa sahip takımın başarı oranları ev sahibi hücumda (1 + 4·değer),
    * deplasman hücumda (1 − 4·değer) ile çarpılır. 0,015 ≈ %50'lik bir olasılıkta ±1,5 puan.
