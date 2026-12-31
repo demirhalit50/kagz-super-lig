@@ -4,6 +4,12 @@ import { PITCH_L, PITCH_W } from "./positions";
 import { shotOpening, sight } from "./pitch-reading";
 import { inBox } from "./zones";
 
+// Saha kaydı desimetre. Çizgi ceza alanına dahildir.
+export function insideArea(side: Side, x: number, y: number) {
+  const depth = side === "home" ? PITCH_L - x : x;
+  return depth >= 0 && depth <= 165 && Math.abs(y - PITCH_W / 2) <= 201;
+}
+
 // Mesafeler desimetre. Gerçek top ve oyuncu aynı anda şut mesafesine girmeli.
 // Hedef bölgeye koşu başlaması, pasın oraya ulaştığı anlamına gelmez.
 export function shotReady(frame: PositionFrame, side: Side, slot: number, box: boolean) {
@@ -54,8 +60,9 @@ export function runner(c: MatchContext, preferred: number) {
       y > PITCH_W
     )
       continue;
-    if (i === preferred) return i;
-    const score = (depth - 112) ** 2 + width ** 2;
+    const aerial = c.cfg.trialBalance && c.lab?.contact && team.ps.crossType !== "lowCross";
+    if (!aerial && i === preferred) return i;
+    const score = (depth - 112) ** 2 + width ** 2 - (i === preferred ? 2500 : 0);
     if (score < cost) {
       cost = score;
       best = i;
@@ -100,6 +107,15 @@ export function meetDelivery(c: MatchContext, height: number, restart: boolean) 
   if (!contact) return true;
   const k = c.keyframes.at(-1)!;
   if (!restart) k.finishHeight = height;
+  if (c.cfg.trialBalance && height > 0) {
+    const f = c.lab!.frame!;
+    const x = f[c.pos][2 * c.holder]!;
+    const y = f[c.pos][2 * c.holder + 1]!;
+    const gx = c.pos === "home" ? PITCH_L : 0;
+    const depth = Math.min(158, Math.max(85, Math.abs(x - gx) - 48));
+    k.x = c.pos === "home" ? gx - depth : depth;
+    k.y = Math.round(y * 0.65 + (PITCH_W / 2) * 0.35);
+  }
   // Duran topta vuranın yerini almasını, ortada uçuşun bitmesini bekle.
   const deadline = Math.min(c.limit, c.t + (restart ? 8 : 1.5));
   for (;;) {
@@ -121,8 +137,13 @@ export function meetDelivery(c: MatchContext, height: number, restart: boolean) 
 
 export function settlePass(c: MatchContext) {
   const contact = c.lab?.contact;
-  if (!contact || !inBox(c.zone) || c.pending.at(-1)?.type !== "pass") return;
-  for (let i = 0; i < 3 && c.t + 0.5 < c.limit; i++) {
+  if (!contact || !inBox(c.zone)) return;
+  const last = c.pending.at(-1)?.type;
+  // Boş alan varsa çalımın son adımında topu önüne al. Baskıda rakibi bekletme.
+  const carry = c.cfg.trialBalance && last === "dribble" && (sight(c)?.pressure ?? 1) < 0.5;
+  if (!carry && last !== "pass" && !(c.cfg.trialBalance && last === "longBall")) return;
+  const steps = carry ? 1 : 3;
+  for (let i = 0; i < steps && c.t + 0.5 < c.limit; i++) {
     if (ownsBall(c) && shotReady(c.lab!.frame!, c.pos, c.holder, true)) break;
     advance(c, 0.5);
     contact.sync();
@@ -151,7 +172,8 @@ export function checkRange(
       const gx = c.pos === "home" ? PITCH_L : 0;
       const depth = Math.abs(gx - f[c.pos][2 * target]!);
       if (depth < 245 && Math.abs(gx - f.ball[0]) < 360) {
-        weights.cross *= 2.8;
+        const high = c.cfg.trialBalance && c.lab?.contact && depth < 235;
+        weights.cross *= high ? 6.5 : 2.8;
         weights.pass *= 0.75;
       }
     }
@@ -161,6 +183,16 @@ export function checkRange(
   if (!scan) return;
   const { ball, rivals, pressure } = scan;
   const [x, y] = ball;
+  if (c.cfg.trialBalance && c.lab?.contact) {
+    const gx = c.pos === "home" ? PITCH_L : 0;
+    const near = (gx - f.ball[0]) ** 2 + (340 - f.ball[1]) ** 2 <= 60 ** 2;
+    if (near && pressure > 0.6) {
+      weights.pass *= 3;
+      weights.shot *= 0.4;
+    } else if (inBox(c.zone) && c.quality > 0 && x >= 83 && x <= 98) {
+      weights.shot *= 2;
+    }
+  }
   if (x > 99 || x < 79 || Math.abs(y - 34) > 12) return;
   if (c.lab?.contact && inBox(c.zone) && c.quality > 0 && Math.abs(y - 34) <= 11) {
     // Kontrol sonrası ikinci bir çalımla açıyı kapatma.

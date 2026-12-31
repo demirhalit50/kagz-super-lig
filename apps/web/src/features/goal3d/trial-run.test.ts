@@ -159,3 +159,14 @@ it("V5.6 ortada ve duran topta fiziksel teması bekler", () => {
     }
   }
 }, 60000);
+
+it("V5.7 iki yönde de şutları fiziksel temasla kaydeder", () => {
+  const match = trialByVersion("v57", "wings");
+  const shots = trialShots(match.events, match.lineups);
+  expect(shots.some((s) => s.kind === "header")).toBe(true);
+  for (const s of shots) {
+    expect(s.gap).toBeLessThanOrEqual(1.5);
+    if (s.kind === "header") expect(s.height).toBeGreaterThan(1.4);
+    if (s.kind === "foot" || s.kind === "freeKick") expect(s.distance).toBeLessThanOrEqual(35);
+  }
+}, 60000);

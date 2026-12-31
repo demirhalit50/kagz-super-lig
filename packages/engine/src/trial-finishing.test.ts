@@ -1,4 +1,11 @@
-import { checkRange, meetDelivery, runner, shotReady, restartRunner } from "./shot-control";
+import {
+  checkRange,
+  insideArea,
+  meetDelivery,
+  runner,
+  shotReady,
+  restartRunner,
+} from "./shot-control";
 import type { MatchContext } from "./context";
 import type { PositionFrame } from "@kagz/shared";
 import { expect, it } from "vitest";
@@ -142,4 +149,31 @@ it("orta hedefine yazılmak yetmez, temas ve yükseklik aynı karede doğrulanı
   expect(meetDelivery(c, 0, false)).toBe(false);
   f.home[2] = 900;
   expect(meetDelivery(c, 1.85, false)).toBe(false);
+});
+
+it("ceza sahası çizgisi iki yönde de içeride, bir desimetre ilerisi dışarıda", () => {
+  for (const side of ["home", "away"] as const) {
+    const x = (depth: number) => (side === "home" ? 1050 - depth : depth);
+    expect(insideArea(side, x(165), 340)).toBe(true);
+    expect(insideArea(side, x(166), 340)).toBe(false);
+    expect(insideArea(side, x(110), 541)).toBe(true);
+    expect(insideArea(side, x(110), 542)).toBe(false);
+    expect(insideArea(side, x(-1), 340)).toBe(false);
+  }
+});
+
+it("havadan ortada uzaktaki hedef yerine merkeze yetişen koşucuyu seçer", () => {
+  const home = [40, 340, 945, 85, 791, 490, 930, 345, ...Array(14).fill(300)];
+  const ctx = {
+    holder: 1,
+    pos: "home",
+    t: 30,
+    subs: [],
+    cfg: { trialShotControl: true, trialBalance: true },
+    lab: { frame: { home }, contact: { owner: 1 } },
+    teams: { home: { ps: { crossType: "early" }, sentOffAt: Array(11).fill(Infinity) } },
+  } as unknown as MatchContext;
+  expect(runner(ctx, 2)).toBe(3);
+  ctx.cfg.trialBalance = false;
+  expect(runner(ctx, 2)).toBe(2);
 });

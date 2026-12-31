@@ -188,7 +188,14 @@ import {
   type BallPhase,
   type Keyframe,
 } from "./positions";
-import { checkRange, meetDelivery, runner, restartRunner, settlePass } from "./shot-control";
+import {
+  checkRange,
+  insideArea,
+  meetDelivery,
+  runner,
+  restartRunner,
+  settlePass,
+} from "./shot-control";
 import { pickAction, shotRank } from "./selector";
 import { noteTactic } from "./tactic-log";
 import {
@@ -1338,9 +1345,16 @@ function duel(c: MatchContext, side: Side, slot: number): void {
 /** Topa sahip oyuncu ikili mücadeleyi kaybetti: faul ya da top kaybı. */
 function loseDuel(c: MatchContext, defender: number, fromDribble = false): void {
   const D = defending(c);
+  let zone = c.zone;
+  if (fromDribble && c.cfg.trialBalance && c.lab?.contact && c.lab.frame) {
+    const own = c.lab.frame[c.pos];
+    const x = own[2 * c.holder]!;
+    const y = own[2 * c.holder + 1]!;
+    if (insideArea(c.pos, x, y)) zone = BOX;
+  }
   let p =
     foulChance({
-      zone: c.zone,
+      zone,
       defender: D.attrs[defender]!,
       defenderRole: D.bias[defender]!,
       pressing: D.ins.pressing,
@@ -1366,6 +1380,14 @@ function loseDuel(c: MatchContext, defender: number, fromDribble = false): void 
 
 function foul(c: MatchContext, defender: number): void {
   const fouler = other(c.pos);
+  let foulAt: [number, number] | undefined;
+  if (c.lab?.contact && c.cfg.trialBalance && c.zone.band >= 3) {
+    c.lab.contact.sync();
+    const own = c.lab.frame![c.pos];
+    foulAt = [own[2 * c.holder]!, own[2 * c.holder + 1]!];
+    if (insideArea(c.pos, ...foulAt)) c.zone = BOX;
+    else if (inBox(c.zone)) c.zone = { band: 3, lane: 1 };
+  }
   c.stats.fouls[fouler]++;
   duel(c, fouler, defender);
   emit(c, "foul", fouler, defender, { target: c.holder, targetSide: c.pos });
@@ -1399,10 +1421,14 @@ function foul(c: MatchContext, defender: number): void {
   } else if (z.band >= 3 && isWide(z.lane) && c.rng.chance(plan.wideCross)) {
     play = "cross";
   }
+  if (play === "shot" && foulAt) {
+    const dx = c.pos === "home" ? PITCH_L - foulAt[0] : foulAt[0];
+    if (dx ** 2 + (foulAt[1] - PITCH_W / 2) ** 2 > 345 ** 2) play = null;
+  }
   if (play) c.holder = setPieceTaker(A, play === "shot" ? "freeKickShot" : "freeKickCross");
   emit(c, "freeKick", c.pos, c.holder);
   // Serbest vuruş faulün olduğu yerden (önceden bölgede rastgele bir noktadan).
-  keyframe(c, duelPoint(c) ?? undefined, { phase: "freeKick", place: true });
+  keyframe(c, foulAt ?? duelPoint(c) ?? undefined, { phase: "freeKick", place: true });
   if (play === "shot") return shoot(c, "freeKick");
   if (play === "cross") return setPieceDelivery(c, false);
   wasteTime(c);
@@ -1497,7 +1523,7 @@ function cross(c: MatchContext): void {
       : pickAerialTarget(A, c.rng, c.holder);
     const header = runner(c, plannedHeader);
     emit(c, "cross", c.pos, c.holder, { target: header });
-    advance(c, 2);
+    advance(c, c.lab?.contact && c.cfg.trialBalance ? 2.5 : 2);
     c.holder = header;
     c.zone = BOX;
     c.quality = 0;
@@ -2025,7 +2051,7 @@ function setPieceDelivery(c: MatchContext, isCorner: boolean): void {
     const selected = pickAerialTarget(A, c.rng, c.holder);
     const header = restartRunner(c, selected);
     emit(c, "cross", c.pos, c.holder, { target: header });
-    if (c.lab?.contact) advance(c, 2);
+    if (c.lab?.contact) advance(c, c.cfg.trialBalance ? 2.5 : 2);
     c.holder = header;
     c.zone = BOX;
     c.quality = 0;

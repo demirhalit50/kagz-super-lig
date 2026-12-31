@@ -10,6 +10,7 @@ const versions = {
   v54: "V5.4",
   v55: "V5.5 · Şut kararı",
   v56: "V5.6 · Topa temas",
+  v57: "V5.7 · Denge",
 };
 const shotNames = {
   foot: "Ayak",
@@ -50,7 +51,7 @@ export default function TrialMatch() {
   });
   const [view, setView] = useState(zero);
   const [info, setInfo] = useState<{ end: number; goals: number[]; review: Review }>();
-  const [version, setVersion] = useState<TrialVersion>("v56");
+  const [version, setVersion] = useState<TrialVersion>("v57");
   const [scenario, setScenario] = useState<TrialPlan>("balanced");
   const [focus, setFocus] = useState<number | null>(null);
   const [error, fail] = useState("");
@@ -310,15 +311,17 @@ export default function TrialMatch() {
           ))}
         </div>
         <p className="w-full text-xs text-slate-300">
-          {version === "v56"
-            ? "V5.6 · Son pas, koşu zamanlaması ve vuruş anında topa temas."
-            : version === "v55"
-              ? "V5.5 · Gerçek vuruş mesafesi, ortada koşucu seçimi ve kalecinin çizgiye dönüşü."
-              : version === "v54"
-                ? "V5.4 · Açık şut hattı, ileri pas ve boş alana taşıma."
-                : version === "v53"
-                  ? "Saha konumuna göre kararlar ve devre arası uyarlaması."
-                  : "Önceki karar motoru ve sabit talimatlar."}{" "}
+          {version === "v57"
+            ? "V5.7 · Hava topuna koşu, orta zamanlaması ve ceza sahası çizgisinde faul kararı."
+            : version === "v56"
+              ? "V5.6 · Son pas, koşu zamanlaması ve vuruş anında topa temas."
+              : version === "v55"
+                ? "V5.5 · Vuruş mesafesi, koşucu seçimi ve kalecinin çizgiye dönüşü."
+                : version === "v54"
+                  ? "V5.4 · Açık şut hattı, ileri pas ve boş alana taşıma."
+                  : version === "v53"
+                    ? "Saha konumuna göre kararlar ve devre arası uyarlaması."
+                    : "Önceki karar motoru ve sabit talimatlar."}{" "}
           Aynı kadrolar ve başlangıç tohumu. Geçişte süre korunur, pozisyonlar değişebilir.
         </p>
       </fieldset>
@@ -535,7 +538,7 @@ export default function TrialMatch() {
                 </button>
               )}
             </div>
-            {(version === "v54" || version === "v55" || version === "v56") && shots.length > 0 && (
+            {version !== "classic" && version !== "v53" && shots.length > 0 && (
               <div className="mt-3 border-t border-slate-700 pt-3 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <strong className="text-slate-100">

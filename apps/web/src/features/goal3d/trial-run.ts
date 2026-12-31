@@ -83,6 +83,7 @@ export async function prepareTrial(
   signal?: AbortSignal,
 ) {
   const tactical = version !== "classic";
+  const showContact = version === "v55" || version === "v56" || version === "v57";
   const gl = board
     ? null
     : (canvas.getContext("webgl2", { antialias: true }) ??
@@ -133,7 +134,7 @@ export async function prepareTrial(
     goals,
     review: {
       adjustments,
-      shots: trialShots(events, version === "v56" || version === "v55" ? initial : undefined),
+      shots: trialShots(events, showContact ? initial : undefined),
       half: events.find((e) => e.type === "halfTime")?.t ?? Infinity,
       xg: events.reduce((sum, e) => (e.type === "shot" ? sum + (e.xg ?? 0) : sum), 0),
       marks: events
