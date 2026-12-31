@@ -381,6 +381,7 @@ const SWAY_HZ = 0.17;
 export interface MovementInput {
   lab?: boolean;
   trialShotControl?: boolean;
+  contact?: { owner: number };
   /** Şutun ilk fizik noktasını oyuncularla birlikte, uçuş başlamadan kaydet. */
   releases?: Map<number, PositionFrame>;
   inspect?: (seq: number, frame: PositionFrame) => void;
@@ -718,7 +719,7 @@ export function* movementSteps(
       };
       return;
     }
-    bz = 0;
+    bz = fl.z1 ?? 0;
     const d = len(fl.ex - fl.sx, fl.ey - fl.sy);
     // Tek vuruşa gelen top (`drop`) vurana iner, yuvarlanıp geçmez.
     if (!fl.fetch && !fl.drop && d > 0.01 && fl.t1 > fl.t0) {
@@ -1114,16 +1115,20 @@ export function* movementSteps(
           // top geçtikten sonra değil, uçuşun sonunda erişebilmeli.
           if (
             stepping &&
-            phase === "open" &&
-            kspeed === BALL_SPEED.pass &&
+            ((phase === "open" && kspeed === BALL_SPEED.pass && !shotFollows(kIdx)) ||
+              k.finishHeight !== undefined) &&
             !k.stray &&
             holder >= 0 &&
             target % 11 !== 0 &&
-            !shotFollows(kIdx) &&
             gap > CONTROL
           ) {
             for (let n = 0; n < 4; n++) {
-              const span = (linkAt ?? arrival(len(kx - bx, ky - by))) - t0;
+              const arrivalTime = linkAt ?? arrival(len(kx - bx, ky - by));
+              // Vuruş işlenmeden önce oyuncu bu adımda da hareket eder.
+              const span =
+                k.finishHeight !== undefined
+                  ? Math.ceil((Math.max(k.t, arrivalTime) - now) / dt) * dt + dt
+                  : arrivalTime - t0;
               const [mx, my] = meetingPoint(
                 px[target]!,
                 py[target]!,
@@ -1143,6 +1148,10 @@ export function* movementSteps(
               kx = clamp(mx + (kx - mx) * keep, 0.5, L - 0.5);
               ky = clamp(my + (ky - my) * keep, 0.3, W - 0.3);
             }
+          }
+          if (k.finishHeight !== undefined) {
+            // Koşucunun ivmesi topu kale çizgisine doğru sürüklemesin.
+            kx = target < 11 ? Math.min(kx, L - 7) : Math.max(kx, 7);
           }
           // Merkezde ayağa servis: hızını koşucunun buluşma noktasında söndür.
           if (
@@ -1218,7 +1227,10 @@ export function* movementSteps(
           (linkAt <= t0 || d < 9 * (linkAt - t0) || d > 20 * (linkAt - t0))
         )
           linkAt = undefined;
-        const t1 = linkAt ?? arrival(d);
+        // Tek vuruşta alıcı ve top aynı fizik adımında buluşsun. Uzak
+        // serviste hız sınırını koru, gerekirse vuruş kararı gecikir.
+        const arrivalAt = linkAt ?? arrival(d);
+        const t1 = k.finishHeight !== undefined ? Math.max(k.t, arrival(d)) : arrivalAt;
         const avg = t1 > t0 ? d / (t1 - t0) : 0;
         const shot = kspeed >= BALL_SPEED.shot;
         if (
@@ -1263,6 +1275,7 @@ export function* movementSteps(
             [giveGoX, giveGoY] = lane(holder, target, x, y, kx, ky, range, false, now);
           } else giveGo = -1;
         }
+        const apex = k.finishHeight === 0 ? 0 : loftApex(kspeed, d);
         flight = {
           sx: bx,
           sy: by,
@@ -1273,7 +1286,9 @@ export function* movementSteps(
           receiver: target,
           receiverSide: k.side,
           ease,
-          ...(loftApex(kspeed, d) > 0 ? { apex: loftApex(kspeed, d) } : {}),
+          ...(apex > 0 ? { apex } : {}),
+          ...(k.finishHeight !== undefined ? { drop: true, z1: k.finishHeight } : {}),
+          ...(input.contact && shot && bz > 0 ? { z0: bz } : {}),
           ...(via && bounceTo ? { z1: via.z, bounce: bounceTo } : {}),
           touch,
           ...(oneTouch ||
@@ -2438,6 +2453,17 @@ export function* movementSteps(
           ty[idx] = clamp(setRY, 0.3, W - 0.3);
           continue;
         }
+        if (
+          flight?.receiver === idx &&
+          flight.z1 !== undefined &&
+          !flight.bounce &&
+          input.contact
+        ) {
+          tx[idx] = flight.ex;
+          ty[idx] = flight.ey;
+          rush[idx] = 1;
+          continue;
+        }
         if (!fetching && (idx === holder || (holder < 0 && flight && idx === flight.receiver))) {
           // Topu taşıyan sıradaki noktaya, pası alacak oyuncu topun gideceği yere.
           // Top henüz ayağında değilse önce topa gider.
@@ -3168,6 +3194,14 @@ export function* movementSteps(
   for (let i = 0; i * dt <= input.end; i++) {
     const now = i * dt;
     while (now > until && now <= input.end) {
+      if (input.contact) {
+        const ready =
+          holder >= 0 &&
+          !flight &&
+          kIdx === keyframes.length &&
+          len(px[holder]! - bx, py[holder]! - by) <= CONTROL;
+        input.contact.owner = ready ? holder : -1;
+      }
       until = yield frames[frames.length - 1]!;
       for (let idx = 0; idx < N; idx++)
         offAt[idx] = (idx < 11 ? teams.home : teams.away).sentOffAt[idx % 11]!;

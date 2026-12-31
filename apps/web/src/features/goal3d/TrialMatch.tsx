@@ -4,7 +4,21 @@ import { useEffect, useRef, useState } from "react";
 import { frameStats, prepareTrial, type TrialMode } from "./trial-run";
 
 import type { TrialPlan, TrialVersion } from "@/mocks/trial";
-const versions = { classic: "Önceki kararlar", v53: "V5.3", v54: "V5.4", v55: "V5.5 · Şut kararı" };
+const versions = {
+  classic: "Önceki kararlar",
+  v53: "V5.3",
+  v54: "V5.4",
+  v55: "V5.5 · Şut kararı",
+  v56: "V5.6 · Topa temas",
+};
+const shotNames = {
+  foot: "Ayak",
+  header: "Kafa",
+  volley: "Vole",
+  bicycle: "Rövaşata",
+  freeKick: "Frikik",
+  penalty: "Penaltı",
+};
 const options = {
   balanced: "Dengeli oyun",
   press: "Kısa pas × Önde pres",
@@ -36,7 +50,7 @@ export default function TrialMatch() {
   });
   const [view, setView] = useState(zero);
   const [info, setInfo] = useState<{ end: number; goals: number[]; review: Review }>();
-  const [version, setVersion] = useState<TrialVersion>("v55");
+  const [version, setVersion] = useState<TrialVersion>("v56");
   const [scenario, setScenario] = useState<TrialPlan>("balanced");
   const [focus, setFocus] = useState<number | null>(null);
   const [error, fail] = useState("");
@@ -296,13 +310,15 @@ export default function TrialMatch() {
           ))}
         </div>
         <p className="w-full text-xs text-slate-300">
-          {version === "v55"
-            ? "V5.5 · Gerçek vuruş mesafesi, ortada koşucu seçimi ve kalecinin çizgiye dönüşü."
-            : version === "v54"
-              ? "V5.4 · Açık şut hattı, ileri pas ve boş alana taşıma."
-              : version === "v53"
-                ? "Saha konumuna göre kararlar ve devre arası uyarlaması."
-                : "Önceki karar motoru ve sabit talimatlar."}{" "}
+          {version === "v56"
+            ? "V5.6 · Son pas, koşu zamanlaması ve vuruş anında topa temas."
+            : version === "v55"
+              ? "V5.5 · Gerçek vuruş mesafesi, ortada koşucu seçimi ve kalecinin çizgiye dönüşü."
+              : version === "v54"
+                ? "V5.4 · Açık şut hattı, ileri pas ve boş alana taşıma."
+                : version === "v53"
+                  ? "Saha konumuna göre kararlar ve devre arası uyarlaması."
+                  : "Önceki karar motoru ve sabit talimatlar."}{" "}
           Aynı kadrolar ve başlangıç tohumu. Geçişte süre korunur, pozisyonlar değişebilir.
         </p>
       </fieldset>
@@ -519,16 +535,18 @@ export default function TrialMatch() {
                 </button>
               )}
             </div>
-            {(version === "v54" || version === "v55") && shots.length > 0 && (
+            {(version === "v54" || version === "v55" || version === "v56") && shots.length > 0 && (
               <div className="mt-3 border-t border-slate-700 pt-3 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <strong className="text-slate-100">Ayak şutları · {shots.length}</strong>
+                  <strong className="text-slate-100">
+                    {version === "v54" ? "Ayak şutları" : "Tüm şutlar"} · {shots.length}
+                  </strong>
                   <span className="text-teal-300">
                     35 m üzeri · {shots.filter((s) => s.distance > 35).length}
                   </span>
                 </div>
                 <select
-                  aria-label="Ayak şutuna git"
+                  aria-label="Şuta git"
                   className={button + " mt-2 w-full"}
                   value=""
                   onChange={(e) => {
@@ -544,13 +562,15 @@ export default function TrialMatch() {
                   {shots.map((s, i) => (
                     <option key={i} value={i}>
                       {formatMatchMinute(s)} · {s.side === "home" ? "Boğaz FK" : "Anadolu SK"} ·{" "}
-                      {metres(s.distance)}
+                      {s.kind && shotNames[s.kind]} · {metres(s.distance)}
                     </option>
                   ))}
                 </select>
                 {selected && (
                   <p className="mt-2 text-slate-200" aria-live="polite">
                     {formatMatchMinute(selected)} · Şut {metres(selected.distance)}
+                    {selected.gap !== undefined && " · Yatay mesafe " + metres(selected.gap)}
+                    {selected.gap !== undefined && " · Top yüksekliği " + metres(selected.height)}
                     {selected.depth !== undefined &&
                       " · Kaleci çizgiden " + metres(selected.depth) + " önde"}
                     {selected.xg !== null &&

@@ -8,6 +8,7 @@ import { type Band, type Zone } from "./zones";
 
 export interface Review {
   frame?: PositionFrame;
+  contact?: { owner: number; sync: () => void };
   skipped: Set<number>;
   calls: Set<number>;
   recycle: Set<number>;
@@ -142,6 +143,19 @@ export function adjustLanes(c: MatchContext, w: number[]) {
   const A = attacking(c),
     D = defending(c);
   outletLanes(c, w);
+  if (c.lab?.contact && c.zone.band >= 2) {
+    const scan = sight(c);
+    if (scan) {
+      for (let i = 1; i <= 10; i++) {
+        if (i === c.holder || A.sentOffAt[i]! <= c.t) continue;
+        const [x, y] = scan.teammate(i);
+        if (x < 69 || x < scan.ball[0] - 4 || Math.abs(y - 34) > 12) continue;
+        if (scan.rivals.some(([u, v]) => (x - u) ** 2 + (y - v) ** 2 < 4)) continue;
+        w[1]! *= c.zone.band === 3 ? 3.5 : 1.8;
+        break;
+      }
+    }
+  }
   const { lanes } = memory(c, c.pos);
   const total = lanes[0]! + lanes[1]! + lanes[2]!;
   if (total > 3)

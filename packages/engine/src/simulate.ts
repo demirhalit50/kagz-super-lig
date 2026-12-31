@@ -174,7 +174,13 @@ function run(
   const live = new LiveOrderQueue(orders);
 
   const releases = review ? new Map<number, PositionFrame>() : undefined;
+  const contact =
+    review && cfg.trialShotControl && cfg.trialContact
+      ? { owner: -1, sync: syncMovement }
+      : undefined;
+  if (review && contact) review.contact = contact;
   const input = {
+    contact,
     ...(releases ? { releases } : {}),
     lab: !!review,
     trialShotControl: !!review && cfg.trialShotControl,
@@ -199,13 +205,16 @@ function run(
     while (times.length < c.pending.length) times.push(c.pending[times.length]!.t);
   };
   const stream = review ? movementSteps(input, times, true, 0) : null;
-  const play = () => {
+  function syncMovement() {
     if (stream && review) {
       syncTimes();
       const snap = stream.next(c.t);
       if (snap.done) throw new Error("Early movement end");
       review.frame = snap.value;
     }
+  }
+  const play = () => {
+    syncMovement();
     const before = c.minute;
     tickMinutes(c, refreshTeam);
     if (c.minute !== before) {

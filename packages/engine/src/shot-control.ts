@@ -1,5 +1,5 @@
 import type { PositionFrame, Side } from "@kagz/shared";
-import { attacking, type MatchContext } from "./context";
+import { advance, attacking, type MatchContext } from "./context";
 import { PITCH_L, PITCH_W } from "./positions";
 import { shotOpening, sight } from "./pitch-reading";
 import { inBox } from "./zones";
@@ -88,13 +88,60 @@ export function restartRunner(c: MatchContext, preferred: number) {
   return best;
 }
 
+// Hedefe yazılan oyuncu topa henüz ulaşmamış olabilir. Aynı fizik akışını
+// ilerlet; sahipsiz top ve tamamlanmamış uçuş şut izni vermez.
+function ownsBall(c: MatchContext) {
+  const contact = c.lab?.contact;
+  return !contact || contact.owner === c.holder + (c.pos === "home" ? 0 : 11);
+}
+
+export function meetDelivery(c: MatchContext, height: number, restart: boolean) {
+  const contact = c.lab?.contact;
+  if (!contact) return true;
+  const k = c.keyframes.at(-1)!;
+  if (!restart) k.finishHeight = height;
+  // Duran topta vuranın yerini almasını, ortada uçuşun bitmesini bekle.
+  const deadline = Math.min(c.limit, c.t + (restart ? 8 : 1.5));
+  for (;;) {
+    contact.sync();
+    const f = c.lab!.frame!;
+    if (c.t >= c.limit) return false;
+    if (ownsBall(c)) {
+      if (!restart && (f.ballHeight ?? 0) !== Math.round(height * 10)) return false;
+      const dx = f.ball[0] - f[c.pos][2 * c.holder]!;
+      const dy = f.ball[1] - f[c.pos][2 * c.holder + 1]!;
+      if (dx * dx + dy * dy <= (height ? 10 : 14) ** 2)
+        return restart || shotReady(f, c.pos, c.holder, inBox(c.zone));
+      if (height) return false;
+    }
+    if (c.t >= deadline) return false;
+    advance(c, Math.min(0.5, deadline - c.t));
+  }
+}
+
+export function settlePass(c: MatchContext) {
+  const contact = c.lab?.contact;
+  if (!contact || !inBox(c.zone) || c.pending.at(-1)?.type !== "pass") return;
+  for (let i = 0; i < 3 && c.t + 0.5 < c.limit; i++) {
+    if (ownsBall(c) && shotReady(c.lab!.frame!, c.pos, c.holder, true)) break;
+    advance(c, 0.5);
+    contact.sync();
+  }
+}
+
 export function checkRange(
   c: MatchContext,
   weights: { shot: number; cross: number; pass: number; dribble: number },
 ) {
   const f = c.lab?.frame;
   if (!f || !c.cfg.trialShotControl) return;
-  if (weights.shot && (entering(c, c.holder) || !shotReady(f, c.pos, c.holder, inBox(c.zone))))
+  if (
+    weights.shot &&
+    (!ownsBall(c) ||
+      entering(c, c.holder) ||
+      (c.lab?.contact && (f.ballHeight ?? 0) > 4) ||
+      !shotReady(f, c.pos, c.holder, inBox(c.zone)))
+  )
     weights.shot = 0;
   if (weights.cross) {
     const target = runner(c, -1);
@@ -115,6 +162,11 @@ export function checkRange(
   const { ball, rivals, pressure } = scan;
   const [x, y] = ball;
   if (x > 99 || x < 79 || Math.abs(y - 34) > 12) return;
+  if (c.lab?.contact && inBox(c.zone) && c.quality > 0 && Math.abs(y - 34) <= 11) {
+    // Kontrol sonrası ikinci bir çalımla açıyı kapatma.
+    weights.shot *= 2;
+    weights.dribble *= 0.5;
+  }
   const clear = shotOpening(ball, rivals, pressure);
   const afterControl = c.pending.at(-1)?.type !== "longBall";
   if (!afterControl) return;

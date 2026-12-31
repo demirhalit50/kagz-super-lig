@@ -7,7 +7,7 @@ import {
 } from "@kagz/engine";
 
 import type { Side, MatchEvent, TeamInstructions } from "@kagz/shared";
-export type TrialVersion = "classic" | "v53" | "v54" | "v55";
+export type TrialVersion = "classic" | "v53" | "v54" | "v55" | "v56";
 export type TrialPlan = "balanced" | "press" | "wings" | "direct";
 const plans: Record<TrialPlan, [Partial<TeamInstructions>, Partial<TeamInstructions>]> = {
   balanced: [{}, {}],
@@ -113,8 +113,9 @@ export function trialByVersion(version: TrialVersion, plan: TrialPlan) {
   return trialMatch(
     version !== "classic",
     plan,
-    version === "v54" || version === "v55",
-    version === "v55",
+    version === "v54" || version === "v55" || version === "v56",
+    version === "v55" || version === "v56",
+    version === "v56",
   );
 }
 
@@ -123,6 +124,7 @@ export function trialMatch(
   plan: TrialPlan = "balanced",
   finishing = tactical,
   shotControl = false,
+  contact = false,
 ) {
   const squads = generateBalancedSquads(new Rng("kagz-tv-squads-01"), 2);
   function team(i: number, name: string): EngineTeam {
@@ -146,6 +148,7 @@ export function trialMatch(
     tacticalMovement: tactical,
     trialFinishing: tactical && finishing,
     ...(tactical && shotControl ? { trialShotControl: true } : {}),
+    ...(tactical && shotControl && contact ? { trialContact: true } : {}),
   };
   const seed = "kagz-tv-match-01";
   const baseline = simulateMatch(home, away, seed, cfg);

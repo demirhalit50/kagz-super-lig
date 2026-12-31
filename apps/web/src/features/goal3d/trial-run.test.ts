@@ -143,3 +143,19 @@ it("V5.5 tek başına çalışır ve eski sürümün kararları tekrar üretileb
     trialShots(previous.events).filter((s) => s.distance > 35).length,
   );
 }, 90000);
+
+it("V5.6 ortada ve duran topta fiziksel teması bekler", () => {
+  const match = trialByVersion("v56", "wings");
+  const shots = trialShots(match.events, match.lineups);
+  expect(shots.some((s) => s.kind === "header")).toBe(true);
+  expect(shots.some((s) => s.kind === "foot")).toBe(true);
+  expect(shots.length).toBe(match.stats.shots.home + match.stats.shots.away);
+  for (const shot of shots) {
+    expect(shot.gap).toBeLessThanOrEqual(1.5);
+    if (shot.kind === "header") expect(shot.height).toBeGreaterThan(1.4);
+    if (shot.kind === "foot") {
+      expect(shot.height).toBeLessThanOrEqual(0.4);
+      expect(shot.distance).toBeLessThanOrEqual(34.5);
+    }
+  }
+}, 60000);

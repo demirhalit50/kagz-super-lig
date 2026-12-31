@@ -1,4 +1,4 @@
-import { checkRange, runner, shotReady, restartRunner } from "./shot-control";
+import { checkRange, meetDelivery, runner, shotReady, restartRunner } from "./shot-control";
 import type { MatchContext } from "./context";
 import type { PositionFrame } from "@kagz/shared";
 import { expect, it } from "vitest";
@@ -119,4 +119,27 @@ it("yerden orta için dar açıdaki oyuncu yerine geriden gelen koşucuyu arar",
   expect(runner(c, 2)).toBe(2);
   ps.crossType = "lowCross";
   expect(runner(c, 2)).toBe(3);
+});
+
+it("orta hedefine yazılmak yetmez, temas ve yükseklik aynı karede doğrulanır", () => {
+  const f = { home: [0, 0, 921, 340], ball: [925, 340], ballHeight: 19 };
+  const contact = { owner: -1, sync: () => undefined };
+  const c = {
+    pos: "home",
+    holder: 1,
+    t: 10,
+    limit: 11,
+    possessionTime: { home: 0, away: 0 },
+    lab: { frame: f, contact },
+    keyframes: [{}],
+    zone: { band: 4, lane: 1 },
+  } as unknown as MatchContext;
+  expect(meetDelivery(c, 1.85, false)).toBe(false);
+  expect(c.t).toBe(11);
+  c.t = 10;
+  contact.owner = 1;
+  expect(meetDelivery(c, 1.85, false)).toBe(true);
+  expect(meetDelivery(c, 0, false)).toBe(false);
+  f.home[2] = 900;
+  expect(meetDelivery(c, 1.85, false)).toBe(false);
 });

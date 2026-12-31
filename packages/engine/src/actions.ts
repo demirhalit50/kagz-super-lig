@@ -188,7 +188,7 @@ import {
   type BallPhase,
   type Keyframe,
 } from "./positions";
-import { checkRange, runner, restartRunner } from "./shot-control";
+import { checkRange, meetDelivery, runner, restartRunner, settlePass } from "./shot-control";
 import { pickAction, shotRank } from "./selector";
 import { noteTactic } from "./tactic-log";
 import {
@@ -701,6 +701,7 @@ export function kickoff(c: MatchContext, side: Side): void {
 
 /** Maçın bir adımı: topa sahip oyuncu için bir aksiyon seçilir ve oynanır. */
 export function step(c: MatchContext): void {
+  settlePass(c);
   c.onCounter = c.counter > 0;
   if (c.onCounter) c.counter--;
   c.inTransition = c.regainWindow > 0;
@@ -880,6 +881,8 @@ function pass(c: MatchContext, recycle = false): void {
       // Zaman geçiren (önde) takım topu ayağında tutar.
       (wasting(A.ps, lead(c)) ? wasteForward(strength(c)) : 0);
     if (push !== 0) dir.forward = clamp(dir.forward + push, 0.05, 1 - dir.back - 0.05);
+    if (c.lab?.contact && from.band === 3 && runner(c, -1) >= 0)
+      dir.forward = Math.min(0.75, dir.forward + 0.32);
     const r = c.rng.next();
     const band =
       r < dir.forward ? from.band + 1 : r < dir.forward + dir.back ? from.band - 1 : from.band;
@@ -1483,7 +1486,7 @@ function cross(c: MatchContext): void {
       c.zone = BOX;
       c.quality = low ? 0 : 1;
       keyframe(c);
-      return shoot(c, "foot", delivery);
+      return shoot(c, "foot", delivery, undefined, true);
     }
     const plannedHeader = toTarget
       ? pickSlot(
@@ -1503,6 +1506,8 @@ function cross(c: MatchContext): void {
       c,
       aerialShotKind(c.rng.next(), A.attrs[header]!, c.cfg.aerialShots, "header"),
       delivery,
+      undefined,
+      true,
     );
   }
   emit(c, "cross", c.pos, c.holder);
@@ -1680,6 +1685,9 @@ function longThrow(c: MatchContext): void {
     return shoot(
       c,
       aerialShotKind(c.rng.next(), A.attrs[header]!, c.cfg.aerialShots, "cornerHeader"),
+      1,
+      undefined,
+      true,
     );
   }
   emit(c, "longThrow", c.pos, c.holder);
@@ -2011,11 +2019,13 @@ function setPieceDelivery(c: MatchContext, isCorner: boolean): void {
           )
         : 1),
   });
-  kickTo(c, BALL_SPEED.cross);
+  c.lab?.contact?.sync();
+  kickTo(c, BALL_SPEED.cross, c.lab?.contact ? c.t : undefined);
   if (c.rng.chance(p)) {
     const selected = pickAerialTarget(A, c.rng, c.holder);
     const header = restartRunner(c, selected);
     emit(c, "cross", c.pos, c.holder, { target: header });
+    if (c.lab?.contact) advance(c, 2);
     c.holder = header;
     c.zone = BOX;
     c.quality = 0;
@@ -2026,6 +2036,8 @@ function setPieceDelivery(c: MatchContext, isCorner: boolean): void {
       c,
       kind,
       kind === "cornerHeader" ? cornerHeaderXg(routine, defense, strength(c)) : 1,
+      undefined,
+      true,
     );
   }
   emit(c, "cross", c.pos, c.holder);
@@ -2060,7 +2072,7 @@ function groundCorner(c: MatchContext, routine: "short" | "edgeOfBox"): void {
     // Ceza yayında boştaki oyuncu ilk vuruşla vurur (iyi pozisyon); kısa kornerde oyun sürer.
     if (routine === "edgeOfBox") {
       c.quality = 1;
-      return shoot(c, "foot");
+      return shoot(c, "foot", 1, undefined, true);
     }
     return;
   }
@@ -2096,9 +2108,19 @@ function shoot(
   kind: ShotKind,
   xgFactor = 1,
   spot?: { x: number; y: number; rank: number; at: [number, number] },
+  firstTime = false,
 ): void {
   const A = attacking(c);
   const D = defending(c);
+  const restart = kind === "penalty" || kind === "freeKick";
+  if (c.lab?.contact && (restart || firstTime)) {
+    const head = kind === "header" || kind === "cornerHeader";
+    const height = head ? 1.85 : kind === "volley" ? 0.85 : kind === "bicycle" ? 1.55 : 0;
+    if (!meetDelivery(c, height, restart)) {
+      c.quality = 0;
+      return;
+    }
+  }
   const shooter = c.holder;
   const attributes = A.attrs[shooter]!;
   const defPositioning = D.defPositioning[zoneKey(mirrorZone(c.zone))]!;
@@ -2109,11 +2131,12 @@ function shoot(
       : spot
         ? [spot.x, spot.y]
         : zonePoint(c.zone, c.rng.next(), c.rng.next());
-  keyframe(
-    c,
-    spot ? spot.at : toAbs(c.pos, sx, sy),
-    kind === "penalty" || kind === "freeKick" ? { phase: kind, place: true } : {},
-  );
+  if (!c.lab?.contact)
+    keyframe(
+      c,
+      spot ? spot.at : toAbs(c.pos, sx, sy),
+      restart ? { phase: kind, place: true } : {},
+    );
   c.shotAt = c.t;
   // Karşı karşıya: ceza sahasında net pozisyondan ayak şutu (kalecinin çıkışı da belirleyici).
   const oneOnOne = kind === "foot" && c.quality === 2 && inBox(c.zone);

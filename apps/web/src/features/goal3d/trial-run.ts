@@ -28,11 +28,15 @@ import {
 } from "../match/replay";
 
 export type TrialMode = "broadcast" | "stand" | "homeBench" | "wide";
-// Aynı ölçü iki sürümde de yalnız ayak şutunun fiziksel çıkışını kullanır.
-export function trialShots(events: readonly MatchEvent[]) {
-  return events.flatMap((e) => {
-    if (e.type !== "shot" || e.shotKind !== "foot" || !e.side || !e.snapshot) return [];
+// Kadro değişikliğinde yeni oyuncuyu çıkanın yuvasından ölç.
+export function trialShots(events: MatchEvent[], initial?: MatchLineups) {
+  return events.flatMap((e, index) => {
+    if (e.type !== "shot" || !e.side || !e.snapshot) return [];
+    if (!initial && e.shotKind !== "foot") return [];
     const f = e.snapshot;
+    const lineup = initial ? lineupsAt(initial, events, index) : null;
+    const slot = lineup?.[e.side].find((p) => p.playerId === e.playerId)?.slot;
+    const coords = f[e.side];
     const home = e.side === "home";
     const gx = home ? PITCH_LENGTH : 0;
     const [x, y] = f.ball;
@@ -45,6 +49,12 @@ export function trialShots(events: readonly MatchEvent[]) {
         minute: e.minute,
         added: e.added,
         distance,
+        kind: e.shotKind,
+        height: (f.ballHeight ?? 0) / 10,
+        gap:
+          slot === undefined
+            ? undefined
+            : Math.hypot(x - coords[2 * slot]!, y - coords[2 * slot + 1]!) / 10,
         depth:
           keeper === undefined || keeper < 0 || keeper > PITCH_LENGTH
             ? undefined
@@ -123,7 +133,7 @@ export async function prepareTrial(
     goals,
     review: {
       adjustments,
-      shots: trialShots(events),
+      shots: trialShots(events, version === "v56" || version === "v55" ? initial : undefined),
       half: events.find((e) => e.type === "halfTime")?.t ?? Infinity,
       xg: events.reduce((sum, e) => (e.type === "shot" ? sum + (e.xg ?? 0) : sum), 0),
       marks: events
