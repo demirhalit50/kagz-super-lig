@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { loadCrestTexture } from "./crest-texture";
+import { ensureSkinAtlas } from "./face";
 import { kitWithImage } from "./kit-image";
 import { loadKitCloth } from "./kit-cloth";
 import { modelRig, type Kit, type PlayerRig } from "./players";
@@ -22,23 +23,23 @@ export interface Subject {
 }
 
 // Tüm kartlar tek bir tuvali paylaşır. Stadyum, seyirci ve hareket paketini yükleme.
-async function createStudio(size = 240) {
+async function createStudio(size = 384) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const [player, face] = await Promise.all(
-    ["player", "face"].map((name) =>
-      loader.loadAsync(import.meta.env.BASE_URL + "3d/" + name + ".glb"),
-    ),
-  );
-  const detail = face!.scene.getObjectByName("MatchFace");
-  if (detail) player!.scene.getObjectByName("Head")?.add(detail);
+  const [player, face] = await Promise.all([
+    loader.loadAsync(import.meta.env.BASE_URL + "3d/player.glb"),
+    loader.loadAsync(import.meta.env.BASE_URL + "3d/face.glb"),
+    ensureSkinAtlas(),
+  ]);
+  const detail = face.scene.getObjectByName("MatchFace");
+  if (detail) player.scene.getObjectByName("Head")?.add(detail);
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.setSize(size, size);
   const scene = new THREE.Scene();
-  scene.add(new THREE.HemisphereLight(0xfff7eb, 0xffdbbf, 1.78));
+  scene.add(new THREE.HemisphereLight(0xfff7eb, 0xffdbbf, 1.25));
   const key = new THREE.DirectionalLight(0xfff4e7, 2.18);
-  key.position.set(2, 3, 4);
-  const rim = new THREE.DirectionalLight(0x92bcff, 4);
+  key.position.set(3, 2.5, 4);
+  const rim = new THREE.DirectionalLight(0x92bcff, 3);
   rim.position.set(-2, 2, -2);
   scene.add(key, rim);
   const camera = new THREE.PerspectiveCamera(26, 1, 0.01, 10);
@@ -57,7 +58,8 @@ async function createStudio(size = 240) {
       const k = JSON.stringify(kit) + keeper;
       let rig = rigs.get(k);
       if (!rig) {
-        rig = modelRig(scene, player!, {
+        rig = modelRig(scene, player, {
+          portrait: true,
           slot: keeper ? 0 : 1,
           side: "home",
           kit,
@@ -69,11 +71,11 @@ async function createStudio(size = 240) {
       }
       rig.group.visible = true;
       rig.setIdentity?.(id, position);
-      rig.update(0, 0, 0, 0, new THREE.Vector3(-2, 1, 10), true);
-      rig.group.rotation.y = -0.19 + turn;
+      rig.update(0, 0, 0, 0, new THREE.Vector3(0, 1.65, 10), true);
+      rig.group.rotation.y = -0.09 + turn;
       const center = rig.group.getObjectByName("Head")!.getWorldPosition(new THREE.Vector3());
-      center.y -= 0.048;
-      camera.position.copy(center).add(new THREE.Vector3(0, 0.04, 1.38));
+      center.y -= 0.035;
+      camera.position.copy(center).add(new THREE.Vector3(0, 0.035, 1.21));
       camera.lookAt(center);
       renderer.render(scene, camera);
       return renderer.domElement;
@@ -122,7 +124,7 @@ export function requestPortrait(
         if (signal.aborted) return;
         const ready = await prepared(subject);
         if (signal.aborted) return;
-        const url = instance.render(ready).toDataURL("image/webp", 0.9);
+        const url = instance.render(ready).toDataURL("image/webp", 0.95);
         if (cache.size >= 72) cache.delete(cache.keys().next().value!);
         cache.set(k, url);
         show(url);

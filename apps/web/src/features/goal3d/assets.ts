@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { setSkinAtlas } from "./face";
+import { ensureSkinAtlas } from "./face";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 
 /**
@@ -19,16 +19,15 @@ const BASE = `${import.meta.env.BASE_URL}3d/`;
 export async function loadGoalAssets(includePrivate = true): Promise<GoalAssets> {
   const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const tex = new THREE.TextureLoader();
-  const [player, stadium, grass, face, skin] = await Promise.allSettled([
+  const [player, stadium, grass, face] = await Promise.allSettled([
     gltf.loadAsync(`${BASE}player.glb`),
     tex.loadAsync(`${BASE}stadium.jpg`),
     tex.loadAsync(`${BASE}grass.webp`),
     gltf.loadAsync(`${BASE}face.glb`),
-    tex.loadAsync(`${BASE}skin.webp`),
+    ensureSkinAtlas(),
   ]);
   const ok = <T>(r: PromiseSettledResult<T>) => (r.status === "fulfilled" ? r.value : null);
   const model = ok(player);
-  setSkinAtlas(ok(skin));
   const detail = ok(face)?.scene.getObjectByName("MatchFace");
   if (model && detail instanceof THREE.Mesh && detail.morphTargetDictionary) {
     model.scene.getObjectByName("Head")?.add(detail);
