@@ -557,7 +557,7 @@ const AERIAL = new Set<MatchEvent["type"]>([
 export function clipActions(
   events: MatchEvent[],
   lineups: MatchLineups | null,
-  clip: Pick<GoalClip, "start" | "end"> & { goal?: MatchEvent },
+  clip: Pick<GoalClip, "start" | "end"> & { goal?: MatchEvent; reboundWindow?: number },
 ): ClipAction[] {
   const out: ClipAction[] = [];
   const from = clip.start - 1;
@@ -625,7 +625,12 @@ export function clipActions(
       if (KEEPER_SAVES.has(kind) && prev?.type === "shot") {
         action.reach = { height: shotEnd(prev, e), lateral: 0 };
         action.shotSeq = prev.seq;
-        if (e.type === "save" && next?.type === "shot" && next.side === other && next.t - e.t <= 2)
+        if (
+          e.type === "save" &&
+          next?.type === "shot" &&
+          next.side === other &&
+          next.t - e.t <= (clip.reboundWindow ?? 2)
+        )
           action.reboundShot = next.seq;
         action.parry =
           e.type === "save" && (next?.type === "corner" || action.reboundShot !== undefined);

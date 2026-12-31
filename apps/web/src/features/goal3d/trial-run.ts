@@ -84,6 +84,8 @@ export async function prepareTrial(
 ) {
   const tactical = version !== "classic";
   const dynamics = version === "v58";
+  // Bir saniye sekme ve en fazla 1,5 saniye fiziksel temas bekleme süresi.
+  const reboundWindow = dynamics ? 2.5 : 2;
   const showContact = dynamics || version === "v55" || version === "v56" || version === "v57";
   const kinds = ["dribble", "cross", "shot", "pass", "tackle", "goal", "save", "freeKick"];
   const gl = board
@@ -143,7 +145,7 @@ export async function prepareTrial(
         if (!kinds.includes(e.type)) return [];
         const mark = { t: e.t, kind: e.type, side: e.side };
         const prev = events[i - 1];
-        if (e.type === "shot" && prev?.type === "save" && e.t - prev.t <= 2)
+        if (e.type === "shot" && prev?.type === "save" && e.t - prev.t <= reboundWindow)
           return [mark, { ...mark, kind: "rebound" }];
         return [mark];
       }),
@@ -179,7 +181,15 @@ export async function prepareTrial(
       const snap =
         jump || last < 0 || t < last || t - last > 0.5 || swapped !== sidesSwapped(last, periods);
       if (!plan || snap || Math.floor(last) !== Math.floor(t)) {
-        plan = motionWindow(events, initial, frames, interval, Math.floor(t), swapped);
+        plan = motionWindow(
+          events,
+          initial,
+          frames,
+          interval,
+          Math.floor(t),
+          swapped,
+          reboundWindow,
+        );
         if (tactical) trialApproach(plan.actions, frames, interval, swapped, dynamics);
         actions.splice(0, actions.length, ...plan.actions);
       }

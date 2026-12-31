@@ -5,7 +5,7 @@ import { frameStats, trialShots } from "./trial-run";
 import { describePlay, playFrame } from "./play-track";
 import { motionWindow } from "./motion";
 import { openingFrame, LINEUP_AT } from "./opening-trial";
-import { ACTION_LEAD } from "./clip";
+import { ACTION_LEAD, clipActions } from "./clip";
 import { chooseKind } from "./shot-kinds";
 
 it("aynı kurgusal maç ve pozisyon lig verisi olmadan yeniden üretilir", () => {
@@ -183,6 +183,12 @@ it("V5.8 seken topa temas eder ve kaleci ikinci vuruştan sonra tepki verir", ()
   const contact = trialShots(events, lineups).find((s) => s.t === shot.t)!;
   expect(contact.gap).toBeLessThanOrEqual(1.4);
   expect(contact.height).toBe(0);
+  const shifted = events.map((e) => (e === shot ? { ...e, t: events[i - 1]!.t + 2.5 } : e));
+  const window = { start: shot.t - 4, end: shot.t + 4 };
+  const late = clipActions(shifted, lineups, { ...window, reboundWindow: 2.5 });
+  expect(late.some((a) => a.reboundShot === shot.seq)).toBe(true);
+  const classic = clipActions(shifted, lineups, window);
+  expect(classic.some((a) => a.reboundShot === shot.seq)).toBe(false);
   const { actions } = motionWindow(events, lineups, frames, 0.5, Math.floor(shot.t), true);
   trialApproach(actions, frames, 0.5, true, true);
   const save = actions.find((a) => a.shotSeq === shot.seq)!;
