@@ -148,3 +148,31 @@ it("vuruş sertleştikçe ağ derine gerilir ve top arka ağda yukarı sarar", (
   expect(hard.deep).toBeGreaterThan(soft.deep + 0.15);
   expect(hard.high).toBeGreaterThan(soft.high + 0.4);
 });
+
+it("yan file önce gerilir ve top köşeden içeri döner", () => {
+  const run = catchBall({ at: [0, 1.91, 3.21], speed: [23, 1.35, 8.9], force: 0.83 });
+  expect(run.axis).toBe(2);
+  expect(run.impact).toBeGreaterThan(0);
+  const shift = new THREE.Vector3();
+  const q: Vec = [1.3, 1.95, sideAt(1.3, 1.95)];
+  run.push(q, run.impact - 0.001, shift);
+  expect(shift.length()).toBe(0);
+  run.push(q, run.impact + 0.04, shift);
+  expect(shift.z).toBeGreaterThan(0.05);
+  expect(run.ball(0.8)[2]).toBeLessThan(3.5);
+});
+
+it("yerden şutta alt ip sabit kalır, top sekip ağdan ayrılır", () => {
+  const run = catchBall({ at: [0, 0.125, -0.84], speed: [17.5, 0, -3.3], force: 0.43 });
+  const shift = new THREE.Vector3();
+  run.push([2.35, 0, -1.35], 0.17, shift);
+  expect(shift.length()).toBe(0);
+  expect(run.ball(0.19)[1]).toBeGreaterThan(0.15);
+  expect(run.ball(0.8)[0]).toBeLessThan(2.1);
+});
+
+it("tavana yükselen şutta ilk teması üst ağ karşılar", () => {
+  const run = catchBall({ at: [0, 2.14, -0.96], speed: [25, 4.8, 1.1], force: 0.82 });
+  expect(run.axis).toBe(1);
+  expect(run.ball(0.5)[1]).toBeLessThan(2);
+});

@@ -51,162 +51,214 @@ const inner = (z: number) => 1 - smoothstep(Math.abs(z), 2.5, 3.35);
 export interface Entry {
   at: Vec;
   speed: Vec;
-  /** Şutun şiddeti, 0–1: sert vuruşta ağ daha derin gerilir ve top ağa tırmanır. */
+  /** Şutun şiddeti, 0–1. Ağın gerilmesini ve yayılan dalganın genliğini etkiler. */
   force?: number;
 }
-const STEP = 1 / 240;
+const STEP = 1 / 480;
 const SECONDS = 5;
-/** Kayıt başına: topun yeri, ağın itilmesi ve temasın yeri. */
 const FIELDS = 9;
-/** Dalganın ağda yayılma hızı (m/sn). */
-const WAVE = 8.5;
+const COUNT = Math.round(SECONDS / STEP);
+type Front = { t: number; q: Vec; power: number; axis: number };
 
-/**
- * Topun ağla karşılaşması: ağ yumuşak bir yay gibi topu durdurur, top düşer, sekip yuvarlanarak
- * durur. Ağ, top bırakınca sönen salınımla yerine döner. Sabit adımla hesaplanır (belirlenimci).
- */
+/** Top, temas ettiği her yüzü ayrı gerer. Yükleme ve boşalma farklıdır.
+ * Sabit adım yalnızca gol başına bir kez çalışır. Geri sarma durum tutmaz. */
 export function catchBall({ at, speed, force = 0 }: Entry) {
   const p = [...at],
     v = [...speed];
   const net = [0, 0, 0],
     swing = [0, 0, 0],
-    pen = [0, 0, 0],
-    touch = [...at];
-  // Sert top arka ağa saplanınca eğimi boyunca yukarı sarar; bir kez, ilk temasta.
-  let climb = force > 0 ? 5.2 * force * smoothstep(speed[0], 12, 26) : 0;
-  // İlk temasın yeri sabit kalır. Ağın ikinci dalgası yuvarlanan topu takip etmez.
-  let origin: Vec | undefined;
-  let impact = 0,
-    amplitude = 0;
-  const count = SECONDS / STEP;
-  const track = new Float32Array((count + 1) * FIELDS);
-  for (let n = 0; n <= count; n++) {
-    track.set([...p, ...net, ...touch], n * FIELDS);
+    on = [false, false, false];
+  const touch = [...at],
+    fronts: Front[] = [];
+  const track = new Float32Array((COUNT + 1) * FIELDS);
+  for (let n = 0; n <= COUNT; n++) {
+    const k = n * FIELDS;
     const side = Math.sign(p[2]!) || 1;
-    pen[0] = p[0]! + BALL - backAt(p[1]!, p[2]!);
-    pen[1] = p[1]! + BALL - roofAt(p[0]!, p[2]!);
-    pen[2] = Math.abs(p[2]!) + BALL - sideAt(p[0]!, p[1]!);
-    // İpin durağan yeri: top cebi derinleştirse de temas aynı ilmektedir.
-    const rest = p.map((n, i) => n - Math.max(0, pen[i]!) * (i === 2 ? side : 1));
-    const loose = looseness(rest[0]!, rest[1]!, rest[2]!);
-    const stiff = 1 / Math.max(0.3, loose);
-    // Direğe yakın ip sert golde de aynı gerginliktedir.
-    const soft = 1 - 0.28 * force * loose * inner(rest[2]!);
+    const pen = [
+      p[0]! + BALL - backAt(p[1]!, p[2]!),
+      p[1]! + BALL - roofAt(p[0]!, p[2]!),
+      Math.abs(p[2]!) + BALL - sideAt(p[0]!, p[1]!),
+    ];
+    const d = p[0]! - Math.max(0, pen[0]!),
+      y = p[1]! - Math.max(0, pen[1]!),
+      z = p[2]! - side * Math.max(0, pen[2]!);
+    const free = looseness(d, y, z);
     let held = false;
     for (let i = 0; i < 3; i++) {
       const way = i === 2 ? side : 1;
-      // Direğe ve tabana yakın ip esnemez: top düştükçe cebin eğiminde içeri kayar.
-      // Arkada gergi direğine varmadan durur.
-      const spare = Math.max(pen[i]! - (1.9 * loose ** 2 + 0.02), i === 0 ? p[0]! - 3.45 : 0);
-      if (spare > 0) {
-        p[i] = p[i]! - way * spare;
-        pen[i] = pen[i]! - spare;
-        if (v[i]! * way > 0) v[i] = 0;
-        // İp de topla birlikte durur: serbest kalıp topun ötesine savrulmaz.
-        swing[i] = 0;
-        net[i] = Math.sign(net[i]!) * Math.min(Math.abs(net[i]!), pen[i]! + 0.1);
-      }
-      const reach = pen[i]!;
-      held ||= reach > 0;
-      if (reach > 0 && reach >= net[i]! * way - 0.002) {
-        const out = v[i]! * way;
-        // Geri itiş zayıftır: ağ topu yakalar, sahaya geri fırlatmaz.
-        const deep = i === 2 ? 0 : force * smoothstep(reach, 0.12, 0.4);
-        const spring = 20 * reach + 480 * reach ** 3;
-        const push =
-          out > 0
-            ? (i === 0 ? soft : 1) * (spring + 9 * out)
-            : (0.22 - 0.16 * deep) * spring + (9 + 5 * deep) * out;
-        v[i] = v[i]! - way * push * stiff * STEP;
-        net[i] = reach * way;
+      const x = pen[i]!,
+        vn = v[i]! * way;
+      // Gergi noktalarında hareket alanı daha dar. Esnemeyi hız belirler.
+      const soft =
+        i === 0
+          ? 0.19 + 0.81 * free * (0.69 + 0.31 * inner(z)) * (0.74 + 0.26 * force)
+          : 0.28 + 0.52 * free;
+      if (x > 0 && (on[i] || x >= net[i]! * way - 0.0001)) {
+        if (!on[i] && (!fronts.length || vn > 1) && fronts.length < 6) {
+          fronts.push({
+            t: n * STEP,
+            q: [d, y, z],
+            axis: i,
+            power: Math.min(0.159, 0.0054 * vn) * (0.87 + 0.13 * force),
+          });
+          // Düz ve sert vuruşu, arka ağın eğimi ivmesinin bir bölümünü yukarı çevirerek karşılar.
+          if (i === 0 && vn > 12) {
+            const level = 1 - smoothstep(Math.abs(speed[1]), 0, 0.65);
+            const lift =
+              smoothstep(vn, 12, 28) *
+              inner(z) *
+              force *
+              free *
+              level *
+              (1 - smoothstep(y, 1, 1.88));
+            v[1] = v[1]! + 4.9 * lift;
+          }
+          // Alçak şutta eğimli dip ipi topu hafifçe kaldırır.
+          if (i === 0 && y < 0.23 && vn > 6)
+            v[1] = Math.max(v[1]!, Math.min(1.48, vn * 0.071) * (1 - smoothstep(y, 0.14, 0.23)));
+        }
+        held = true;
+        on[i] = true;
+        // Yük bindiğinde lifler sertleşir, geri dönüşte enerjinin büyük kısmı kaybolur.
+        const e = x / soft;
+        const accel =
+          vn > 0
+            ? (144 * e + 472 * e ** 3 + 9 * vn) / soft
+            : Math.max(0, 58 * e + 14 * vn) / Math.sqrt(soft);
+        v[i] = way * (vn - STEP * accel);
+        net[i] = way * x;
         swing[i] = v[i]!;
       } else {
-        // Serbest kalan ağ sönerek sallanır; sert golde daha uzun.
-        swing[i] = swing[i]! - (52 * net[i]! + (2 - 0.8 * force) * swing[i]!) * STEP;
-        net[i] = net[i]! + swing[i]! * STEP;
+        on[i] = false;
+        // Serbest ip topu takip etmez.
+        swing[i] = swing[i]! - STEP * (116 * net[i]! + 6.4 * swing[i]!);
+        net[i] = net[i]! + STEP * swing[i]!;
       }
-    }
-    if (climb && pen[0]! > 0.05) {
-      v[1] = v[1]! + climb * loose * inner(p[2]!) * (1 - smoothstep(p[1]!, 1, 1.9));
-      climb = 0;
-    }
-    if (held && !origin) {
-      origin = [rest[0]!, rest[1]!, rest[2]!];
-      impact = n * STEP;
-      amplitude = Math.min(0.215, 0.037 + 0.006 * Math.hypot(...speed) + force * 0.048);
     }
     if (held) {
-      for (let i = 0; i < 3; i++) {
-        touch[i] = rest[i]!;
-        // İplere sürtünen top ağ boyunca da yavaşlar.
-        if (pen[i]! <= 0) v[i] = v[i]! * (1 - 3.2 * STEP);
-      }
+      touch[0] = d;
+      touch[1] = y;
+      touch[2] = z;
+      for (let i = 0; i < 3; i++)
+        if (!on[i]) v[i] = v[i]! * Math.exp(-STEP * (i === 1 ? 1.8 : 4.3));
     }
+    track.set(p, k);
+    track.set(net, k + 3);
+    track.set(touch, k + 6);
     v[1] = v[1]! - 9.81 * STEP;
     for (let i = 0; i < 3; i++) p[i] = p[i]! + v[i]! * STEP;
     if (p[1]! <= BALL) {
       p[1] = BALL;
-      const hard = v[1]! < -0.7;
-      v[1] = hard ? -0.42 * v[1]! : 0;
+      const bounce = v[1]! < -0.7;
+      v[1] = bounce ? -0.43 * v[1]! : 0;
       const pace = Math.hypot(v[0]!, v[2]!);
-      const keep = hard ? 0.78 : Math.max(0, 1 - (2.4 * STEP) / Math.max(pace, 1e-4));
+      const keep = bounce ? 0.79 : Math.max(0, 1 - (2.35 * STEP) / Math.max(0.00001, pace));
       v[0] = v[0]! * keep;
       v[2] = v[2]! * keep;
     }
-    // Ağdan dönen top çizgiye varmadan durur.
-    if (p[0]! < 0.55 && v[0]! < 0) v[0] = v[0]! * (1 - 14 * STEP);
+    if (p[0]! < 0.65 && v[0]! < 0) v[0] = v[0]! * Math.exp(-16 * STEP);
   }
-  /** `t` anındaki alanlar; iki adım arasında düz geçiş. */
   function field(t: number, i: number) {
-    if (t <= 0) return i > 2 && i < 6 ? 0 : track[i]!;
-    const n = Math.min(count - 0.001, t / STEP),
-      k = Math.floor(n);
-    return lerp(track[k * FIELDS + i]!, track[(k + 1) * FIELDS + i]!, n - k);
+    const n = clamp(t / STEP, 0, COUNT),
+      a = Math.min(Math.floor(n), COUNT - 1),
+      k = a * FIELDS + i;
+    return lerp(track[k]!, track[k + FIELDS]!, n - a);
   }
+  const impact = fronts[0]?.t ?? SECONDS;
+  // İlk dalga ve taban/üst halattan ters fazlı yansıma.
+  function wave(dt: number, r: number) {
+    const a = dt - r / 13.5;
+    return a <= 0 || a > 1.65 ? 0 : Math.sin(27 * a) * Math.exp(-4.45 * a - 0.57 * r);
+  }
+  // Aynı karede tüm düğümlerin paylaştığı değerler. Geri sarınca da t üzerinden yenilenir.
+  let sampled = -1,
+    cd = 0,
+    cy = 0,
+    cz = 0,
+    anchor = 1,
+    fade = 1,
+    slant = 0;
   return {
+    impact,
+    axis: fronts[0]?.axis ?? 0,
     ball: (t: number): Vec => [field(t, 0), field(t, 1), field(t, 2)],
-    /** Durağan yeri `q` olan ip noktasının itilmesi; uzak noktaya geç ve sönerek ulaşır. */
     push(q: Vec, t: number, out: THREE.Vector3) {
-      const cd = field(t, 6),
-        cy = field(t, 7),
+      out.set(0, 0, 0);
+      if (t < impact || t >= SECONDS || q[0] <= 0 || q[1] <= 0.02) return;
+      if (sampled !== t) {
+        sampled = t;
+        cd = field(t, 6);
+        cy = field(t, 7);
         cz = field(t, 8);
-      // Sert şutta cep dikey uzar: ağ dipten tavana kadar topa sarılır.
-      const gap = Math.hypot(q[0] - cd, (q[1] - cy) * (1 - 0.6 * force * inner(cz)), q[2] - cz);
-      const far = Math.max(0, gap - 0.36);
-      // Bağlı ip yerinde kalır; topun hemen çevresi topla birlikte gider.
+        anchor = Math.max(0.045, looseness(cd, cy, cz) * 0.79);
+        fade = 1 - smoothstep(t, SECONDS - 1.2, SECONDS - 0.2);
+        // Çapraz gelişte uzak kenara doğru cep genişler.
+        slant = Math.max(
+          smoothstep(Math.abs(cz), 1.9, 3.35),
+          smoothstep(cd, 1.65, 2.1) * smoothstep(Math.abs(field(t, 5)), 0, 0.14),
+        );
+      }
+      const dx = q[0] - cd,
+        dy = q[1] - cy,
+        dz = q[2] - cz;
+      const r = Math.sqrt(dx * dx + dy * dy + dz * dz);
+
       const slack = looseness(q[0], q[1], q[2]);
-      const share = Math.min(1, slack / Math.max(0.02, looseness(cd, cy, cz) * 0.8));
-      const tied = Math.min(1, slack / 0.12) * lerp(1, share, smoothstep(gap, 0.25, 0.8));
-      const reach = tied * (0.72 / (1 + (far / 0.5) ** 2) + 0.28 * Math.exp(-((far / 2.1) ** 2)));
-      // Topun açtığı cep birlikte gerilir, ötesine dalga gecikerek yayılır.
-      const then = t - Math.max(0, gap - 0.9) / WAVE;
-      // Son saniyede salınım tamamen diner, ağ sıçramadan durağan hâline geçer.
-      const fade = reach * (1 - smoothstep(t, SECONDS - 1.2, SECONDS - 0.2));
-      // İçeri salınım kısadır: ağ, dibinde duran topun üstünden geçmez.
-      const sway = (i: number, way: number) => {
-        const pull = field(then, i);
-        return pull * fade * (pull * way < 0 ? 0.3 : 1);
-      };
-      out.set(sway(3, 1), sway(4, 1), sway(5, Math.sign(cz) || 1));
-      if (!origin || t <= impact || t > impact + 2.6 || gap < 0.23 || slack <= 0) return;
-      const dz = q[2] - origin[2];
-      const radius = Math.hypot(q[0] - origin[0], 1.12 * (q[1] - origin[1]), dz);
-      const age = t - impact - radius / 11;
-      if (age <= 0 || age >= 1.85) return;
-      const pulse =
-        amplitude *
-        Math.sin(age * 17) *
-        Math.exp(-age * 2.8 - radius * 0.49) *
-        smoothstep(gap, 0.23, 0.65) *
-        Math.min(1, slack * 3) *
-        (1 - smoothstep(age, 1.3, 1.85)) *
-        (1 - smoothstep(t, SECONDS - 1, SECONDS));
-      out.x += pulse * smoothstep(q[0], 1.3, 1.9);
-      out.y += pulse * smoothstep(q[1], 1.94, 2.35);
-      out.z += pulse * Math.sign(q[2]) * smoothstep(Math.abs(q[2]), 3.24, 3.7);
-      // Geriye çekilen arka ağ tavanı da kaldırıp indirir.
-      out.y += 0.22 * force * out.x * smoothstep(q[1], cy + 0.35, 2.5);
-      return out;
+      const tie = Math.min(1, slack / anchor);
+      // Darbe noktasında top çapında cep. İpler temasın çevresine doğru toplanır.
+      const far = Math.max(0, r - 0.175 - 0.14 * slant);
+      const then = t - far / (23 + 19 * slant);
+      const profile =
+        tie *
+        fade *
+        (0.79 / (1 + (far / (0.53 + 0.26 * slant)) ** 1.85) + 0.21 * Math.exp((-far * far) / 2.15));
+      out.set(field(then, 3), field(then, 4), field(then, 5)).multiplyScalar(profile);
+      const pull = Math.min(0.25, out.length() * 0.34) * smoothstep(r, 0.12, 0.4);
+      out.x -= dx * pull;
+      out.y -= dy * pull;
+      out.z -= dz * pull;
+      for (const f of fronts) {
+        const dt = t - f.t;
+        if (dt <= 0 || dt > 2.25) continue;
+        const a = q[0] - f.q[0],
+          b = q[1] - f.q[1],
+          c = q[2] - f.q[2];
+        const span = a * a + c * c,
+          radius = Math.sqrt(span + b * b);
+        if (radius > dt * 13.5) continue;
+        const mirror = Math.sqrt(span + Math.min((q[1] + f.q[1]) ** 2, (4.8 - q[1] - f.q[1]) ** 2));
+        const pulse =
+          f.power *
+          (wave(dt, radius) - 0.48 * wave(dt, mirror)) *
+          Math.min(1, slack * 3) *
+          smoothstep(r, 0.22, 0.68) *
+          fade;
+        out.x += pulse * (f.axis === 0 ? 1 : 0.52) * smoothstep(q[0], 1.15, 1.9);
+        out.y += pulse * (f.axis === 1 ? 1 : 0.68) * smoothstep(q[1], 1.77, 2.3);
+        out.z +=
+          pulse *
+          (f.axis === 2 ? 1 : 0.68) *
+          Math.sign(q[2]) *
+          smoothstep(Math.abs(q[2]), 3.15, 3.72);
+      }
+      // Seyrek ağda bile temasın merkezindeki ipleri topun dışında tut.
+      if (r < 0.72 && t < SECONDS - 0.25) {
+        const bd = field(t, 0),
+          by = field(t, 1),
+          bz = field(t, 2);
+        const x = q[0] + out.x - bd,
+          h = q[1] + out.y - by,
+          w = q[2] + out.z - bz;
+        const radius = 0.145;
+        const shell = (squared: number, signed: number) => {
+          const cap = Math.sqrt(Math.max(0, radius * radius - squared));
+          return Math.max(0, cap - signed) * (1 - smoothstep(squared, 0.013, 0.034)) * fade;
+        };
+        if (q[0] > 1.55 && field(t, 3) > 0) out.x += shell(h * h + w * w, x);
+        if (q[1] > 2 && field(t, 4) > 0) out.y += shell(x * x + w * w, h);
+        if (Math.abs(q[2]) > 3.42 && field(t, 5) * q[2] > 0)
+          out.z += Math.sign(q[2]) * shell(x * x + h * h, Math.sign(q[2]) * w);
+      }
     },
   };
 }
@@ -347,23 +399,26 @@ function netGeometry(fine: boolean) {
   // Ağ halkalara asıldığı için boydan boya hafif kıvrımlıdır; ortada belirgin, bağda sıfır.
   const fold = (s: number, v: number) =>
     0.022 * bow(v) * (Math.sin(s * 9.3) + 0.6 * Math.sin(s * 15.7 + 1.3));
-  const wide = fine ? 44 : 24;
+  const wide = fine ? 76 : 48,
+    high = fine ? 26 : 16,
+    deep = fine ? 22 : 13;
   const backPoint = (u: number, v: number): Vec => {
     const flat = (2 * u - 1) * POST_Z;
     const y = v * roofAt(HEAD_D, flat);
     const d = backAt(y, flat);
-    return [d + fold(flat, v), y, (2 * u - 1) * sideAt(d, y)];
+    return [d + fold(flat, v) * bow(u), y, (2 * u - 1) * sideAt(d, y)];
   };
   // Telefonda sıralar dibe doğru sıklaşır: düşen top seyrek ağın köşesinden taşmaz.
   const ease = fine ? 1 : 1.5;
-  panel(wide, fine ? 14 : 9, backPoint, 2 * POST_Z, 2.5, ease);
+  panel(wide, high, backPoint, 2 * POST_Z, 2.5, ease);
   panel(
     wide,
-    fine ? 9 : 4,
+    deep,
     (u, v) => {
-      const z = (2 * u - 1) * sideAt(v * HEAD_D, BAR_Y);
-      const d = v * (HEAD_D - 0.1 * middle(z));
-      return [d, roofAt(v * HEAD_D, z) + 0.6 * fold(z, v), z];
+      const flat = (2 * u - 1) * POST_Z;
+      const z = (2 * u - 1) * sideAt(v * HEAD_D, roofAt(v * HEAD_D, flat));
+      const d = v * (HEAD_D - 0.1 * middle(flat));
+      return [d, roofAt(v * HEAD_D, flat) + 0.6 * fold(z, v) * bow(u), z];
     },
     2 * POST_Z,
     HEAD_D,
@@ -375,7 +430,7 @@ function netGeometry(fine: boolean) {
       const d = u * backAt(y0, POST_Z);
       return [d, y0, s * (sideAt(d, y0) + 0.7 * fold(d * 1.4, v) * bow(u))];
     };
-  for (const s of [-1, 1]) panel(fine ? 12 : 6, fine ? 14 : 9, sidePoint(s), 2.2, 2.45, ease);
+  for (const s of [-1, 1]) panel(deep, high, sidePoint(s), 2.2, 2.45, ease);
   // Etek: ağın fazlası taban çubuğunun arkasında çime serilir, kenarı düzensizdir.
   const hem = (s: number) => 0.26 + 0.07 * Math.sin(s * 3.1) + 0.05 * Math.sin(s * 7.7 + 2);
   const lay = (s: number, v: number) => 0.035 + 0.03 * bow(v) * (1 + Math.sin(s * 11));
@@ -429,11 +484,11 @@ function netGeometry(fine: boolean) {
         }
     }
   }
-  const long = fine ? 36 : 16;
+  const long = wide;
   cord(long, 0.013, (u) => backPoint(u, 1));
   for (const s of [-1, 1]) {
-    cord(fine ? 12 : 6, 0.012, (u) => sidePoint(s)(u, 1));
-    cord(fine ? 12 : 6, 0.012, (u) => backPoint((s + 1) / 2, u));
+    cord(deep, 0.012, (u) => sidePoint(s)(u, 1));
+    cord(high, 0.012, (u) => backPoint((s + 1) / 2, u ** ease));
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setIndex(index);
@@ -449,7 +504,7 @@ function netGeometry(fine: boolean) {
   geometry.computeVertexNormals();
   geometry.computeBoundingSphere();
   // En sert golde bile ağ kadrajdan erken silinmesin.
-  geometry.boundingSphere!.radius += 1;
+  geometry.boundingSphere!.radius += 2;
   return { geometry, rest };
 }
 
@@ -505,7 +560,7 @@ export function createNet(sign: number, low: boolean) {
       const way = lean(body);
       return way ? [{ body, way }] : [];
     });
-    const live = hit && hit.age >= 0 && hit.age < SECONDS ? hit : undefined;
+    const live = hit && hit.age >= hit.run.impact && hit.age < SECONDS ? hit : undefined;
     if (!live && !leans.length) {
       if (moved) settle();
       return;
@@ -528,7 +583,7 @@ export function createNet(sign: number, low: boolean) {
       const n = i / 3;
       if (slack[n]! < 1) tension.array[n] = Math.min(0.6, 0.9 * shift.length());
       a[i] = q[0] + shift.x;
-      a[i + 1] = Math.max(0.02, q[1] + shift.y);
+      a[i + 1] = Math.max(0, q[1] + shift.y);
       a[i + 2] = q[2] + shift.z;
     }
     positions.needsUpdate = tension.needsUpdate = true;

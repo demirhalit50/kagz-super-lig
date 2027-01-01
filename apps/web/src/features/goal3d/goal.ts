@@ -474,7 +474,7 @@ export function goalMesh(x: number, low = false) {
     } else if (goal) {
       // Direkten giren gol direği, ağı sonuna kadar geren gol bütün kaleyi titretir.
       const size = goal.frame ? 0.04 : 0.022 * smoothstep(goal.force, 0.6, 1);
-      const age = goal.age - (goal.frame ? 0 : 0.09);
+      const age = goal.age - (goal.frame ? 0 : goal.run.impact + 0.028);
       if (age > 0) {
         const s = (size / BAR_Y) * Math.sin(age * 34) * Math.exp(-3.4 * age);
         sway.matrix.elements[4] = s;
