@@ -1,3 +1,4 @@
+import { compatibilityRenderers } from "./display";
 import type { softwareLook } from "./software-look";
 import { openingPose, LINEUP_AT } from "./opening-trial";
 import { printSponsor } from "./sponsor-print";
@@ -84,6 +85,9 @@ export type CameraMode = (typeof CAMERA_MODES)[number];
 
 export interface SceneOptions {
   continuous?: boolean;
+  /** Canlı maçta sürücü bağlamı kaybedilince sade WebGL yolunu kullan. */
+  compatibility?: boolean;
+  onShaderFailure?: () => void;
   teamNames?: { home?: string; away?: string };
   lowPower?: boolean;
   /** Gol tekrarının kalite kademesini sabitler (ölçüm için); verilmezse cihaza göre. */
@@ -216,7 +220,7 @@ export function createGoalScene(
   // kendi hedefine çizer (broadcast-look.ts), kademesi cihaza göre (quality.ts).
   const renderer = software
     ? null
-    : new THREE.WebGLRenderer({ canvas, antialias: !!opts.continuous });
+    : new THREE.WebGLRenderer({ canvas, antialias: !!opts.continuous && !opts.compatibility });
   const gpu = renderer ? gpuName(renderer.getContext()) : "";
   let level = opts.continuous
     ? 0
@@ -225,6 +229,21 @@ export function createGoalScene(
       startLevel(gpu, window.matchMedia?.("(pointer: coarse)")?.matches ?? false));
   const quality = (): Quality => LEVELS[level]!;
   if (renderer) {
+    if (opts.compatibility) compatibilityRenderers.add(renderer);
+    const onShaderFailure = opts.onShaderFailure;
+    if (onShaderFailure) {
+      renderer.debug.onShaderError = (gl, program, vertex, fragment) => {
+        if (!gl.isContextLost()) {
+          console.error(
+            "Maç WebGL programı bağlanamadı",
+            gl.getProgramInfoLog(program),
+            gl.getShaderInfoLog(vertex),
+            gl.getShaderInfoLog(fragment),
+          );
+        }
+        onShaderFailure();
+      };
+    }
     renderer.setPixelRatio(
       Math.min(window.devicePixelRatio || 1, opts.continuous ? 1.35 : opts.lowPower ? 1 : 2),
     );
@@ -864,7 +883,7 @@ export function createGoalScene(
           });
         shadows.commit(n);
         projected?.update();
-        turf.update(camera, canvas.height, gazePoint, walkout);
+        if (!opts.compatibility) turf.update(camera, canvas.height, gazePoint, walkout);
         look.render();
         return;
       }
@@ -1785,7 +1804,7 @@ export function createGoalScene(
       const closeUp = !!replay || (!!shot && NEAR_SHOTS.has(shot.kind));
       // Halka oyunu izlerken topu süreni gösterir; kesilen yakın planda gereksizdir.
       if (closeUp) ring.visible = false;
-      turf.update(camera, canvas.height, camLook, t);
+      if (!opts.compatibility) turf.update(camera, canvas.height, camLook, t);
       shadows.mesh.position.y = turf.pile;
       if (projected) projected.mesh.position.y = turf.pile;
 
@@ -1854,7 +1873,13 @@ export function createGoalScene(
       envMap?.dispose();
       release(assets.stadium);
       renderer?.dispose();
-      if (renderer && !canvas.isConnected && opts.continuous) renderer.forceContextLoss();
+      if (
+        renderer &&
+        !canvas.isConnected &&
+        opts.continuous &&
+        !renderer.getContext().isContextLost()
+      )
+        renderer.forceContextLoss();
     },
   };
 }

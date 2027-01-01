@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { compatibilityRenderers } from "./display";
 import type { ActionKind } from "./clip";
 import type { FaceLook } from "./face-look";
 import { HEAD_GLSL } from "./head-bake";
@@ -381,7 +382,7 @@ export function faceMaterial(
   mesh.updateMatrix();
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.55 });
   mat.customProgramCacheKey = () => (distant ? "match-face-far" : "match-face");
-  mat.onBeforeCompile = (s) => {
+  mat.onBeforeCompile = (s, renderer) => {
     Object.assign(s.uniforms, profile, { uRest: { value: mesh.matrix.clone() } });
     s.vertexShader =
       headVertex +
@@ -404,7 +405,9 @@ export function faceMaterial(
    `,
         );
     s.fragmentShader =
-      (distant ? headFragment.replace("//BODY", "#define soft(p) .5") : headFragment) +
+      (distant || compatibilityRenderers.has(renderer)
+        ? headFragment.replace("//BODY", "#define soft(p) .5")
+        : headFragment) +
       s.fragmentShader
         .replace(
           "#include <roughnessmap_fragment>",

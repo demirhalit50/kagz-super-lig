@@ -1,4 +1,5 @@
-import { openMatchGL, watchMatchSize } from "../goal3d/display";
+import { watchMatchSize } from "../goal3d/display";
+import { startPitchRenderer, type PitchRenderer } from "./pitch-renderer";
 import { Link, useParams } from "react-router";
 import { highlights3dLink, highlightMoments } from "../goal3d/highlights";
 import { useSponsors } from "@/hooks/queries";
@@ -119,7 +120,10 @@ function PitchView({
   const canvas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<GoalScene | null>(null);
   const mounted = useRef<HTMLCanvasElement | null>(null);
-  const [cpu, setCpu] = useState(false);
+  const [backend, setBackend] = useState<PitchRenderer>("webgl");
+  const attemptRef = useRef<ReturnType<typeof startPitchRenderer> | null>(null);
+  const cpu = backend === "cpu";
+  const recovery = backend === "recovery";
   const { fixtureId } = useParams();
   const [ready, setReady] = useState(false);
   const [mode, setMode] = useState<Angle>("broadcast");
@@ -217,27 +221,23 @@ function PitchView({
   const cheerSide = lastGoal?.side ?? null;
   useEffect(() => {
     const el = canvas.current!;
-    let closed = false;
     let unwatch: (() => void) | undefined;
     setReady(false);
-    let failed = false;
-    const fail = () => {
-      if (closed || failed) return;
-      failed = true;
-      if (cpu) onFail();
-      else setCpu(true);
-    };
-    el.addEventListener("webglcontextlost", fail);
-    const timer = window.setTimeout(fail, 20000);
+    const attempt = startPitchRenderer(el, backend, open, (next) => {
+      if (!next) return onFail();
+      setReady(false);
+      setBackend(next);
+    });
+    attemptRef.current = attempt;
     function attach(view: GoalScene, model: boolean) {
       mounted.current = el;
       scene.current = view;
       const resize = () => {
-        if (closed || !el.clientWidth || !el.clientHeight) return;
+        if (!attempt.active() || !el.clientWidth || !el.clientHeight) return;
         try {
           view.resize(el.clientWidth, el.clientHeight);
         } catch {
-          fail();
+          attempt.fail();
           return;
         }
         last.current = null;
@@ -245,8 +245,8 @@ function PitchView({
       };
       unwatch = watchMatchSize(el, resize);
       resize();
-      window.clearTimeout(timer);
-      if (failed) return;
+      attempt.ready();
+      if (!attempt.active()) return;
       setHasModel(model && !cpu);
       setReady(true);
     }
@@ -257,11 +257,7 @@ function PitchView({
         window.matchMedia?.("(pointer: coarse)")?.matches &&
         Math.min(window.innerWidth, window.innerHeight) <= 768;
       const limited = navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 6;
-      const lowPower = cpu || limited || !!smallScreen;
-      // Kenar yumuşatma (MSAA) telefonda da açık: karo tabanlı mobil GPU'larda ucuzdur; sahne kare
-      // hızı düşerse çözünürlüğü kendisi indirir (goal3d/scene.ts › otomatik kalite, 2026-12-21).
-      const smoothEdges = true;
-      if (cpu ? !el.getContext("2d") : !openMatchGL(el, smoothEdges)) return fail();
+      const lowPower = cpu || recovery || limited || !!smallScreen;
       const [{ createGoalScene }, { loadGoalAssets }, { prepareKits }, software] =
         await Promise.all([
           import("../goal3d/scene"),
@@ -269,13 +265,13 @@ function PitchView({
           import("../goal3d/kit-ready"),
           cpu ? import("../goal3d/software-look") : undefined,
         ]);
-      if (closed || failed) return;
+      if (!attempt.active()) return;
       const [assets] = await Promise.all([
         loadGoalAssets(),
         prepareKits([kits.home, kits.away], lowPower),
       ]);
-      if (closed || failed) return;
-      if (cpu && !assets.player) return fail();
+      if (!attempt.active()) return;
+      if (cpu && !assets.player) return attempt.fail();
       const view = createGoalScene(
         el,
         {
@@ -283,6 +279,8 @@ function PitchView({
           teamNames: { home: homeName, away: awayName },
           lineup: currentLineup.current ?? undefined,
           lowPower,
+          compatibility: recovery,
+          onShaderFailure: attempt.fail,
           continuous: true,
           atmosphere,
           mascots,
@@ -293,20 +291,19 @@ function PitchView({
         assets,
         ...(software ? ([software.softwareLook] as const) : []),
       );
+      if (!attempt.active()) return view.dispose();
       attach(view, !!assets.player);
     }
-    void open().catch(fail);
     return () => {
-      closed = true;
-      window.clearTimeout(timer);
-      el.removeEventListener("webglcontextlost", fail);
+      attemptRef.current = null;
+      attempt.stop();
       unwatch?.();
       scene.current?.dispose();
       mounted.current = null;
       scene.current = null;
       last.current = null;
     };
-  }, [kits, onFail, homeName, awayName, atmosphere, mascots, cpu]);
+  }, [kits, onFail, homeName, awayName, atmosphere, mascots, backend, cpu, recovery]);
   const [sizeVersion, redraw] = useState(0);
   useLayoutEffect(() => {
     if (!scene.current || !ready || screening || canvas.current !== mounted.current) return;
@@ -330,14 +327,13 @@ function PitchView({
       scene.current.render(state);
       last.current = { mode, t, swapped };
     } catch {
-      if (cpu) onFail();
-      else setCpu(true);
+      attemptRef.current?.fail();
     }
   }, [
     ready,
     screening,
     sizeVersion,
-    cpu,
+    backend,
     interview,
     events,
     frames,
@@ -352,7 +348,6 @@ function PitchView({
     sentOff,
     cheerT,
     cheerSide,
-    onFail,
     motion,
     replaying,
   ]);
@@ -365,7 +360,7 @@ function PitchView({
   return (
     <div className="@container/pitch relative aspect-video w-full overflow-hidden rounded-lg bg-[#07131e] text-white match-wide:absolute match-wide:inset-0 match-wide:h-full">
       <canvas
-        key={cpu ? "cpu" : "webgl"}
+        key={backend}
         ref={canvas}
         aria-label={cpu ? "3D maç sahası · İşlemci" : "3D maç sahası"}
         className="block size-full"
@@ -375,13 +370,18 @@ function PitchView({
           if (slot) selectPlayer(slot);
         }}
       />
+      {recovery && ready && !screening && (
+        <span className="pointer-events-none absolute bottom-12 left-2 z-10 rounded-lg bg-slate-950/85 px-2 py-1 text-xs text-white">
+          WebGL 2 · Hafif
+        </span>
+      )}
       {cpu && ready && !screening && (
         <button
           type="button"
           className="absolute bottom-12 left-2 z-10 rounded-lg bg-slate-950/85 px-2 py-2 text-xs font-semibold text-white"
-          onClick={() => setCpu(false)}
+          onClick={() => setBackend("recovery")}
         >
-          3D · İşlemci · WebGL dene
+          3D · İşlemci · Hafif WebGL dene
         </button>
       )}
       {!ready && (
@@ -391,7 +391,11 @@ function PitchView({
             role="status"
             className="pointer-events-none absolute top-2 rounded-md bg-slate-950/90 px-3 py-1 text-xs text-cyan-200"
           >
-            {cpu ? "3D saha işlemcide hazırlanıyor…" : "3D saha hazırlanıyor…"}
+            {cpu
+              ? "3D saha işlemcide hazırlanıyor…"
+              : recovery
+                ? "Hafif WebGL açılıyor…"
+                : "3D saha hazırlanıyor…"}
           </span>
         </div>
       )}

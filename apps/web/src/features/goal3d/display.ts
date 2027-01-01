@@ -56,3 +56,6 @@ export function watchMatchSize(element: HTMLElement, resize: () => void) {
   window.addEventListener("resize", resize);
   return () => window.removeEventListener("resize", resize);
 }
+
+/** Hafif gölgelendirici seçimi yalnızca kurtarılan WebGL sahnesini etkiler. */
+export const compatibilityRenderers = new WeakSet<object>();

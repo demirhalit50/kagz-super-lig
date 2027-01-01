@@ -1,3 +1,4 @@
+import { compatibilityRenderers } from "./display";
 import { applyFace, blendNeck, expression, faceMaterial, faceUniforms } from "./face";
 import { matchHeads, necks } from "./software-face";
 import { FACE_OFFSET_Y, farHead, headLibrary, headTexture } from "./head-bake";
@@ -707,7 +708,7 @@ export function dressPlayer(
     }
     mat.color.set(0xffffff);
     mat.roughness = part === 1 ? 0.32 : 0.82;
-    mat.onBeforeCompile = (s) => {
+    mat.onBeforeCompile = (s, renderer) => {
       Object.assign(s.uniforms, profile, {
         uKit: { value: bind },
         uInverseKit: { value: inverse },
@@ -764,6 +765,22 @@ export function dressPlayer(
       transformed=(uInverseKit*vec4(tailored,1.)).xyz;
     `,
           );
+      // D3D11 kurtarmasında normal kabartması, boyun karışımı ve kumaş parlamasını atla.
+      // Forma deseni, arma ve oyuncu kimliği aynı kalır.
+      if (compatibilityRenderers.has(renderer)) {
+        s.fragmentShader =
+          KIT_GLSL +
+          s.fragmentShader
+            .replace(
+              "#include <color_fragment>",
+              "#include <color_fragment>\ndiffuseColor.rgb=shirtPrint(outfit(vKitPos),vKitPos);",
+            )
+            .replace(
+              "#include <lights_physical_fragment>",
+              "#include <lights_physical_fragment>\n#ifdef USE_SHEEN\nmaterial.sheenColor=vec3(0.);\n#endif",
+            );
+        return;
+      }
       s.fragmentShader =
         KIT_GLSL +
         s.fragmentShader
