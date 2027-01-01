@@ -23,7 +23,7 @@ export function BroadcastDesk({
 }) {
   const [mode, setMode] = useState<"analysis" | keyof CoachPanels | null>(null);
   const id = useId();
-  const trigger = useRef<HTMLButtonElement | null>(null);
+  const tv = useRef<HTMLButtonElement | null>(null);
   const buttons: Tool[] = [
     ...items.map((item) => ({
       ...item,
@@ -52,7 +52,7 @@ export function BroadcastDesk({
   const active = buttons.find((b) => b.id === (mode === "analysis" ? panel : mode));
   function close() {
     setMode(null);
-    trigger.current?.focus();
+    tv.current?.focus();
   }
   return (
     <div
@@ -65,11 +65,15 @@ export function BroadcastDesk({
         }
       }}
     >
-      <div className="relative flex min-h-0 flex-col gap-2 match-wide:flex-1 match-wide:flex-row">
+      <div
+        role="tabpanel"
+        id={id}
+        aria-label={active?.label ?? "Yayın"}
+        className="relative flex min-h-0 flex-col gap-2 match-wide:flex-1 match-wide:flex-row"
+      >
         {pitch}
         {active && (
           <aside
-            id={id}
             aria-label={active.label}
             className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-white/10 bg-surface shadow-xl match-wide:@max-[60rem]:absolute match-wide:@max-[60rem]:inset-y-0 match-wide:@max-[60rem]:right-0 match-wide:@max-[60rem]:z-20 match-wide:@max-[60rem]:w-[min(90%,22rem)] @[60rem]:w-[clamp(20rem,29%,24rem)]"
           >
@@ -103,7 +107,27 @@ export function BroadcastDesk({
         {tools}
       </div>
       <div
-        role="group"
+        role="tablist"
+        onKeyDown={(event) => {
+          const keys = ["ArrowLeft", "ArrowRight", "Home", "End"];
+          if (!keys.includes(event.key)) return;
+          const tabs = Array.from(
+            event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'),
+          );
+          const index = tabs.findIndex((tab) => tab === event.target);
+          if (index < 0) return;
+          event.preventDefault();
+          const next =
+            event.key === "Home"
+              ? 0
+              : event.key === "End"
+                ? tabs.length - 1
+                : (index + (event.key === "ArrowLeft" ? -1 : 1) + tabs.length) % tabs.length;
+          if (index !== next) {
+            tabs[next]?.focus();
+            tabs[next]?.click();
+          }
+        }}
         aria-label="Maç görünümü"
         className="flex shrink-0 gap-1 overflow-x-auto rounded-xl border border-white/10 bg-slate-950 p-1 text-xs font-semibold text-slate-200"
       >
@@ -114,11 +138,13 @@ export function BroadcastDesk({
               <button
                 key={key}
                 type="button"
-                aria-pressed={selected}
-                aria-controls={active && selected ? id : undefined}
-                className="inline-flex min-h-11 grow shrink-0 items-center justify-center gap-1.5 rounded-lg px-1.5 @[58rem]:px-3 hover:bg-white/10 aria-pressed:bg-teal-200 aria-pressed:text-slate-950"
-                onClick={(event) => {
-                  trigger.current = event.currentTarget;
+                ref={key === "tv" ? tv : undefined}
+                role="tab"
+                tabIndex={selected ? 0 : -1}
+                aria-selected={selected}
+                aria-controls={id}
+                className="inline-flex min-h-11 grow shrink-0 items-center justify-center gap-1.5 rounded-lg px-1.5 @[58rem]:px-3 hover:bg-white/10 aria-selected:bg-teal-200 aria-selected:text-slate-950"
+                onClick={() => {
                   if (selected) setMode(null);
                   else select();
                 }}
