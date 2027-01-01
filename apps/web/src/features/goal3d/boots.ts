@@ -1,20 +1,19 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
-// Her saha yuvasına farklı ana renk, panel ve taban. Oyuncunun kimliği
-// çizgi ailesini ve bağcık rengini belirler. Sağ ve sol tek bir takım.
+// İlk kurulumda saha yuvasını kullan. Kimlik geldiğinde iki ayak da oyuncuyu izler.
 const palettes = [
-  [0xff5059, 0x36194e, 0xffdf51],
-  [0x16f2be, 0x132547, 0xedff68],
-  [0x73cdff, 0x212a6b, 0xff7994],
-  [0xff7529, 0xfffbd9, 0x851841],
-  [0xd2ff24, 0x162838, 0x19c9ae],
-  [0xd99bff, 0x42158c, 0xffffff],
-  [0xff347d, 0x331e67, 0x8dffeb],
-  [0xfaf8eb, 0xfb3e28, 0x203469],
-  [0x186dff, 0xbfff00, 0xc0edff],
-  [0xf8cd59, 0x322a35, 0xfffcde],
-  [0x062b47, 0x18ffe0, 0xff4d9c],
+  [0x171a20, 0xeee8d9, 0x9c8157],
+  [0xf2f0e9, 0x1b293a, 0xbb4939],
+  [0x122339, 0xadbaca, 0xed8732],
+  [0x781f30, 0xede8d4, 0x24212a],
+  [0x28312d, 0xc8d7b7, 0xabca61],
+  [0xe1d6bb, 0x493a2f, 0xb6864c],
+  [0x292730, 0xb49d74, 0xeee6d9],
+  [0xe5e8ec, 0x263c68, 0x577091],
+  [0x172329, 0x61bab0, 0xa4a9a6],
+  [0x2c2833, 0xf2f0e8, 0xbc3742],
+  [0xeeeeea, 0x25282a, 0xc6a668],
   [0x9bff79, 0x103362, 0xedefff],
   [0x9c54ff, 0xffeffb, 0x21ebff],
   [0xffcf00, 0xeb294f, 0x341243],
@@ -32,12 +31,23 @@ export function bootFinish(slot: number, plain?: number) {
   const [base, accent, trim] =
     plain === undefined ? palettes[slot % palettes.length]! : [plain, plain, plain];
   const primary = new THREE.Color(base),
+    panel = new THREE.Color(accent),
+    sole = new THREE.Color(trim),
     pattern = { value: 0 };
-  const material = new THREE.MeshStandardMaterial({ roughness: 0.39, metalness: 0.08 });
+  function setPlayer(seed: number) {
+    if (plain !== undefined) return;
+    const index = Math.floor(seed * 997) % palettes.length;
+    const [upper, side, bottom] = palettes[index]!;
+    primary.setHex(upper);
+    panel.setHex(side);
+    sole.setHex(bottom);
+    pattern.value = Math.floor(seed) % 4;
+  }
+  const material = new THREE.MeshStandardMaterial({ roughness: 0.48, metalness: 0.02 });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uBase = { value: primary };
-    shader.uniforms.uAccent = { value: new THREE.Color(accent) };
-    shader.uniforms.uTrim = { value: new THREE.Color(trim) };
+    shader.uniforms.uAccent = { value: panel };
+    shader.uniforms.uTrim = { value: sole };
     shader.uniforms.uCut = pattern;
     shader.vertexShader =
       "attribute vec3 panel; varying vec3 vPanel;\n" +
@@ -80,8 +90,13 @@ export function bootFinish(slot: number, plain?: number) {
         part<1.5 ? upper() : part<2.5 ? mix(uTrim,vec3(.94),.5) : (uCut<2.?uTrim:uAccent);
     `,
       );
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <roughnessmap_fragment>",
+      `#include <roughnessmap_fragment>
+      roughnessFactor=vPanel.z<.5?.64:vPanel.z<1.5?.43:vPanel.z<2.5?.82:.36;`,
+    );
   };
-  return { material, primary, pattern };
+  return { material, primary, pattern, setPlayer };
 }
 
 // Kramponun topuktan buruna kesitleri (mm): yer, yarı en, yükseklik. 43 numara, dar kalıp:

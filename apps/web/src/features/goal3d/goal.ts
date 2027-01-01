@@ -406,6 +406,14 @@ export function goalMesh(x: number, low = false) {
     // Yayında direk çimden ve tribünden net ayrılsın: alttan ve arkadan da çim ışığı alır.
     emissive: 0x2e3234,
   });
+  // Boyanın kirli ve çizilmiş kısımları temiz yüzey gibi parlamaz.
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <roughnessmap_fragment>",
+      `#include <roughnessmap_fragment>
+      roughnessFactor+=.38*(1.-smoothstep(.45,.94,diffuseColor.g));`,
+    );
+  };
   const frame = new THREE.Mesh(frameGeometry(low), material);
   frame.name = "goal-frame";
   const { geometry: yardParts, stays } = yardGeometry(low);

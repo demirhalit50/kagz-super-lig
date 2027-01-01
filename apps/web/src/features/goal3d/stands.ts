@@ -342,7 +342,7 @@ export function buildStands(
         child ? 0.62 + 0.14 * hash(i, seed, 4) : tall,
         child ? 0.74 : width,
       );
-      m.compose(new THREE.Vector3(s.x, s.y, s.z), q, size);
+      m.compose(local.set(s.x, s.y, s.z), q, size);
       mesh.setMatrixAt(i, m);
       // Taraftarların çoğu ana renkte, bir kısmı ikinci renkte.
       const pair = colors[s.fan];
@@ -350,10 +350,11 @@ export function buildStands(
       if (s.shirt) tint.set(s.shirt);
       else if (roll < 0.88) tint.copy(pair[roll < 0.63 ? 0 : 1]!);
       else tint.setHex(neutral[seed % neutral.length]!);
-      mesh.setColorAt(
-        i,
-        tint.multiplyScalar((s.shirt ? 0.83 : 0.53) + hash(i, seed, 7) * (s.shirt ? 0.17 : 0.43)),
-      );
+      // Arka sıralar gölgede. Koreografi renklerini değiştirme.
+      const shade = 1 - 0.24 * THREE.MathUtils.smoothstep(s.y, 2, 12);
+      const light = hash(i, seed, 7);
+      const gain = s.shirt ? 0.83 + light * 0.17 : shade * (0.53 + light * 0.43);
+      mesh.setColorAt(i, tint.multiplyScalar(gain));
     });
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;

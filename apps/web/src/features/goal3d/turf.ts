@@ -191,6 +191,8 @@ export function turfWear(x: number, z: number): number {
   const az = Math.abs(z);
   const bell = (d: number, w: number) => Math.exp(-(d / w) * (d / w));
   const mouth = 0.66 * bell(gx - 1.4, 1.5) * bell(z, 3.2) + 0.34 * bell(gx - 4.6, 3) * bell(z, 6.5);
+  // Kalecinin yan adımlarında aşınan iki itiş bölgesi. Sadece kale önünde hesapla.
+  const plants = gx < 4 && az < 4 ? 0.31 * bell(gx - 0.8, 0.54) * bell(az - 1.2, 0.77) : 0;
   const spot = 0.62 * bell(Math.hypot(gx - 11, z), 0.7);
   const centre = 0.5 * bell(Math.hypot(x, z), 1.3) + 0.2 * bell(Math.hypot(x, z), 8);
   // Yan hakemler (assistants.ts): üst çizgide sağ yarı, altta sol yarı.
@@ -198,7 +200,7 @@ export function turfWear(x: number, z: number): number {
   const line = flank * bell(az - (HALF_W + 1.25), 0.42) * smooth(-1, 4, Math.abs(x));
   const corner = 0.4 * bell(Math.hypot(gx - 0.2, HALF_W - az), 1.2);
   const middle = 0.16 * bell(z, 15) * bell(x, 42);
-  return Math.min(1, mouth + spot + centre + line + corner + middle);
+  return Math.min(1, mouth + plants + spot + centre + line + corner + middle);
 }
 
 /** Saha haritası: R ton (koyu gür → açık), G yıpranma, B kuru yama. */
@@ -516,7 +518,9 @@ const SHADOW_FLOOR = "mix(.86,.66,uNight)";
 const SHADOW_DEPTH = /* glsl */ `
   #include <lights_fragment_end>
   reflectedLight.directDiffuse*=turfSeen;
-  reflectedLight.indirectDiffuse*=turfSeen;
+  // Gölgede gökyüzünden gelen dolgu ışığı gündüz biraz daha soğuk.
+  vec3 skyFill=mix(vec3(.91,.99,1.12),vec3(1.),uNight);
+  reflectedLight.indirectDiffuse*=turfSeen*mix(skyFill,vec3(1.),turfSeen);
 `;
 
 /**

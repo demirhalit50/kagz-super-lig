@@ -43,7 +43,7 @@ const PAINT = `
   float px=max(length(fwidth(vBall)),.0008);
   float taper=1.-seam.y*seam.y;
   // Kıvrımın bir yanında kalın şerit, içinde ince parlak çizgi.
-  float band=taper*(.018+.32*smoothstep(.62,-.4,seam.y));
+  float band=taper*(.018+.32*(1.-smoothstep(-.4,.62,seam.y)));
   float d=seam.x;
   float inside=1.-smoothstep(band-px,band+px,d);
   float line=smoothstep(-px,px,d-band-.028)*(1.-smoothstep(-px,px,d-band-.028-.034*taper));
@@ -64,10 +64,10 @@ const PAINT = `
 const RELIEF = `
 {
   vec3 p=normalize(vBall),across;
-  vec3 seam=seamAt(p,across);
   float px=length(fwidth(vBall));
   float near=1.-smoothstep(.006,.035,px);
   if(near>0.){
+    vec3 seam=seamAt(p,across);
     // Dikişte panel kenarı içe kıvrılır; yüzeyde küçük pütür var.
     vec3 dir=normalize(across-p*dot(across,p));
     float e=(seam.x+.004)/.024;
@@ -114,7 +114,7 @@ export function ballSkin() {
       .replace("#include <color_fragment>", PAINT)
       .replace(
         "#include <roughnessmap_fragment>",
-        "float roughnessFactor=mix(roughness,.13,uBallWet);",
+        "float roughnessFactor=mix(roughness,.24,uBallWet);",
       )
       .replace("#include <normal_fragment_maps>", RELIEF.replace("ballNormal", "normalMatrix"));
   };
