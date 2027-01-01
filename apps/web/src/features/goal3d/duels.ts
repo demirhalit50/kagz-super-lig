@@ -14,6 +14,7 @@ import { ACTION_LEAD, alignActions, toWorld, type ClipAction } from "./clip";
 import { passLane, recordedCrossing } from "./ground-pass";
 import { carryHandoff, firstTouch, meetStep, type TouchKind } from "./first-touch";
 import { planPasses } from "./pass-kinds";
+import type { Skill } from "./weave";
 import { shotSeed } from "./shot-kinds";
 import { spacePlayers, type Movement } from "./spacing";
 
@@ -43,6 +44,8 @@ type Contact = {
   settle?: number;
   /** İkilinin buluştuğu sahne (encounter.ts): temas anı ve türü oradan gelir. */
   scene?: Encounter;
+  /** Sürerken yapılan hamle (weave.ts). */
+  skill?: Skill;
 };
 export interface DuelCue {
   high?: "chest" | "thigh";
@@ -461,6 +464,19 @@ export function planDuels(
       scene,
     });
   }
+  // Sürerken yapılan yön değiştirmeler: topu çeken ayak ve gövde aynı ana bağlanır.
+  for (const m of trackOf(frames, interval).weaves?.moves ?? []) {
+    if (m.t < start - 1 || m.t > end + 2) continue;
+    result.push({
+      kind: "cut",
+      at: m.t,
+      until: m.t + 0.95,
+      player: m.who,
+      facing: [m.dirX, m.dirY],
+      foot: m.foot,
+      skill: m.skill,
+    });
+  }
   return result;
 }
 
@@ -607,6 +623,7 @@ export function groundPlay(
     settle = Infinity,
     bring,
     scene,
+    skill,
   } of contacts) {
     const dt = t - at;
     if (bring && dt < 0) {
@@ -633,7 +650,7 @@ export function groundPlay(
     }
     if (
       (!low && !(slide && dt >= 0)) ||
-      dt < (kind === "poke" ? -1.45 : scene ? -0.65 : -0.35) ||
+      dt < (kind === "poke" ? -1.45 : scene || skill ? -0.65 : -0.35) ||
       t >= until
     )
       continue;
@@ -705,7 +722,18 @@ export function groundPlay(
         pose(foe, kind, swing(u, -0.26, -0.03, 0.5, 0.85), leg, front);
       }
     }
-    if (w > 0 && !slide && !(scene?.style === "scissors" && dt < 0))
+    if (skill === "scissors")
+      pose(player, "scissors", touch * swing(dt, -0.62, -0.46, -0.1, 0), -foot, dir);
+    if (skill === "stop" && dt < 0.3) {
+      pose(player, "control", touch * swing(dt, -0.42, -0.24, 0.08, 0.26), foot, dir);
+      const cue = cues[player.side][player.slot];
+      if (cue?.kind === "control")
+        Object.assign(cue, { trap: true, how: "sole", elapsed: dt + 0.12 });
+    } else if (
+      w > 0 &&
+      !slide &&
+      !((scene?.style === "scissors" || skill === "scissors") && dt < 0)
+    )
       pose(player, kind, w, foot, dir);
     if (slide) {
       // Top uzaklaşsa bile kayış ve toparlanma hareketi tamamlanır.
@@ -772,7 +800,9 @@ export function groundPlay(
         : kind === "cut"
           ? 4.6 + 2 * ease(0, 0.28, dt)
           : 5.5 + 1.6 * ease(0, 0.17, dt);
-    const offset = foot * (kind === "cut" ? -3.65 + 9.3 * ease(-0.055, 0.215, dt) : 1.6);
+    const offset =
+      foot *
+      (skill === "stop" ? 1.2 : kind === "cut" ? -3.65 + 9.3 * ease(-0.055, 0.215, dt) : 1.6);
     const goal: Point = [
       base[0] + dir[0] * reach + dir[1] * offset,
       base[1] + dir[1] * reach - dir[0] * offset,
