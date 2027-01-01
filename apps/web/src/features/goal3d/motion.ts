@@ -8,6 +8,7 @@ import { careActions } from "./care";
 import { finaleActions } from "./finale";
 import { partyActions } from "./party";
 import { playFrame, trackOf, type PlayFrame } from "./play-track";
+import { completeKicks } from "./reach";
 import { overWall, wallActions } from "./wall";
 import { ACTION_LEAD, ballHeight, clipActions, shotFlights } from "./clip";
 
@@ -31,7 +32,13 @@ export function motionWindow(
     interval,
     start,
     end,
-    clipActions(events, initial, { start, end }),
+    completeKicks(
+      clipActions(events, initial, { start, end }),
+      trackOf(frames, interval).legs,
+      (t) => playFrame(frames, t, interval)!,
+      start,
+      end,
+    ),
     true,
   );
   const { parties, walls, cares, finale, stage } = trackOf(frames, interval);

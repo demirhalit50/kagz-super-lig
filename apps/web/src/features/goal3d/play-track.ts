@@ -31,6 +31,8 @@ import {
 } from "./staging";
 import { applyEncounters, planEncounters, type Encounter } from "./encounter";
 import { applySpills, type Spill } from "./spill";
+import { applyWeaves, planWeaves, type Weaves } from "./weave";
+import { applyReaches, planReaches, type Reach } from "./reach";
 import { applyShades, planOnside, type Shade } from "./onside";
 
 /**
@@ -112,6 +114,10 @@ export interface Track {
   shades: Shade[];
   /** Kaleciden seken toplar ve kademe (spill.ts). */
   spills: Spill[];
+  /** Topa dokunması gereken oyuncunun eksik koşuları (reach.ts). */
+  reaches: Reach[];
+  /** Sürerken yön değiştirme ve omuz mücadelesi (weave.ts). */
+  weaves?: Weaves;
 }
 /** Kayıtta topun uzağında kalan vuranın topa ulaşması için yolundan sapması. */
 export interface Lunge {
@@ -348,6 +354,7 @@ export function trackOf(frames: PositionFrame[], interval: number): Track {
     encounters: [],
     shades: [],
     spills: [],
+    reaches: [],
   };
   let i = 0;
   while (i < n) {
@@ -446,6 +453,28 @@ export function trackOf(frames: PositionFrame[], interval: number): Track {
     playFrame(frames, t, interval)!,
   );
   planOnside(track, events, lineups, (t) => playFrame(frames, t, interval)!);
+  if (lineups) {
+    const at = (t: number) => playFrame(frames, t, interval)!;
+    const busy = ({ side, slot }: Who, from: number, to: number) =>
+      // Şut öncesi kesme ve pas koridoru sahneleri ikilinin yerini kendileri kurar.
+      track.cuts?.some((c) => c.start < to && c.end > from) ||
+      track.lanes?.some((l) => l.start < to && l.hit + 1.65 > from) ||
+      track.holds.some(
+        (h) => h.side === side && h.slot === slot && h.start < to && h.until > from,
+      ) ||
+      track.throws.some(
+        (s) => s.side === side && s.slot === slot && s.start < to && s.end > from,
+      ) ||
+      (!slot &&
+        events.some(
+          (e) => e.type === "shot" && e.side !== side && e.t < to + 0.5 && e.t + 2.2 > from,
+        ));
+    track.weaves = planWeaves(track, interval, at, busy);
+    // Her şey yerleştikten sonra topun başında kimse kalmayan anlar tamamlanır.
+    planReaches(track.legs, track.reaches, at, (n - 1) * interval, busy, (t) =>
+      track.throws.some((s) => t > s.dead && t < s.land - 0.05),
+    );
+  }
   return track;
 }
 
@@ -490,6 +519,7 @@ function append(track: Track, frames: PositionFrame[], interval: number, from: n
       encounters: [],
       shades: [],
       spills: [],
+      reaches: [],
     };
     flights(own, frames, interval, from, to);
     part = {
@@ -970,6 +1000,7 @@ export function playFrame(frames: PositionFrame[], t: number, interval = 0.5): P
   // Düdükte saha hareketlerini dondur, maç sonu sahnesini onların üstünde oynat.
   const finished = track.finale && clock > track.finale.t;
   applyEncounters(ongoing(track.encounters, t), out, t);
+  if (track.weaves) applyWeaves(track.weaves, out, t);
   applyShades(track.shades, out, t);
   // Önceki mücadelenin toparlanma adımı yeni faul temasını yerinden oynatmasın.
   if (!finished) applyHolds(holds, out, clock, f);
@@ -983,6 +1014,7 @@ export function playFrame(frames: PositionFrame[], t: number, interval = 0.5): P
       if (t > l.start && t < l.hit + 1.65)
         applyLane(l, out, t, interpolateFrame(frames, t, interval)!);
   if (!finished) track.stage?.apply(out, t);
+  if (!finished) applyReaches(track.reaches, out, t);
   if (finished) applyHolds(holds, out, clock, f);
   return out;
 }
