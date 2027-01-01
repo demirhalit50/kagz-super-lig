@@ -7,6 +7,7 @@ import {
   type Side,
 } from "@kagz/shared";
 import { interpolateFrame, lineupsAt } from "../match/replay";
+import { keeperStep } from "./keeper-angle";
 import type { Leg, Lunge } from "./play-track";
 import { canSpill, planSpill, spillChance, type Spill } from "./spill";
 
@@ -58,6 +59,8 @@ export interface Hold extends Spot {
   /** Düşerken koştuğu yönde biraz kayar. */
   slideX: number;
   slideY: number;
+  /** Kaleci: şut yoldayken yan adımlarla gittiği süre (sn). */
+  glide?: number;
 }
 export interface FoulScene {
   /** Temas anı ve yeri. */
@@ -226,7 +229,11 @@ export function shotScenes(
   events: readonly MatchEvent[],
   legs: Leg[],
   lunges: readonly Lunge[] = [],
-): { holds: Hold[]; grips: Grip[]; spills: Spill[] } {
+  /** Kalecinin açıya göre durmasının o anki ağırlığı; duran topta 0. */
+  angle: (t: number) => number = () => 1,
+): { holds: Hold[]; grips: Grip[]; spills: Spill[]; bare: number[] } {
+  /** Sahnesi kurulamayan kurtarış ve goller: kaleci orada kayıttaki yerindedir. */
+  const bare: number[] = [];
   const spills: Spill[] = [];
   const holds: Hold[] = [];
   const grips: Grip[] = [];
@@ -234,6 +241,11 @@ export function shotScenes(
   events.forEach((shot, i) => {
     const result = events[i + 1];
     if (shot.type !== "shot" || !shot.side || !result) return;
+    if (result.type === "miss" || result.type === "block") {
+      const hold = watchShot(frames, interval, shot, legs, angle);
+      if (hold) holds.push(hold);
+      return;
+    }
     if (result.type !== "save" && result.type !== "goal") return;
     while (index < legs.length && legs[index]!.b.t < shot.t - 0.6) index++;
     const right = shot.side === "home";
@@ -248,14 +260,28 @@ export function shotScenes(
       if (toward > 20 && Math.abs(line - b.x) < 75) break;
     }
     const leg = legs[k];
-    if (!leg || leg.a.t > result.t + 2.5) return;
+    if (!leg || leg.a.t > result.t + 2.5) {
+      bare.push(result.t);
+      return;
+    }
     const { a, b } = leg;
     const end = (frames.length - 1) * interval;
     const start = interpolateFrame(frames, Math.min(end, a.t + 0.05), interval)!;
-    const kx = start[side][0]!;
-    const ky = start[side][1]!;
     const mid = PITCH_WIDTH / 2;
     const seconds = Math.max(0.15, leg.travel);
+    // Vuruş anında açının ortasındadır; uzun süren şutta uzanmadan önce yan adımlarla yaklaşır.
+    const ease = angle(a.t);
+    const [sx, sy] = keeperStep({ ...start, ball: [a.x, a.y] }, side);
+    const dx = ease * sx;
+    const dy = ease * sy;
+    const setY = start[side][1]! + dy;
+    const glide = result.type === "save" && ease > 0.5 ? clamp(seconds - 0.85, 0, 1) : 0;
+    const drift = glide > 0.25 ? clamp((b.y - setY) * 0.55, -13 * glide, 13 * glide) : 0;
+    // Direğe kadar yürümez: son uzanışa yer kalır.
+    const kx = start[side][0]! + dx;
+    const ky = drift
+      ? clamp(setY + drift, Math.min(setY, mid - 17), Math.max(setY, mid + 17))
+      : setY;
     // Aynı şut her izleyişte aynı köşeye gider.
     const roll = ((shot.seq * 7919) % 101) / 100;
     const through = b.x - a.x;
@@ -267,7 +293,10 @@ export function shotScenes(
     let loose = false;
     let spill: Spill | undefined;
     if (result.type === "goal") {
-      if (Math.abs(b.x - line) > 60) return;
+      if (Math.abs(b.x - line) > 60) {
+        bare.push(result.t);
+        return;
+      }
       const need = seconds > 0.3 ? 11 + 5 * roll : 8.5;
       if (Math.abs(lateral) < need) {
         // Topun kaleciyi geçeceği yan: kayıttaki yan, orada yer yoksa öteki.
@@ -391,19 +420,97 @@ export function shotScenes(
     holds.push({
       side,
       slot: 0,
-      start: a.t - 0.5,
-      from: a.t,
+      start: a.t - SET_EARLY,
+      from: a.t - SET,
       until: reached + rest,
       end: reached + rest + 1.6,
       x: kx,
-      y: ky,
-      dx: 0,
-      dy: 0,
+      y: setY,
+      dx,
+      dy,
       slideX: 0,
-      slideY: 0,
+      slideY: ky - setY,
+      glide: glide || undefined,
     });
   });
-  return { holds, grips, spills };
+  return { holds, grips, spills, bare };
+}
+
+/**
+ * Gol olan top kalecinin içinden geçmesin: bütün sahneler yerleştikten sonra geçiş ölçülür, çok
+ * yakınsa kaleci o yana doğru değil, öteki yana biraz açılmış durur.
+ */
+export function clearGoals(
+  holds: readonly Hold[],
+  events: readonly MatchEvent[],
+  at: (t: number) => PositionFrame,
+) {
+  for (const h of holds) {
+    if (h.slot || h.glide) continue;
+    if (
+      !events.some((e) => e.type === "goal" && e.side !== h.side && e.t > h.from && e.t < h.until)
+    )
+      continue;
+    const right = h.side === "away";
+    for (let t = h.from + SET; t < h.until; t += 0.02) {
+      const f = at(t);
+      const x = f[h.side][0]! + (right ? -5 : 5);
+      if (right ? f.ball[0] < x : f.ball[0] > x) continue;
+      const gap = f.ball[1] - f[h.side][1]!;
+      const lack = 9 - Math.abs(gap);
+      if (lack > 0) {
+        const move = -(Math.sign(gap) || 1) * lack;
+        h.y += move;
+        h.dy += move;
+      }
+      break;
+    }
+  }
+}
+
+/** Kaleci vuruştan önce bu kadar erken yerine geçmeye başlar ve bu kadar önce durup yüklenir (sn). */
+const SET_EARLY = 1.3;
+const SET = 0.25;
+
+/** Auta giden ya da bloklanan şutta kaleci yerini alır, topun gittiği yana kayar ve onu izler. */
+function watchShot(
+  frames: PositionFrame[],
+  interval: number,
+  shot: MatchEvent,
+  legs: readonly Leg[],
+  angle: (t: number) => number,
+): Hold | undefined {
+  const right = shot.side === "home";
+  const side: Side = right ? "away" : "home";
+  const leg = legs.find(
+    ({ a, b, fetch }) =>
+      !fetch && a.t >= shot.t - 0.6 && a.t < shot.t + 1.5 && (right ? b.x - a.x : a.x - b.x) > 20,
+  );
+  if (!leg) return;
+  const { a, b } = leg;
+  const ease = angle(a.t);
+  const f = interpolateFrame(frames, Math.min((frames.length - 1) * interval, a.t), interval)!;
+  const distance = Math.hypot((right ? PITCH_LENGTH : 0) - a.x, a.y - PITCH_WIDTH / 2);
+  if (ease < 0.9 || distance > 380) return;
+  const [dx, dy] = keeperStep({ ...f, ball: [a.x, a.y] }, side);
+  const y = f[side][1]! + dy;
+  const glide = clamp(leg.travel - 0.3, 0.4, 1.2);
+  const reached = a.t + leg.travel;
+  return {
+    side,
+    slot: 0,
+    start: a.t - SET_EARLY,
+    from: a.t - SET,
+    until: reached + 0.5,
+    end: reached + 2.3,
+    x: f[side][0]! + dx,
+    y,
+    dx,
+    dy,
+    slideX: 0,
+    slideY: clamp(y + clamp(0.5 * (b.y - y), -15 * glide, 15 * glide), 307, 373) - y,
+    glide,
+  };
 }
 
 /** Büyük fırsatı kaçıran oyuncu birkaç saniye olduğu yerde kalır (elleri başında, intent.ts). */
@@ -485,7 +592,9 @@ export function applyHolds(
       continue;
     }
     const w = 1 - smooth(h.until, h.end, t);
-    const slide = 1 - (1 - clamp((t - h.from) / 0.9, 0, 1)) ** 2;
+    const slide = h.glide
+      ? smooth(h.from + 0.16, h.from + 0.16 + h.glide, t)
+      : 1 - (1 - clamp((t - h.from) / 0.9, 0, 1)) ** 2;
     team[j] = x + w * (h.x + slide * h.slideX - x);
     team[j + 1] = y + w * (h.y + slide * h.slideY - y);
   }

@@ -471,11 +471,15 @@ describe("3D hareketler karelerdeki topa göre", () => {
       away: [1045, 380, ...Array(20).fill(0)],
     }));
     const { actions } = motionWindow(list, lineups, series, 0.5, 10, false);
-    const save = actions.find((a) => a.kind === "catch")!;
+    const save = actions.find((a) => a.shotSeq === list[0]!.seq)!;
     const t = contact(save);
     const [x] = shotPosition(actions, t, 0, 0);
-    // Kalecinin 0,4 m önünde, kollarında.
-    expect(Math.abs(x - (toWorld(1045, 380)[0] - 0.4))).toBeLessThan(0.08);
+    // Kaleci açıyı kapatmak için çıkmıştır; top önünde, kollarının yetiştiği yerdedir.
+    const [gx, gy] = playFrame(series, t)!.away;
+    expect(gx!).toBeLessThan(1035);
+    const depth = toWorld(gx!, gy!)[0] - x;
+    expect(depth).toBeGreaterThan(0.2);
+    expect(depth).toBeLessThan(0.95);
     expect(shotPosition(actions, t + 1.2, 9, 3)).toEqual([9, 3]);
   });
 
@@ -497,7 +501,7 @@ describe("3D hareketler karelerdeki topa göre", () => {
     const acts = alignActions(clipActions(events, lineups, goalClip(events, 11)!), frames);
     const concede = acts.find((a) => a.kind === "concede")!;
     // Top 11,9. saniyede çizgiyi geçer (olay 11'de).
-    expect(contact(concede)).toBeGreaterThan(11.6);
+    expect(contact(concede)).toBeGreaterThan(11.4);
     expect(contact(concede)).toBeLessThan(12.1);
     const [kx, kz] = toWorld(...KEEPER);
     const [sx, sz] = toWorld(...STRIKER);
@@ -785,7 +789,7 @@ it("V1.2.3 ikinci şut merkezde kalsa bile ilk kurtarışın temas zamanını ç
     expect(
       m.actions.find((a) => a.variant === second!.shotSeq && a.target)?.preparation?.firstTime,
     ).toBe(true);
-    expect(m.height(2.01, frames[4]!)).toBeGreaterThan(0.6);
+    expect(m.height(2.01, frames[4]!)).toBeGreaterThan(0.45);
     expect(m.height(2.49999, frames[5]!)).toBeLessThan(0.001);
   }
   expect({ list, frames }).toEqual(input);

@@ -1,3 +1,4 @@
+import type { KeeperSet } from "./keeper-set";
 import { followArc } from "./shot-kinds";
 import { cheerPose, type CheerPose } from "./cheer";
 import type { Signal } from "./intent";
@@ -210,6 +211,25 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
       );
       bend("lowerarm" + end, weight, 0.65 + 0.38 * high);
     }
+  }
+  /** Şuta hazır duruş (keeper-set.ts): alçak kalça, geniş ayaklar, eller dizlerin yanında açık. */
+  function braceKeeper({ weight, hop, load }: KeeperSet) {
+    const w = 0.92 * weight;
+    const deep = 0.12 * load - 1.6 * hop;
+    bend("spine_01", w, 0.5 + deep * 0.4);
+    bend("spine_02", w, 0.16);
+    bend("neck_01", w, -0.5);
+    for (const sign of [1, -1]) {
+      const end = sign === 1 ? "_l" : "_r";
+      bend("thigh" + end, w, -0.82 - deep, 0, -sign * 0.3);
+      bend("calf" + end, w, 1.3 + 1.7 * deep);
+      bend("foot" + end, w, -0.48 - 0.7 * deep, 0, sign * 0.24);
+      bend("upperarm" + end, w, -0.5, 0, -sign * 0.72);
+      bend("lowerarm" + end, w, 0.72);
+      bend("hand" + end, w, -0.3);
+    }
+    ground(true);
+    body.position.y += weight * hop;
   }
   const pelvisBone = root.getObjectByName("pelvis");
   const armGoal = new THREE.Vector3();
@@ -2324,6 +2344,7 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     cheer,
     holdShirt,
     setKeeper,
+    braceKeeper,
     detail(enabled: boolean) {
       detailed = enabled;
     },
