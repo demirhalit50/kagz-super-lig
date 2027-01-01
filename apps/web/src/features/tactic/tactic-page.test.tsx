@@ -45,7 +45,7 @@ function renderPage() {
 }
 
 describe("taktik ekranı", () => {
-  it("yerine kim: ilk 11'den biri seçilince adaylar listelenir, tek dokunuşla girer", async () => {
+  it("yerine kim: ilk 11'den biri seçilince adaylar önce kıyaslanır, onayla girer", async () => {
     renderPage();
     await screen.findByText(/Henüz kayıtlı taktiğin yok/);
     const slot = () => screen.getAllByRole("button", { name: /yuvası:/ })[6]!;
@@ -55,6 +55,7 @@ describe("taktik ekranı", () => {
     const first = within(list).getAllByRole("button")[0]!;
     const name = first.getAttribute("aria-label")!.split(" (")[0]!;
     fireEvent.click(first);
+    fireEvent.click(screen.getByRole("button", { name: "Yer değiştir" }));
 
     expect(slot().getAttribute("aria-label")).toContain(name);
     expect(screen.queryByRole("region", { name: "Yerine kim?" })).not.toBeInTheDocument();
@@ -83,7 +84,7 @@ describe("taktik ekranı", () => {
     // dışı şeritleri; özet, forma ve notlar en altta.
     const bench = screen.getByRole("region", { name: "Yedekler" });
     const reserves = screen.getByRole("region", { name: "Kadro dışı" });
-    const hint = screen.getByText(/^Değiştirmek için önce bir oyuncuya/);
+    const hint = screen.getByText(/^Karşılaştırmak için iki oyuncu seç/);
     expect(before(pitch, hint)).toBe(true);
     expect(before(hint, bench)).toBe(true);
     expect(before(bench, reserves)).toBe(true);
@@ -109,6 +110,8 @@ describe("taktik ekranı", () => {
     const bench = screen.getByRole("region", { name: "Yedekler" });
     fireEvent.click(within(bench).getAllByRole("button")[0]!);
     fireEvent.click(slot());
+    expect(who()).toBe(before);
+    fireEvent.click(screen.getByRole("button", { name: "Yer değiştir" }));
 
     const note = screen.getByRole("status", { name: "Oyuncu değişikliği" });
     expect(note).toHaveTextContent(/girdi, .+ çıktı/);
@@ -116,6 +119,30 @@ describe("taktik ekranı", () => {
     fireEvent.click(within(note).getByRole("button", { name: "Geri al" }));
     expect(who()).toBe(before);
     expect(screen.queryByText(/girdi, .+ çıktı/)).not.toBeInTheDocument();
+  });
+
+  it("iki saha oyuncusunun altıgenini kadroyu değiştirmeden karşılaştırır", async () => {
+    renderPage();
+    await screen.findByText(/Henüz kayıtlı taktiğin yok/);
+    fireEvent.click(screen.getByRole("button", { name: /Kaydet/ }));
+    await screen.findByText("Taktik kayıtlı.");
+    const slots = screen.getAllByRole("button", { name: /yuvası:/ });
+    const radar = () => screen.getByRole("img", { name: /^Özellik altıgeni/ });
+    fireEvent.click(slots[2]!);
+    expect(radar().getAttribute("aria-label")).toContain("Hız");
+    expect(radar().querySelectorAll("circle")).toHaveLength(6);
+    fireEvent.click(slots[3]!);
+    expect(radar().getAttribute("aria-label")).toContain("Karşılaştırılan");
+    expect(radar().querySelector("polygon[stroke-dasharray]")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Başka seç" }));
+    expect(radar().getAttribute("aria-label")).not.toContain("Karşılaştırılan");
+    fireEvent.click(slots[4]!);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("region", { name: "Oyuncu karşılaştırması" })).toBeNull();
+    expect(screen.queryByText("Kaydedilmemiş değişiklik var.")).toBeNull();
+    expect(screen.getByRole("button", { name: /Kaydet/ })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: /^KL yuvası:/ }));
+    expect(radar().getAttribute("aria-label")).toContain("Refleks");
   });
 
   it("yedek seçilince sahadaki her yuvada güç farkı görünür", async () => {
@@ -180,7 +207,7 @@ describe("taktik ekranı", () => {
     expect(faces()).toHaveLength(11);
   });
 
-  it("kayıt yokken öneriyle açılır; dokununca bilgi ve adaylar, ikinci dokunuşta doğrudan yer değişir; kaydeder", async () => {
+  it("kayıt yokken öneriyle açılır; dokununca bilgi ve adaylar, ikinci dokunuşta kıyaslar; kaydeder", async () => {
     renderPage();
     expect(await screen.findByText(/Henüz kayıtlı taktiğin yok/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Kaydet/ })).toBeEnabled();
@@ -196,8 +223,9 @@ describe("taktik ekranı", () => {
     // Tek dokunuş: oyuncunun bilgisi (özellikler kapalı başlar) ve yerine girebilecekler.
     expect(screen.getByRole("region", { name: /özellikleri$/ })).toBeInTheDocument();
     expect(screen.getByText("Özellikler")).toBeInTheDocument();
-    // Kolay taktik (2026-12-21): ikinci oyuncuya dokununca karşılaştırma yok, doğrudan yer değişir.
     fireEvent.click(reserve);
+    expect(screen.getByRole("region", { name: "Oyuncu karşılaştırması" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Yer değiştir" }));
     expect(screen.getByRole("status", { name: "Oyuncu değişikliği" })).toHaveTextContent("girdi");
     const after = screen.getAllByRole("button", { name: /yuvası:/ })[6]!;
     expect(after.getAttribute("aria-label")).not.toBe(before);
