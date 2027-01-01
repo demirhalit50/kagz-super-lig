@@ -22,7 +22,7 @@ const CUTS: Record<Haircut, Cut> = {
   buzz: { fade: [0.066, 0.142], top: 0.0036, side: 0.0016, texture: 0, front: 0, sweep: [0, 0, 0] },
   sidePart: {
     fade: [0.045, 0.115],
-    top: 0.021,
+    top: 0.026,
     side: 0.0065,
     texture: 1,
     front: 0.25,
@@ -30,7 +30,7 @@ const CUTS: Record<Haircut, Cut> = {
   },
   curlyFade: {
     fade: [0.076, 0.145],
-    top: 0.021,
+    top: 0.029,
     side: 0.004,
     texture: 2,
     front: 0.1,
@@ -40,7 +40,7 @@ const CUTS: Record<Haircut, Cut> = {
   bun: { fade: [0.055, 0.125], top: 0.006, side: 0.004, texture: 1, front: 0, sweep: [0, 0.3, -1] },
   crop: {
     fade: [0.07, 0.142],
-    top: 0.014,
+    top: 0.018,
     side: 0.0035,
     texture: 1,
     front: 0.3,
@@ -208,7 +208,12 @@ export function shellMaterial(profile: Record<string, THREE.IUniform>) {
     vRoot=position;vTip=layer;
     float len=hairLength(position);
     float ridge=sin(380.*position.x+62.*position.z+uComb.z)*sin(241.*position.z+uComb.z);
-    len*=1.+.095*ridge*layer;
+    // Ayrım hattında hacmi indir, iki yana taranan tutamları yükselt.
+    float part=position.x-sign(uSweep.x)*(.031+.09*position.z);
+    float split=step(.9,abs(uSweep.x))*smoothstep(.132,.173,position.y);
+    len*=1.+.14*ridge*layer-.52*split*(1.-smoothstep(.001,.007,abs(part)));
+    float tuftLift=sin(position.x*133.+uComb.z)*cos(position.z*156.);
+    len*=1.+.17*tuftLift*smoothstep(.012,.024,len);
     vCurl=position+grow*len*layer;
     vec3 lay=uSweep-grow*dot(uSweep,grow);
     // Kökte dik çıkan tel, ucuna doğru tarandığı yöne yatar.
@@ -263,14 +268,17 @@ export function shellMaterial(profile: Record<string, THREE.IUniform>) {
     if(a2<.32)discard;
     diffuseColor.a=clamp((a2-.32)/.4,0.,1.);
     float depth=mix(vTip,1.,1.-smoothstep(.001,.012,len));
-    diffuseColor.rgb=uHair*(.30+.85*depth)*(.62+.40*lump+.42*mix(.5,tel,close));
+    float fibre=mix(.5,tel,close);
+    float sheen=smoothstep(.48,.91,.56*lump+.44*fibre)*depth;
+    diffuseColor.rgb=uHair*(.24+1.08*depth)*(.54+.54*lump+.50*fibre);
+    diffuseColor.rgb+=vec3(.028,.024,.021)*sheen;
     // Tutamın ışığı türevden değil gürültüden: katmanlar arasında türev kopar, siyah saç kumlanır.
     vec3 bend=(vec3(soft(tuft),soft(tuft+17.),soft(tuft+41.))-.5)*smoothstep(.001,.010,len);
     `,
         )
         .replace(
           "#include <roughnessmap_fragment>",
-          "#include <roughnessmap_fragment>\nroughnessFactor=kind>1.5?.92:.78;",
+          "#include <roughnessmap_fragment>\nroughnessFactor=mix(kind>1.5?.84:.73,.51,sheen);",
         )
         .replace(
           "#include <lights_physical_fragment>",

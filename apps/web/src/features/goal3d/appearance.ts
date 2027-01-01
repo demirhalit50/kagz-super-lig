@@ -1,4 +1,5 @@
 import { applyFace, blendNeck, expression, faceMaterial, faceUniforms } from "./face";
+import { matchHeads, necks } from "./software-face";
 import { FACE_OFFSET_Y, farHead, headLibrary, headTexture } from "./head-bake";
 import { faceLook, HAIRCUTS } from "./face-look";
 import type { ActionKind } from "./clip";
@@ -863,7 +864,18 @@ export function dressPlayer(
     if (samePlayer) return;
     blinkSeed = look.seed;
     applyFace(profile, look);
-    baked?.write(look.head);
+    if (baked && library && face) {
+      baked.write(look.head, look);
+      for (const mesh of parts) {
+        if (!Array.isArray(mesh.material) && mesh.material.name === "skin") necks.set(mesh, look);
+      }
+      matchHeads.set(face, {
+        look,
+        data: baked.texture.image.data as unknown as Float32Array,
+        eyes: library.eyeball,
+        rest: library.rest,
+      });
+    }
     grown = applyHaircut(profile, look.style, look.seed, look.hairline);
     profile.uStructure.value.set(look.cheek, look.bridge, look.midface, look.asymmetry);
     profile.uHair.value.set(look.hair);

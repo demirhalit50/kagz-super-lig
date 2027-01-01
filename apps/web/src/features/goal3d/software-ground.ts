@@ -22,6 +22,7 @@ function pitch(night: boolean, wet: boolean, { field, tuft }: Turf["maps"]) {
   const data = image.data;
   for (let j = 0, k = 0; j < 1536; j++) {
     const z = j / 16 - 48;
+    const across = (z / 34) ** 2;
     const row = (j >> 2) * 512;
     const tile = ((((j * 512) / 96) | 0) & 511) * 512;
     const band = Math.floor(z / 5.667) & 1 ? 1 : -1;
@@ -34,7 +35,13 @@ function pitch(night: boolean, wet: boolean, { field, tuft }: Turf["maps"]) {
       const t = (tile + ((((i * 512) / 96) | 0) & 511)) * 4;
       const wear = field[f + 1]! / 255;
       const tone = (field[f]! - 128) * 0.11 + (tuft[t]! - 128) * 0.16 + (tuft[t + 1]! - 128) * 0.05;
-      const light = (d < 0 || Math.abs(z) > 34 ? 0.72 : 1) * (night ? 0.96 : 1) * (wet ? 0.88 : 1);
+      const distance = night
+        ? Math.min(1, Math.max(0, ((x / 52.5) ** 2 + across - 0.32) / 1.33))
+        : 0;
+      const light =
+        (d < 0 || Math.abs(z) > 34 ? 0.72 : 1) *
+        (night ? 1.005 - 0.16 * distance * distance * (3 - 2 * distance) : 1) *
+        (wet ? 0.88 : 1);
       data[k] = (52 + 13 * lane + band * 3 + tone + wear * 38 + field[f + 2]! * 0.06) * light;
       data[k + 1] = (132 + 17 * lane + band * 4 + tone - wear * 6) * light;
       data[k + 2] = (61 + 3 * lane + tone * 0.55 - wear * 9) * light;

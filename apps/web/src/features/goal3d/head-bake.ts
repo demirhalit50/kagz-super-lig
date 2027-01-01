@@ -99,7 +99,14 @@ function keepLids(library: HeadLibrary, shaped: Float32Array) {
 const step = (x: number, a: number, b: number) => THREE.MathUtils.smoothstep(x, a, b);
 
 /** Karışımı uygular: köşe başına konum ve normal, `HEAD_GLSL`'in okuduğu düzende. */
-export function bakeHead(library: HeadLibrary, head: FaceLook["head"], out: Float32Array) {
+type Contour = { jaw: number; chin: number; cheek: number; noseWidth: number; bridge: number };
+
+export function bakeHead(
+  library: HeadLibrary,
+  head: FaceLook["head"],
+  out: Float32Array,
+  contour?: Contour,
+) {
   const { rest, index } = library;
   const shaped = new Float32Array(rest);
   for (const [name, weight] of head) {
@@ -123,6 +130,22 @@ export function bakeHead(library: HeadLibrary, head: FaceLook["head"], out: Floa
       (1 - step(wide, 0.03, 0.05)) *
       (1 - step(Math.abs(y - 0.034), 0.008, 0.022)) *
       step(z, 0.05, 0.07);
+    // Yerel biçim düzeltmeleri normal hesabından önce, kimlik değişiminde bir kez.
+    // Göz kapaklarını, dudak birleşimini ve ense dikişini sabit bırak.
+    if (contour && z > 0 && !library.eyeball[i / 3]) {
+      const jaw = step(y, -0.015, 0.015) * (1 - step(y, 0.029, 0.067)) * step(wide, 0.028, 0.052);
+      const cheek = step(y, 0.041, 0.068) * (1 - step(y, 0.071, 0.088)) * step(wide, 0.024, 0.043);
+      const nose =
+        step(y, 0.048, 0.06) *
+        (1 - step(y, 0.075, 0.097)) *
+        (1 - step(wide, 0.01, 0.022)) *
+        step(z, 0.075, 0.09);
+      const chin = step(z, 0.049, 0.078) * (1 - step(y, 0.008, 0.027)) * step(y, -0.018, -0.001);
+      shaped[i]! +=
+        side * (jaw * contour.jaw * 0.022 + cheek * contour.cheek * 0.003) +
+        rest[i]! * nose * contour.noseWidth;
+      shaped[i + 2]! += chin * contour.chin * 0.75 + nose * contour.bridge * 0.003;
+    }
     // Taban ağın dudakları hafif aralıktır; dinlenirken birbirine değsin. Ağzı mimik açar.
     const seam = y - 0.034 - 0.0011 * Math.sin(Math.min(1, wide / 0.0265) * 6);
     shaped[i + 1]! -=
@@ -181,8 +204,8 @@ export function headTexture(library: HeadLibrary) {
   );
   return {
     texture,
-    write(head: FaceLook["head"]) {
-      bakeHead(library, head, texture.image.data as unknown as Float32Array);
+    write(head: FaceLook["head"], contour?: Contour) {
+      bakeHead(library, head, texture.image.data as unknown as Float32Array, contour);
       texture.needsUpdate = true;
     },
   };

@@ -1,4 +1,6 @@
 import { Matrix4, Mesh, SkinnedMesh, Vector3 } from "three";
+import { FACE_OFFSET_Y } from "./head-bake";
+import { necks, facePixel, hairLift, headVertex, matchHeads } from "./software-face";
 import type { Kit } from "./players";
 
 // WebGL 2 bulunmadığında aynı glTF üçgenlerini animasyon iskeletinden dünya
@@ -33,13 +35,16 @@ function partColor(mesh: Mesh, kit: Kit, x: number, y: number, skin: number) {
   if (mesh.name === "MatchFace") return skin;
   if (
     (!Array.isArray(mesh.material) && mesh.material.name) === "shirt" &&
-    y < 1.55 &&
+    y < 1.592 &&
     Math.abs(x) < 0.365
   )
     return kitColor(kit, x, y);
   return skin;
 }
 function cacheMesh(mesh: Mesh, kit: Kit, skin: number) {
+  const head = matchHeads.get(mesh);
+  const neck = necks.get(mesh);
+  const inverse = head && mesh.matrix.clone().invert();
   const geo = mesh.geometry,
     attr = geo.getAttribute("position");
   const count = attr.count;
@@ -56,6 +61,19 @@ function cacheMesh(mesh: Mesh, kit: Kit, skin: number) {
   const legs = mesh.parent?.getObjectByName("legs");
   const rest = legs instanceof SkinnedMesh ? legs.bindMatrix.clone().invert() : new Matrix4();
   for (let i = 0; i < count; i++) {
+    if (head && inverse) {
+      p.fromArray(head.data, i * 8);
+      colors[i] = headVertex(
+        head.look,
+        head.rest[i * 3]!,
+        head.rest[i * 3 + 1]! + FACE_OFFSET_Y,
+        head.rest[i * 3 + 2]!,
+        !!head.eyes[i],
+      );
+      p.y += hairLift(head.look, p.x, p.y, p.z);
+      p.applyMatrix4(inverse).toArray(vertices, i * 3);
+      continue;
+    }
     p.fromBufferAttribute(attr, i);
     if (skinned) {
       p.applyMatrix4(mesh.bindMatrix);
@@ -66,11 +84,26 @@ function cacheMesh(mesh: Mesh, kit: Kit, skin: number) {
     }
     p.toArray(vertices, i * 3);
     if (skinned) p.applyMatrix4(rest);
-    colors[i] = partColor(mesh, kit, p.x, p.y, skin);
+    colors[i] = partColor(mesh, kit, p.x, p.y, neck?.skin ?? skin);
+    if (neck && Math.abs(p.x) > 0.072 && Math.abs(p.x) < 0.35 && p.y > 1.27 && p.y < 1.565) {
+      colors[i] = kitColor(kit, p.x, p.y);
+    }
+    // Eski gömülü başın yeni yüzü örtmesini engelle. Boyun kesiti metre cinsindendir.
+    if (neck && legs instanceof SkinnedMesh && p.y > 1.54 && Math.abs(p.x) < 0.15) {
+      const t = Math.min(1, (p.y - 1.54) / 0.08);
+      const scale = Math.min(
+        1,
+        (0.064 - 0.047 * t) / Math.max(0.001, Math.hypot(p.x, p.z + 0.032)),
+      );
+      p.x *= scale;
+      p.z = (p.z + 0.032) * scale - 0.032;
+      p.y = Math.min(p.y, 1.633);
+      p.applyMatrix4(legs.bindMatrix).toArray(vertices, i * 3);
+    }
   }
   const triangles = geo.index?.array ?? Uint32Array.from({ length: count }, (_, i) => i);
   const screen = new Float32Array(count * 3);
-  return { vertices, colors, indices, weights, triangles, screen, geo };
+  return { vertices, colors, indices, weights, triangles, screen, geo, head, neck, skin };
 }
 export function rasterizer() {
   const cache = new WeakMap<Mesh, ReturnType<typeof cacheMesh>>();
@@ -90,8 +123,16 @@ export function rasterizer() {
     updated.clear();
   }
   function draw(mesh: Mesh, kit: Kit, skin: number, vp: Matrix4) {
+    // WebGL katmanları işlemcide açılmaz. Saç hacmi yüz köşelerine işlendi.
+    if (mesh.name === "HairShell") return;
     let part = cache.get(mesh);
-    if (!part || part.geo !== mesh.geometry) {
+    if (
+      !part ||
+      part.geo !== mesh.geometry ||
+      part.head !== matchHeads.get(mesh) ||
+      part.neck !== necks.get(mesh) ||
+      part.skin !== skin
+    ) {
       part = cacheMesh(mesh, kit, skin);
       cache.set(mesh, part);
     }
@@ -178,7 +219,9 @@ export function rasterizer() {
           const at = r * w + col,
             inv = z + (z1 - z) * u + (z2 - z) * t;
           if (inv <= depth[at]!) continue;
-          pixels[at] = shade;
+          pixels[at] = part.head
+            ? facePixel(rgb, colors[triangles[k + 1]!]!, colors[triangles[k + 2]!]!, u, t, light)
+            : shade;
           depth[at] = inv;
         }
     }

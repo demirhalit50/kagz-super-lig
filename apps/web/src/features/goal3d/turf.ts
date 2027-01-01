@@ -497,6 +497,10 @@ const groundColour = (mean: number) => /* glsl */ `
   paint*=(.92-.14*field.r-.30*smoothstep(.4,.9,field.g))*(1.-.5*bare)*(.80+.36*tuft.r);
   paint*=mix(1.,smoothstep(.02,.30,leaf.g),close*.8);
   grass=mix(grass,vec3(.76,.80,.74)*mix(1.,.62+.38*shade,close),clamp(paint,0.,1.));
+  // Projektörlerin kesiştiği merkezden taç çizgisine doğru yumuşak düşüş.
+  vec2 span=p/vec2(52.5,34.);
+  float falloff=smoothstep(.32,1.65,dot(span,span));
+  grass*=1.+uNight*(.045-.16*falloff-.08*smoothstep(-1.,4.,outside));
   diffuseColor.rgb*=grass*${WEATHER};
 `;
 

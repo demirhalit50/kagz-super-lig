@@ -42,7 +42,8 @@ float earArea(vec3 p){
 float hairEdge(vec3 p){
  float x=abs(p.x);
  // Alnın ortası biraz önde, şakak köşeleri geride.
- float brow=p.y-uCut.x-.007*smoothstep(.014,.044,x)+.0012*sin(x*190.+uComb.z);
+ float corner=smoothstep(.019,.054,x);
+ float brow=p.y-uCut.x-(.008+.004*sin(uComb.z*2.))*corner+.0024*sin(p.x*80.+uComb.z)+.0012*sin(x*190.+uComb.z);
  float temple=.034+.011*smoothstep(.080,.125,p.y)+.034*smoothstep(.132,.172,p.y)
               +.0055*bell(p.y-.112,.012)-.0055*bell(p.y-.093,.009)-p.z;
  float low=p.y-(.028+.044*smoothstep(-.058,-.012,p.z));
@@ -52,11 +53,11 @@ float hairEdge(vec3 p){
 }
 /** Yanlardaki kademeli kısaltma: 0 deri, 1 tam boy. Ensede sıfır daha aşağıda biter. */
 float hairCover(vec3 p){
- return smoothstep(uCut.y,uCut.z,p.y+.020*smoothstep(.0,-.065,p.z));
+ return smoothstep(uCut.y,uCut.z,p.y+.020*(1.-smoothstep(-.065,.0,p.z)));
 }
 float hairLength(vec3 p){
  float edge=hairEdge(p);
- float top=smoothstep(.126,.164,p.y+.010*smoothstep(.0,-.07,p.z));
+ float top=smoothstep(.126,.164,p.y+.010*(1.-smoothstep(-.07,.0,p.z)));
  float len=mix(uComb.x*hairCover(p),uCut.w*(1.+uComb.w*smoothstep(.0,.08,p.z)),top);
  // Kulağın çevresinde saç kısalır; kulak saçın içinden parça parça çıkmasın.
  float ear=length((p.yz-vec2(.086,-.004))/vec2(.044,.030));
