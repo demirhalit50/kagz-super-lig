@@ -1436,6 +1436,14 @@ export function createGoalScene(
         if (last.kick) ballPress.set(last.dx, 0, last.dz).multiplyScalar(squash);
         else ballPress.set(0, squash, 0);
       }
+      if (hit) {
+        const contact = (hit.age - hit.run.impact) / 0.062;
+        if (contact > 0 && contact < 1)
+          ballPress.setComponent(
+            hit.run.axis,
+            (0.012 + 0.035 * hit.force) * Math.sin(Math.PI * contact),
+          );
+      }
       ball.move(
         ball.mesh.position.x,
         ball.mesh.position.z,
@@ -1740,9 +1748,10 @@ export function createGoalScene(
         camera.updateProjectionMatrix();
       }
       // Ağı patlatan golde kamera bir an sarsılır.
-      const thump = hit && hit.age > 0.08 ? Math.max(hit.force - 0.55, hit.frame ? 0.25 : 0) : 0;
+      const sinceContact = hit ? hit.age - (hit.frame ? 0 : hit.run.impact) : 0;
+      const thump = hit && sinceContact > 0 ? Math.max(hit.force - 0.55, hit.frame ? 0.25 : 0) : 0;
       if (thump > 0 && live)
-        aim.y += 0.55 * thump * Math.sin((hit!.age - 0.08) * 26) * Math.exp(-4 * (hit!.age - 0.08));
+        aim.y += 0.55 * thump * Math.sin(sinceContact * 26) * Math.exp(-4 * sinceContact);
       camera.lookAt(aim);
       if (review && movement) {
         monitor ??= reviewMonitor(scene);
