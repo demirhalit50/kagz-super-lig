@@ -1,3 +1,4 @@
+import { RosterPhoto } from "@/features/squad/RosterPhoto";
 import { AUCTION_KIND_LABELS, POSITION_LABELS, type AuctionFinance, type Lot } from "@kagz/shared";
 import { ChevronRight, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -329,7 +330,10 @@ function LotDetail({ lot, outbid, onClose }: { lot: Lot; outbid: boolean; onClos
     <li className="col-span-full rounded-xl border border-home/50 bg-surface p-3">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="truncate font-display text-lg font-bold">
+          <p className="font-display text-lg font-bold">
+            <span className="mr-2 inline-block size-12 overflow-hidden rounded-full align-middle">
+              <RosterPhoto id={p.id} slot={p.portraitSlot} fallback={p.lastName.slice(0, 1)} />
+            </span>
             {p.firstName} {p.lastName}
           </p>
           <p className="text-xs text-muted tabular-nums">

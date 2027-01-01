@@ -1,4 +1,4 @@
-export const capacity = 16 * 36;
+export const capacity = 24 * 36;
 
 export function fallbackSlot(id: string) {
   let value = 2166136261;

@@ -1,6 +1,6 @@
 import { generateAuctionPool, type Rng } from "@kagz/engine";
 import type { Position } from "@kagz/shared";
-import { and, eq, isNotNull, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { players } from "../db/schema";
 import { initialAttributeProgress } from "../domain/players";
@@ -40,7 +40,12 @@ export async function insertPoolPlayers(
   const mix = await getSetting(tx, "auction.pool");
   const young = await getSetting(tx, "auction.poolYoungGap");
   const wk = await getSetting(tx, "auction.poolWonderkids");
+  const existingNames = await tx
+    .select({ firstName: players.firstName, lastName: players.lastName })
+    .from(players)
+    .where(isNull(players.retiredSeason));
   const pool = generateAuctionPool(rng, {
+    existingNames,
     size: positions.length,
     positions,
     leagueAbility: ability,

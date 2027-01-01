@@ -510,3 +510,14 @@ describe("PAF'a gelen gençler", () => {
     expect(generateYouthIntake(new Rng("hazir"), { ...opts, readyChance: 0 })).toEqual(plain);
   });
 });
+
+it("transferlerde adları ve soyadları çeşitlendirirken oyun değerlerini korur", () => {
+  const options = { size: 144, leagueAbility: 65 };
+  const first = generateAuctionPool(new Rng("market"), options);
+  const second = generateAuctionPool(new Rng("market"), { ...options, existingNames: first });
+  const both = [...first, ...second];
+  expect(new Set(both.map((p) => p.firstName)).size).toBe(288);
+  expect(new Set(both.map((p) => p.lastName)).size).toBe(288);
+  const stats = (p: (typeof first)[number]) => ({ ...p, firstName: "", lastName: "" });
+  expect(second.map(stats)).toEqual(first.map(stats));
+});

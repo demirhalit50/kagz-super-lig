@@ -1,3 +1,4 @@
+import { leaguePortraits } from "../domain/portraits";
 import { randomBytes } from "node:crypto";
 import { Rng } from "@kagz/engine";
 import {
@@ -397,6 +398,7 @@ export async function auctionState(
   }
 
   const rules = await waveRules(db);
+  const photos = lotRows.length ? await leaguePortraits(db) : new Map<string, number>();
   const lots = lotRows.map(({ lot, player }) => {
     const highest = top.get(lot.id) ?? null;
     const mine = clubId !== null && highest?.clubId === clubId;
@@ -404,7 +406,7 @@ export async function auctionState(
     const status = lot.status === "open" && ended ? (highest ? "sold" : "unsold") : lot.status;
     return {
       id: lot.id,
-      player: rowToPublic(player, view),
+      player: { ...rowToPublic(player, view), portraitSlot: photos.get(player.id) ?? null },
       salary: lot.salary,
       contractSeasons: lot.contractSeasons,
       basePrice: lot.basePrice,
