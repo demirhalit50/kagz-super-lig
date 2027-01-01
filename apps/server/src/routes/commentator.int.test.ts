@@ -73,7 +73,7 @@ describe.runIf(HAS_TEST_DB)("spiker ayarları ve harcama takibi (gerçek veritab
     ({ db, close } = await createTestDb());
     [A] = (await seedTestLeague(db, 2)) as [TestClub, TestClub];
     const admin = await addAdmin(db);
-    bare = await buildApp({ db, config: testConfig });
+    bare = await buildApp({ db, config: testConfig, now: () => clock });
     app = await buildApp({ db, config: testConfig, ai: clients, now: () => clock });
     adminCookie = await login(app, admin);
     userCookie = await login(app, A.email);
