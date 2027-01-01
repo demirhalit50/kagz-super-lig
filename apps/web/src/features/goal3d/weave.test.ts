@@ -79,6 +79,16 @@ describe("sürerken hamle ve omuz mücadelesi", () => {
         }
   });
 
+  it("hamle top ayaktan çıkmadan biter: pas ve şutun yolu eğilmez", () => {
+    for (const { frames } of games) {
+      const track = trackOf(frames, 0.5);
+      for (const m of track.weaves!.moves) {
+        const leg = track.legs.find((l) => l.a.t > m.t)!;
+        expect(m.end).toBeLessThanOrEqual(leg.a.t + 0.01);
+      }
+    }
+  });
+
   it("omuz mücadelesinde ikili yan yanadır", () => {
     for (const { frames } of games)
       for (const s of trackOf(frames, 0.5).weaves!.shoves) {

@@ -27,6 +27,8 @@ export interface Move {
   /** Gövdenin ve topun koşu çizgisinden ayrıldığı yol. */
   dx: number;
   dy: number;
+  /** Koşu çizgisine döndüğü an: top ayaktan çıkmadan önce. */
+  end: number;
 }
 export interface Shove {
   /** Omuzların buluştuğu aralık. */
@@ -47,7 +49,7 @@ const BEFORE = 0.7;
 const AFTER = 1.5;
 /** Topu aldıktan sonra ve topu çıkarmadan önce serbest bırakılan süre (sn). */
 const SETTLED = 0.45;
-const RELEASE = 0.55;
+const RELEASE = 0.95;
 /** Koşu sayılan hız (dm/sn) ve oyuncunun sahnede çıkabileceği hız. */
 const RUNNING = 24;
 const SPRINT = 92;
@@ -68,12 +70,11 @@ const other = (side: Side): Side => (side === "home" ? "away" : "home");
 
 function amount(m: Move, t: number) {
   const u = t - m.t;
+  // Vuruş anında sapma bitmiştir; yoksa giden topun yolu da eğilirdi.
+  const back = 1 - smooth(Math.max(m.t + 0.2, m.end - 0.85), m.end, t);
   // Dur-kalkta gövde geride kalır, sonra açılarak koşusuna yetişir.
-  if (m.skill === "stop") return smooth(-0.55, 0, u) * (1 - smooth(0.12, 1.15, u));
-  const quick = m.skill === "switch";
-  return (
-    smooth(-0.08, quick ? 0.34 : 0.5, u) * (1 - smooth(quick ? 0.5 : 0.65, quick ? 1.15 : 1.45, u))
-  );
+  if (m.skill === "stop") return smooth(-0.55, 0, u) * back;
+  return smooth(-0.08, m.skill === "switch" ? 0.34 : 0.5, u) * back;
 }
 const shoveWeight = (s: Shove, t: number) =>
   smooth(s.from - CLOSE_IN, s.from, t) * (1 - smooth(s.until, s.until + CLOSE_IN, t));
@@ -145,12 +146,12 @@ export function planWeaves(
     let j = i;
     while (j + 1 < n && holder[j + 1] === k && legOf[j]! < 0 && legOf[j + 1]! < 0) j++;
     const who: Who = { side: k < 11 ? "home" : "away", slot: k % 11 };
-    if (who.slot) carry(who, i * interval + SETTLED, j * interval - RELEASE);
+    if (who.slot) carry(who, i * interval + SETTLED, j * interval - RELEASE, j * interval);
     i = j + 1;
   }
   return { moves, shoves: shoves.sort((a, b) => a.from - b.from) };
 
-  function carry(who: Who, from: number, until: number) {
+  function carry(who: Who, from: number, until: number, release: number) {
     if (until - from < 0.5) return;
     const foes = other(who.side);
     let side = 0;
@@ -218,8 +219,8 @@ export function planWeaves(
               : "cut";
       const size = skill === "switch" ? 7 : skill === "scissors" ? 11 : pressed ? 12.5 : 17;
       const made =
-        add(who, t, skill, turn, skill === "stop" ? 0 : size, dir, right) ||
-        add(who, t, skill, -turn, skill === "stop" ? 0 : size * 0.8, dir, right);
+        add(who, t, skill, turn, skill === "stop" ? 0 : size, dir, right, release) ||
+        add(who, t, skill, -turn, skill === "stop" ? 0 : size * 0.8, dir, right, release);
       if (made) side = made;
       t += made ? 1.25 + 0.5 * pick : 0.5;
     }
@@ -233,6 +234,7 @@ export function planWeaves(
     size: number,
     dir: Point,
     right: Point,
+    release: number,
   ) {
     const back = skill === "stop" ? -8.5 : 0;
     const m: Move = {
@@ -244,6 +246,7 @@ export function planWeaves(
       dirY: dir[1],
       dx: right[0] * turn * size + dir[0] * back,
       dy: right[1] * turn * size + dir[1] * back,
+      end: Math.min(release, t + (skill === "switch" ? 1.15 : 1.45)),
     };
     let before: Point | undefined;
     const rivals = other(who.side);
