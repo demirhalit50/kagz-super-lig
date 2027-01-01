@@ -1227,10 +1227,20 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     body.position.x += weight * shift;
   }
   // Aynı gol, canlı yayında ve tekrarında aynı tepkiye yol açar.
+  function followNet(age: number, side: number) {
+    // Yerdeki kaleci de topun gidişini izler. El ve bacak IK hedeflerine dokunma.
+    const w = ramp(0.1, 0.45, age) * (1 - ramp(0.78, 1.31, age));
+    bend("neck_01", w, -0.09, 0.43 * side, -0.07 * side);
+  }
   function afterGoal(age: number, variant: number, side: number) {
     const g = body.parent;
     const w = ramp(0.78, 1.32, age) * (1 - ramp(2.43, 3.18, age));
     if (!g || !w) return;
+    if (variant === 3) {
+      bend("spine_01", w, 0.2, -0.11 * side);
+      bend("neck_01", w, 0.32, side * (0.12 + 0.19 * Math.sin(7 * age)));
+      return;
+    }
     const bow = variant === 0,
       handsOnHead = variant === 1;
     bend("spine_01", w, bow ? 0.85 : handsOnHead ? -0.19 : 0.03, side * (bow ? 0.06 : 0.36));
@@ -2350,6 +2360,7 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     },
     clear,
     splitStep,
+    followNet,
     afterGoal,
     captureSave,
     blendSave,

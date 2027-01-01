@@ -571,7 +571,7 @@ export function createGoalScene(
    * Golden sonra en yakın üç takım arkadaşı golcüye koşar, çevresinde toplanıp sevinir
    * (Burak, 2026-12-21). Kimin koşacağı golün anındaki uzaklıktan bir kez seçilir.
    */
-  let gatherers: { side: Side; slot: number; angle: number }[] | null = null;
+  let gatherers: { side: Side; slot: number; angle: number; arrival: number }[] | null = null;
   function celebrationGather(frame: PositionFrame, t: number) {
     const scorer = opts.scorer;
     const cheerT = opts.cheerT ?? null;
@@ -596,31 +596,32 @@ export function createGoalScene(
         near.push({ i, d: Math.hypot(coords[i * 2]! - sx, coords[i * 2 + 1]! - sz) });
       }
       near.sort((a, b) => a.d - b.d);
-      gatherers = near.slice(0, 3).map((n, k) => ({
+      gatherers = near.slice(0, 4).map((n, k) => ({
         side: scorer.side,
         slot: n.i,
-        angle: Math.PI * (0.35 + 0.65 * k),
+        angle: Math.PI * (0.35 + 0.5 * k),
+        arrival: Math.max(1.4, 0.42 + 0.12 * k + n.d / 58),
       }));
       // Toplananlar varınca kendi sevinçlerini yapar (golün sırasıyla değişen çeşit).
       const base = opts.actions.find((a) => a.kind === "celebrate");
       for (const [k, g] of gatherers.entries())
         opts.actions.push({
-          t: cheerT + 2.1 + 0.2 * k,
+          t: cheerT + g.arrival - 0.18,
           side: g.side,
           slot: g.slot,
           kind: "celebrate",
           variant: (base?.variant ?? 0) + k + 1,
-          cheer: mateCheer((base?.variant ?? 0) + k, k === 0),
+          cheer: mateCheer((base?.variant ?? 0) + k, k < 2),
         });
     }
     const [wx, wz] = toWorld(sx, sz);
     const out = new Map<string, { x: number; z: number; k: number }>();
     for (const [k, g] of gatherers.entries()) {
-      const r = 1.05 + 0.15 * k;
+      const r = 0.85 + 0.18 * k;
       out.set(g.side + g.slot, {
         x: wx + Math.cos(g.angle) * r,
         z: wz + Math.sin(g.angle) * r,
-        k: THREE.MathUtils.smoothstep(t, cheerT + 0.4 + 0.15 * k, cheerT + 2.4 + 0.15 * k),
+        k: THREE.MathUtils.smoothstep(t, cheerT + 0.3 + 0.12 * k, cheerT + g.arrival),
       });
     }
     return out;
@@ -1751,7 +1752,7 @@ export function createGoalScene(
       const sinceContact = hit ? hit.age - (hit.frame ? 0 : hit.run.impact) : 0;
       const thump = hit && sinceContact > 0 ? Math.max(hit.force - 0.55, hit.frame ? 0.25 : 0) : 0;
       if (thump > 0 && live)
-        aim.y += 0.55 * thump * Math.sin(sinceContact * 26) * Math.exp(-4 * sinceContact);
+        aim.y += 0.16 * thump * Math.sin(sinceContact * 19) * Math.exp(-6 * sinceContact);
       camera.lookAt(aim);
       if (review && movement) {
         monitor ??= reviewMonitor(scene);

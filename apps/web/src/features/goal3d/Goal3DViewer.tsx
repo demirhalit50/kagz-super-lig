@@ -1,3 +1,4 @@
+import { replayClock, replayDuration } from "./goal-tempo";
 import { replayContext, watchMatchSize, type ReplayFailure } from "./display";
 import { motionWindow } from "./motion";
 import { matchPeriods, PITCH_LENGTH } from "@kagz/shared";
@@ -27,8 +28,6 @@ import { cn } from "@/lib/utils";
 import { brawlActions, brawlCaptions, brawlClip, type ReplayCaption } from "./brawl";
 import {
   ballHeight,
-  clipMatchTime,
-  clipRealDuration,
   chanceClip,
   goalClip,
   scorerSlot,
@@ -317,7 +316,8 @@ function Replay3DViewer(props: Replay3DViewerProps) {
       dirty = true;
     };
     document.addEventListener("visibilitychange", visibility);
-    const total = clipRealDuration(clip);
+    const total = replayDuration(clip, cheerT);
+    let impactTime = cheerT;
     const box = boxRef.current;
     const canvas = canvasRef.current;
     let stopped = false;
@@ -376,7 +376,7 @@ function Replay3DViewer(props: Replay3DViewerProps) {
         }
       }
 
-      const t = clipMatchTime(clip, real.current);
+      const { t, slow: slowNow } = replayClock(clip, real.current, impactTime);
       if (L.playing && soundT.current !== null) {
         for (const cue of cuesInWindow(events, soundT.current, t)) soundEngine().cue(cue);
         const song = songCueInWindow(events, soundT.current, t);
@@ -384,7 +384,6 @@ function Replay3DViewer(props: Replay3DViewerProps) {
         if (url) soundEngine().playClubSong(url);
       }
       soundT.current = t;
-      const slowNow = t >= clip.slowFrom && t < (clip.slowTo ?? clip.end);
       if (previousSlow !== slowNow) setSlow((previousSlow = slowNow));
       let count = 0;
       for (const cue of captions) if (cue.t <= t) count++;
@@ -397,6 +396,12 @@ function Replay3DViewer(props: Replay3DViewerProps) {
             flipped = swapped;
             motion = motionWindow(events, lineups, frames, frameInterval, second, swapped);
             aligned.splice(0, aligned.length, ...motion.actions);
+            if (cheerT !== null && real.current + clip.start < cheerT - 1) {
+              const contact = aligned.find(
+                (a) => a.kind === "concede" && a.variant === clip.goal.seq,
+              );
+              if (contact?.lineAt !== undefined) impactTime = contact.lineAt;
+            }
           }
           const frame = motion ? motion.frameAt(t, periods) : playFrame(frames, t, frameInterval);
           if (!frame) throw Error("Eksik kayıt");
@@ -644,7 +649,7 @@ function Replay3DViewer(props: Replay3DViewerProps) {
           size="icon"
           aria-label={playing ? "Durdur" : "Oynat"}
           onClick={() =>
-            real.current >= clipRealDuration(clip) ? restart() : setPlaying(!playing)
+            real.current >= replayDuration(clip, cheerT) ? restart() : setPlaying(!playing)
           }
         >
           {playing ? <Pause /> : <Play />}

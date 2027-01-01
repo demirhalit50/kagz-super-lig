@@ -165,7 +165,7 @@ export function goalParties(
       const r = near ? (spread ? 10.5 : 6.4) : front ? (spread ? 17 : 13) : 21;
       const px = clamp(x + Math.cos(angle) * r, 6, PITCH_LENGTH - 6);
       const py = clamp(y - toward * Math.sin(angle) * r, 6, PITCH_WIDTH - 6);
-      const at = join(k, px, py, 0.9 + 0.25 * (k % 3));
+      const at = join(k, px, py, 0.68 + 0.13 * n + 0.08 * (k % 3));
       return at === null ? [] : [{ slot: k, at, near }];
     });
     parties.push({
@@ -195,7 +195,11 @@ export function partyActions(parties: readonly Party[], start: number, end: numb
     const all = [{ slot: p.slot, at: p.t, near: false }, ...p.members];
     const arrived = Math.min(...p.members.map((m) => m.at), p.gathered);
     all.forEach((m, n) => {
-      const first = n ? m.at - 0.4 : arrived - 0.2;
+      const first = n
+        ? m.near
+          ? Math.max(p.gathered - 0.25, m.at - 0.35)
+          : m.at - 0.4
+        : arrived - 0.2;
       for (let k = 0, t = first; t < p.until - 3; k++, t += duration)
         out.push({
           t,

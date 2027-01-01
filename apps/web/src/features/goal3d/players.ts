@@ -1522,19 +1522,21 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
           football.splitStep(age, penalty, weight);
         }
       }
-      const conceded =
-        keeper && !act && !recovery
-          ? o.actions.find(
-              (a) =>
-                a.kind === "concede" &&
-                a.side === o.side &&
-                a.lineAt !== undefined &&
-                t > a.lineAt + 0.78 &&
-                t < a.lineAt + 3.18,
-            )
-          : undefined;
-      if (conceded?.lineAt !== undefined) {
-        const variety = ((conceded.variant ?? 0) + Math.floor(conceded.lineAt / 0.7)) % 3;
+      const conceded = keeper
+        ? o.actions.find(
+            (a) =>
+              a.kind === "concede" &&
+              a.side === o.side &&
+              a.lineAt !== undefined &&
+              t > a.lineAt + 0.1 &&
+              t < a.lineAt + 3.18,
+          )
+        : undefined;
+      if (conceded?.lineAt !== undefined)
+        football.followNet(t - conceded.lineAt, conceded.reach?.side || 1);
+      if (conceded?.lineAt !== undefined && t > conceded.lineAt + 0.78 && !act && !recovery) {
+        const baseReaction = ((conceded.variant ?? 0) + Math.floor(conceded.lineAt / 0.7)) % 3;
+        const variety = baseReaction === 2 && (conceded.variant ?? 0) % 2 === 0 ? 3 : baseReaction;
         football.afterGoal(t - conceded.lineAt, variety, conceded.reach?.side || 1);
       } else if (set && !act && !recovery) {
         if (set.kind === "leap") football.aerial(leapStep(set));

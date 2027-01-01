@@ -24,7 +24,7 @@ const GRIEF = { home: 22, away: 12 } as const;
 /** Golden sonra coşku (0–1): hemen başlar, yavaşça söner. */
 export function cheerAmount(age: number, side: Side = "home"): number {
   const end = JOY[side];
-  return age < 0 || age > end ? 0 : Math.min(1, age / 0.3) * (1 - smooth(end / 3, end, age));
+  return age < 0 || age > end ? 0 : smooth(0, 0.53, age) * (1 - smooth(end / 3, end, age));
 }
 
 export function crowdMood(

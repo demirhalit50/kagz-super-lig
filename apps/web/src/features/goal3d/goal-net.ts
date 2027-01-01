@@ -54,6 +54,24 @@ export interface Entry {
   /** Şutun şiddeti, 0–1. Ağın gerilmesini ve yayılan dalganın genliğini etkiler. */
   force?: number;
 }
+// Sabit eğriler 1/512 aralıkla örneklenir. Arada doğrusal geçiş uygulanır.
+// Tablolar iki kale ve bütün tekrarlar için ortaktır.
+const GRID = 512;
+const core = Float64Array.from(
+  { length: 20 * GRID + 1 },
+  (_, i) => 0.79 / (1 + (i / GRID) ** 1.85),
+);
+const skirt = Float64Array.from(
+  { length: 20 * GRID + 1 },
+  (_, i) => 0.21 * Math.exp(-((i / GRID) ** 2) / 2.15),
+);
+function lookup(table: Float64Array, x: number) {
+  const at = x * GRID;
+  const i = Math.floor(at);
+  if (i >= table.length - 1)
+    return table === core ? 0.79 / (1 + x ** 1.85) : 0.21 * Math.exp((-x * x) / 2.15);
+  return lerp(table[i]!, table[i + 1]!, at - i);
+}
 const STEP = 1 / 480;
 const SECONDS = 5;
 const FIELDS = 9;
@@ -182,7 +200,7 @@ export function catchBall({ at, speed, force = 0 }: Entry) {
     impact,
     axis: fronts[0]?.axis ?? 0,
     ball: (t: number): Vec => [field(t, 0), field(t, 1), field(t, 2)],
-    push(q: Vec, t: number, out: THREE.Vector3) {
+    push(q: Vec, t: number, out: THREE.Vector3, slack = looseness(...q)) {
       out.set(0, 0, 0);
       if (t < impact || t >= SECONDS || q[0] <= 0 || q[1] <= 0.02) return;
       if (sampled !== t) {
@@ -203,16 +221,22 @@ export function catchBall({ at, speed, force = 0 }: Entry) {
         dz = q[2] - cz;
       const r = Math.sqrt(dx * dx + dy * dy + dz * dz);
 
-      const slack = looseness(q[0], q[1], q[2]);
       const tie = Math.min(1, slack / anchor);
       // Darbe noktasında top çapında cep. İpler temasın çevresine doğru toplanır.
       const far = Math.max(0, r - 0.175 - 0.14 * slant);
       const then = t - far / (23 + 19 * slant);
-      const profile =
-        tie *
-        fade *
-        (0.79 / (1 + (far / (0.53 + 0.26 * slant)) ** 1.85) + 0.21 * Math.exp((-far * far) / 2.15));
-      out.set(field(then, 3), field(then, 4), field(then, 5)).multiplyScalar(profile);
+      const profile = tie * fade * (lookup(core, far / (0.53 + 0.26 * slant)) + lookup(skirt, far));
+      const sample = clamp(then / STEP, 0, COUNT);
+      const left = Math.min(Math.floor(sample), COUNT - 1);
+      const k = left * FIELDS + 3;
+      const f0 = sample - left;
+      out
+        .set(
+          lerp(track[k]!, track[k + FIELDS]!, f0),
+          lerp(track[k + 1]!, track[k + FIELDS + 1]!, f0),
+          lerp(track[k + 2]!, track[k + FIELDS + 2]!, f0),
+        )
+        .multiplyScalar(profile);
       const pull = Math.min(0.25, out.length() * 0.34) * smoothstep(r, 0.12, 0.4);
       out.x -= dx * pull;
       out.y -= dy * pull;
@@ -553,6 +577,16 @@ export function createNet(sign: number, low: boolean) {
   const tension = geometry.getAttribute("aRope") as THREE.BufferAttribute;
   const slack = tension.array.slice();
   const shift = new THREE.Vector3();
+  // Düğümlerin sabit konum ve bağlarını her karede yeniden hesaplama.
+  const knots: Vec[] = [];
+  const freedom = new Float64Array(rest.length / 3);
+  for (let i = 0; i < rest.length; i += 3) {
+    const q: Vec = [rest[i]!, rest[i + 1]!, rest[i + 2]!];
+    knots.push(q);
+    freedom[i / 3] = looseness(...q);
+  }
+  let lastRun: Catch | undefined;
+  let lastAge = -1;
   let moved = false;
   /** Durağan biçime topun çarpmasını ve ağa yaslananları ekler. */
   function pose(hit?: { run: Catch; age: number }, bodies: readonly Body[] = []) {
@@ -565,17 +599,20 @@ export function createNet(sign: number, low: boolean) {
       if (moved) settle();
       return;
     }
+    if (live && !leans.length && lastRun === live.run && lastAge === live.age) return;
+    lastRun = leans.length ? undefined : live?.run;
+    lastAge = live?.age ?? -1;
     const a = positions.array;
     for (let i = 0; i < rest.length; i += 3) {
-      const q: Vec = [rest[i]!, rest[i + 1]!, rest[i + 2]!];
-      shift.set(0, 0, 0);
-      if (live) live.run.push(q, live.age, shift);
+      const q = knots[i / 3]!;
+      if (live) live.run.push(q, live.age, shift, freedom[i / 3]!);
+      else shift.set(0, 0, 0);
       for (const { body, way } of leans) {
         const beside = Math.hypot(q[0] - body.d, q[2] - body.z) / (body.r + 0.25);
         const above = body.roof
           ? smoothstep(q[1], 1.7, 2.1)
           : 1 - smoothstep(q[1], body.top - 0.3, body.top + 0.5);
-        const k = Math.exp(-(beside ** 2)) * above * looseness(q[0], q[1], q[2]);
+        const k = Math.exp(-(beside ** 2)) * above * freedom[i / 3]!;
         shift.x += way[0] * k;
         shift.y += way[1] * k;
         shift.z += way[2] * k;
@@ -595,6 +632,7 @@ export function createNet(sign: number, low: boolean) {
     tension.array.set(slack);
     positions.needsUpdate = tension.needsUpdate = true;
     geometry.computeVertexNormals();
+    lastRun = undefined;
     moved = false;
   }
   return { mesh, shadow, pose };

@@ -445,7 +445,8 @@ void fanPose(vec3 p,vec3 n){
   // Aynı tribünün küçük grupları farklı anlarda ayağa kalkar.
   vec3 seat=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz;
   float blockPhase=fract(dot(floor(seat.xz/4.),vec2(.373,.717)));
-  float delay=.19*blockPhase+.14*fanHash(35.);
+  float sector=clamp(abs(seat.x-uBall.x)/108.,0.,1.);
+  float delay=.24*sector+.15*blockPhase+.12*fanHash(35.);
   float cheer=smoothstep(delay,.39+delay,mix(uCheer.x,uCheer.y,away))*(1.-bench);
   float glow=mix(uCheer.x,uCheer.y,away);
   float sad=mix(uSad.x,uSad.y,away)*(1.-cheer)*step(.12,fanHash(21.));

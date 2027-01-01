@@ -39,7 +39,14 @@ export function createBall() {
       // Havada topun dönüşü sürer, zeminle aynı açısal hızda yuvarlanmaz.
       const air = THREE.MathUtils.smoothstep(height, 0.02, 0.32);
       const spin = shot && "hops" in shot ? loftSpin(shot, air) : ballSpin(shot, air);
-      axis.multiplyScalar(spin.roll).setY(distance * spin.side);
+      // Yatay sapmanın metre cinsinden büyüklüğü, yan dönüşü belirler.
+      // Top yere indiğinde dönme ekseni yeniden yuvarlanma eksenine yaklaşır.
+      let side = spin.side;
+      if (shot && !("hops" in shot) && shot.bend && side * shot.bend > 0) {
+        const arc = Math.abs(shot.bend) * Math.hypot(shot.dx, shot.dz);
+        side *= THREE.MathUtils.lerp(0.64, 1.26, THREE.MathUtils.smoothstep(arc, 0.08, 1.6));
+      }
+      axis.multiplyScalar(spin.roll).setY(distance * side * (shot ? 0.22 + 0.78 * air : 1));
       const angle = (spin.rate * distance) / r;
       if (axis.lengthSq() > 0) mesh.rotateOnWorldAxis(axis.normalize(), angle);
       turned = Math.abs(angle);
