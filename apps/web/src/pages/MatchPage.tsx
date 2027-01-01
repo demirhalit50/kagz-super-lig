@@ -1,6 +1,6 @@
 import type { PlayerPublic } from "@kagz/shared";
-import { ArrowLeft, ArrowLeftRight, ClipboardList, Flag, SlidersHorizontal } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ArrowLeft, ClipboardList, Flag, SlidersHorizontal } from "lucide-react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { CupMatchNotice } from "@/features/cup/CupMatchNotice";
 import { DerbyNotice, useDerbyLookup } from "@/features/derby/Derby";
@@ -9,7 +9,7 @@ import { skipFinale, useFinalePlaying } from "@/features/match/finale";
 import { useFullTime } from "@/features/match/full-time";
 import { LiveMatchViewer } from "@/features/match/LiveMatchViewer";
 import { LiveSubBoard, LiveSubButton } from "@/features/match/LiveSubBoard";
-import { LiveTacticButton, LiveTacticProvider } from "@/features/match/LiveTactic";
+import { LiveTacticButton, LiveTacticPanel, LiveTacticProvider } from "@/features/match/LiveTactic";
 import { openingData } from "@/features/match/MatchOpening";
 import { MatchPreview } from "@/features/match/MatchPreview";
 import { MatchReport } from "@/features/match/MatchReport";
@@ -51,7 +51,6 @@ import { MatchMascotsContext, mascotsOf } from "@/features/goal3d/mascot-context
 
 export function MatchPage() {
   const { fixtureId } = useParams();
-  const [benchOpen, setBenchOpen] = useState(false);
   const match = useMatch(fixtureId, true);
   // 3D havası: akşam maçı gece, maçların %20'si yağmurlu (goal3d/match-weather.ts).
   const scheduledAt = match.data?.fixture.scheduledAt;
@@ -146,18 +145,6 @@ export function MatchPage() {
                   >
                     <ArrowLeft className="size-4" /> Fikstür
                   </Link>
-                  {manager && myClub.data && (
-                    <button
-                      type="button"
-                      className="landscape-stage-wide min-h-11 items-center gap-2 rounded-lg border border-border bg-surface px-3 text-sm font-semibold hover:border-home aria-expanded:border-home"
-                      aria-expanded={benchOpen}
-                      aria-controls="live-bench"
-                      onClick={() => setBenchOpen((open) => !open)}
-                    >
-                      <ArrowLeftRight aria-hidden className="size-4 text-home" />
-                      {benchOpen ? "Kulübeyi kapat" : "Yedek kulübesi"}
-                    </button>
-                  )}
                 </div>
                 {match.data?.fixture.competition === "cup" && (
                   <CupMatchNotice fixtureId={match.data.fixture.id} />
@@ -185,21 +172,6 @@ export function MatchPage() {
                     players={manager ? myClub.data?.players : undefined}
                   >
                     <div className="flex items-start gap-3">
-                      {/* Geniş ekranda sahnenin solunda: sahadakiler ve yedekler (oyuncu değişikliği). */}
-                      {manager && myClub.data && (
-                        <aside
-                          id="live-bench"
-                          hidden={!benchOpen}
-                          aria-label="Oyuncu değişikliği"
-                          className={
-                            benchOpen
-                              ? "landscape-stage-wide max-h-[min(80dvh,760px)] w-72 shrink-0 flex-col overflow-y-auto lg:w-80"
-                              : "hidden"
-                          }
-                        >
-                          <LiveSubBoard arrangement="column" />
-                        </aside>
-                      )}
                       <div className="landscape-stage min-w-0 flex-1">
                         {/* Telefonda sahne tam ekran: ses şeridi görünmez, düğmeler bu sütunda durur. */}
                         <div className="landscape-stage-back flex-col items-center gap-2">
@@ -234,6 +206,19 @@ export function MatchPage() {
                           </button>
                         )}
                         <LiveMatchViewer
+                          coach={
+                            manager && myClub.data
+                              ? {
+                                  tactics: (
+                                    <LiveTacticPanel
+                                      fixtureId={match.data.fixture.id}
+                                      players={myClub.data.players}
+                                    />
+                                  ),
+                                  bench: <LiveSubBoard arrangement="column" />,
+                                }
+                              : undefined
+                          }
                           key={match.data.fixture.id}
                           opening={opening}
                           fixtureId={match.data.fixture.id}
@@ -248,16 +233,6 @@ export function MatchPage() {
                               <VoiceStageMic fixtureId={match.data.fixture.id} />
                               {isFeatureReady("liveBetting") && (
                                 <LiveBetButton fixtureId={match.data.fixture.id} layout="bar" />
-                              )}
-                              {manager && myClub.data && (
-                                <>
-                                  <LiveSubButton layout="bar" />
-                                  <LiveTacticButton
-                                    fixtureId={match.data.fixture.id}
-                                    players={myClub.data.players}
-                                    layout="bar"
-                                  />
-                                </>
                               )}
                             </>
                           }
