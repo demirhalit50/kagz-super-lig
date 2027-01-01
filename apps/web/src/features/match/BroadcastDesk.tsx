@@ -71,7 +71,7 @@ export function BroadcastDesk({
           <aside
             id={id}
             aria-label={active.label}
-            className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-white/10 bg-surface shadow-xl match-wide:absolute match-wide:inset-y-0 match-wide:right-0 match-wide:z-20 match-wide:w-[min(90%,22rem)] @[60rem]:static @[60rem]:w-[clamp(20rem,29%,24rem)]"
+            className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-white/10 bg-surface shadow-xl match-wide:@max-[60rem]:absolute match-wide:@max-[60rem]:inset-y-0 match-wide:@max-[60rem]:right-0 match-wide:@max-[60rem]:z-20 match-wide:@max-[60rem]:w-[min(90%,22rem)] @[60rem]:w-[clamp(20rem,29%,24rem)]"
           >
             <div className="flex shrink-0 items-center gap-2 border-b border-white/10 bg-slate-950/40 pl-4 font-semibold">
               <active.icon aria-hidden className="size-4 text-teal-300" />
@@ -116,14 +116,14 @@ export function BroadcastDesk({
                 type="button"
                 aria-pressed={selected}
                 aria-controls={active && selected ? id : undefined}
-                className="inline-flex min-h-11 grow shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 hover:bg-white/10 aria-pressed:bg-teal-200 aria-pressed:text-slate-950"
+                className="inline-flex min-h-11 grow shrink-0 items-center justify-center gap-1.5 rounded-lg px-1.5 @[58rem]:px-3 hover:bg-white/10 aria-pressed:bg-teal-200 aria-pressed:text-slate-950"
                 onClick={(event) => {
                   trigger.current = event.currentTarget;
                   if (selected) setMode(null);
                   else select();
                 }}
               >
-                <Icon className="size-4" aria-hidden />
+                <Icon className="hidden size-4 @[58rem]:block" aria-hidden />
                 {label}
               </button>
             );
