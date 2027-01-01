@@ -2,6 +2,7 @@ import { replayContext, watchMatchSize, type ReplayFailure } from "./display";
 import { motionWindow } from "./motion";
 import { matchPeriods, PITCH_LENGTH } from "@kagz/shared";
 import { useSponsors } from "@/hooks/queries";
+import { LINEUP_AT, OPENING } from "./opening-trial";
 import { replayStepper } from "./replay-step";
 import type { MatchEvent, MatchLineups, PositionFrame, Side } from "@kagz/shared";
 import { Pause, Play, RotateCcw } from "lucide-react";
@@ -55,6 +56,7 @@ const BRAWL_CAMERAS: { mode: CameraMode; label: string }[] = [
 type Speed = 1 | 0.5;
 
 interface ReplayData {
+  intro?: boolean;
   events: MatchEvent[];
   frames: PositionFrame[];
   frameInterval: number;
@@ -286,17 +288,26 @@ function Replay3DViewer(props: Replay3DViewerProps) {
   const boxRef = useRef<HTMLDivElement>(null);
   const progressRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<GoalScene | null>(null);
-  const real = useRef(0);
+  const real = useRef(props.intro && lineups ? -OPENING : 0);
+  const [opening, setOpening] = useState(real.current < 0 ? "Sahaya çıkış" : "");
+  const skipOpening = () => {
+    real.current = 0;
+    live.current.snap = true;
+    setOpening("");
+  };
   const live = useRef({ playing, speed, mode, snap: true });
   live.current = { ...live.current, playing, speed, mode };
   // Ses (GAME_DESIGN › Ses ve müzik): tekrar açıkken müzik susar, oynarken tribün; gol ve düdük
   // maç saati olayın anından geçerken çalar.
   useMatchSoundscape(playing && !loading);
   const soundT = useRef<number | null>(null);
-  useCrowdTension(() => {
-    const t = soundT.current ?? clip.start;
-    return crowdTension(frames, frameInterval, events, eventCountAt(events, t), t);
-  }, playing && !loading);
+  useCrowdTension(
+    () => {
+      const t = soundT.current ?? clip.start;
+      return crowdTension(frames, frameInterval, events, eventCountAt(events, t), t);
+    },
+    playing && !loading && !opening,
+  );
   // Golde golü atanın gol müziği (marşlar yalnızca 2D maçta: tekrarda başlama ve bitiş yok).
   const songs = useMatchSongs(props.homeClubId, props.awayClubId);
   const songsRef = useRef(songs);
@@ -312,6 +323,8 @@ function Replay3DViewer(props: Replay3DViewerProps) {
     let wasPlaying = false;
     let previousShown = -1;
     let previousSlow: boolean | undefined;
+    const initialOff = new Set<string>();
+    let phase = "";
     const visibility = () => {
       advance(performance.now(), false);
       dirty = true;
@@ -376,6 +389,15 @@ function Replay3DViewer(props: Replay3DViewerProps) {
         }
       }
 
+      // Giriş ayrı bir yayın planıdır. Kayıt ve ses saati ilk pozisyonda başlar.
+      const openingT = OPENING + real.current;
+      const ceremony = openingT >= LINEUP_AT;
+      const nextPhase = real.current < 0 ? (ceremony ? "Seremoni" : "Sahaya çıkış") : "";
+      if (phase !== nextPhase) {
+        phase = nextPhase;
+        setOpening(phase);
+        L.snap = true;
+      }
       const t = clipMatchTime(clip, real.current);
       if (L.playing && soundT.current !== null) {
         for (const cue of cuesInWindow(events, soundT.current, t)) soundEngine().cue(cue);
@@ -383,52 +405,66 @@ function Replay3DViewer(props: Replay3DViewerProps) {
         const url = song?.kind === "goal" ? songUrl(songsRef.current, song) : null;
         if (url) soundEngine().playClubSong(url);
       }
-      soundT.current = t;
-      const slowNow = t >= clip.slowFrom && t < (clip.slowTo ?? clip.end);
+      soundT.current = phase ? null : t;
+      const slowNow = !phase && t >= clip.slowFrom && t < (clip.slowTo ?? clip.end);
       if (previousSlow !== slowNow) setSlow((previousSlow = slowNow));
       let count = 0;
-      for (const cue of captions) if (cue.t <= t) count++;
+      for (const cue of captions) if (!phase && cue.t <= t) count++;
       if (count !== previousShown) setShown((previousShown = count));
       if (s) {
         try {
-          const swapped = !fight && sidesSwapped(t, periods);
-          if (!fight && (!motion || second !== Math.floor(t) || flipped !== swapped)) {
-            second = Math.floor(t);
-            flipped = swapped;
-            motion = motionWindow(events, lineups, frames, frameInterval, second, swapped);
-            aligned.splice(0, aligned.length, ...motion.actions);
+          if (phase) {
+            s.render({
+              frame: frames[0]!,
+              t: openingT,
+              walkout: openingT,
+              ceremony,
+              mode: "broadcast",
+              snap: L.snap,
+              ballHeight: 0,
+              movement: { frames, interval: frameInterval, events, lineups, sentOff: initialOff },
+              live: { lineups, carrier: null, sentOff: initialOff, cheerT: null, cheerSide: null },
+            });
+          } else {
+            const swapped = !fight && sidesSwapped(t, periods);
+            if (!fight && (!motion || second !== Math.floor(t) || flipped !== swapped)) {
+              second = Math.floor(t);
+              flipped = swapped;
+              motion = motionWindow(events, lineups, frames, frameInterval, second, swapped);
+              aligned.splice(0, aligned.length, ...motion.actions);
+            }
+            const frame = motion ? motion.frameAt(t, periods) : playFrame(frames, t, frameInterval);
+            if (!frame) throw Error("Eksik kayıt");
+            const at = eventCountAt(events, t);
+            if (at !== countAt) {
+              countAt = at;
+              active = lineupsAt(lineups, events, at);
+              sentOff = sentOffIds(events, at);
+            }
+            const goal = cheerT !== null && t >= cheerT ? cheerT : null;
+            s.render({
+              frame,
+              swapped,
+              contacts: motion?.contacts ?? fight?.contacts,
+              movement: { frames, interval: frameInterval, events, lineups: active, sentOff },
+              live: motion
+                ? {
+                    lineups: active,
+                    sentOff,
+                    carrier: ballCarrier(events, at, active),
+                    cheerT: goal,
+                    cheerSide: goal === null ? null : goalX === PITCH_LENGTH ? "home" : "away",
+                  }
+                : undefined,
+              t,
+              ballHeight: motion
+                ? motion.height(t, frame)
+                : ballHeight(events, t, (frame.ballHeight ?? 0) / 10, fight?.flights),
+              mode: L.mode,
+              snap: L.snap,
+              cameraCut: cut,
+            });
           }
-          const frame = motion ? motion.frameAt(t, periods) : playFrame(frames, t, frameInterval);
-          if (!frame) throw Error("Eksik kayıt");
-          const at = eventCountAt(events, t);
-          if (at !== countAt) {
-            countAt = at;
-            active = lineupsAt(lineups, events, at);
-            sentOff = sentOffIds(events, at);
-          }
-          const goal = cheerT !== null && t >= cheerT ? cheerT : null;
-          s.render({
-            frame,
-            swapped,
-            contacts: motion?.contacts ?? fight?.contacts,
-            movement: { frames, interval: frameInterval, events, lineups: active, sentOff },
-            live: motion
-              ? {
-                  lineups: active,
-                  sentOff,
-                  carrier: ballCarrier(events, at, active),
-                  cheerT: goal,
-                  cheerSide: goal === null ? null : goalX === PITCH_LENGTH ? "home" : "away",
-                }
-              : undefined,
-            t,
-            ballHeight: motion
-              ? motion.height(t, frame)
-              : ballHeight(events, t, (frame.ballHeight ?? 0) / 10, fight?.flights),
-            mode: L.mode,
-            snap: L.snap,
-            cameraCut: cut,
-          });
         } catch {
           fail();
           return;
@@ -442,7 +478,7 @@ function Replay3DViewer(props: Replay3DViewerProps) {
         L.snap = false;
       }
       if (progressRef.current) {
-        progressRef.current.style.width = `${(real.current / total) * 100}%`;
+        progressRef.current.style.width = `${(phase ? openingT / OPENING : real.current / total) * 100}%`;
       }
       raf = requestAnimationFrame(draw);
     };
@@ -453,6 +489,7 @@ function Replay3DViewer(props: Replay3DViewerProps) {
         away,
         goalX: !fight && sidesSwapped(clip.start, periods) ? PITCH_LENGTH - goalX : goalX,
         continuous: !fight,
+        highlightReplay: !fight,
         lowPower: backend === "recovery",
         scorer: highlight,
         actions: aligned,
@@ -545,6 +582,7 @@ function Replay3DViewer(props: Replay3DViewerProps) {
   }
 
   const restart = () => {
+    setOpening("");
     soundT.current = null;
     real.current = 0;
     ended.current = false;
@@ -601,6 +639,14 @@ function Replay3DViewer(props: Replay3DViewerProps) {
           <span className="absolute inset-0 grid place-items-center text-sm text-muted">
             Stadyum hazırlanıyor…
           </span>
+        )}
+        {opening && !loading && (
+          <div className="absolute bottom-3 left-3 flex items-center gap-3 rounded-lg bg-slate-950/90 px-3 py-1 text-xs font-semibold text-white">
+            <span aria-live="polite">{opening}</span>
+            <button type="button" className="py-2 text-emerald-300" onClick={skipOpening}>
+              Girişi geç
+            </button>
+          </div>
         )}
         {slow && (
           <span className="absolute top-2 left-2 rounded bg-black/60 px-2 py-1 text-xs font-semibold text-warning">
@@ -670,7 +716,10 @@ function Replay3DViewer(props: Replay3DViewerProps) {
               variant={mode === c.mode ? "default" : "secondary"}
               aria-pressed={mode === c.mode}
               className={cn("px-2")}
-              onClick={() => setMode(c.mode)}
+              onClick={() => {
+                if (opening) skipOpening();
+                setMode(c.mode);
+              }}
             >
               {c.label}
             </Button>

@@ -40,7 +40,7 @@ it("WebGL kapalıysa özeti durdurmaz, sıradaki ana geçer ve yeni tuvalde 3D'y
   const fixture = fixtures.find((f) => f.status === "played")!;
   const { events, lineups } = matchDetail(fixture);
   const { frames, frameInterval } = matchReplay(fixture);
-  const moments = highlightMoments(events);
+  const moments = highlightMoments(events, "extended");
   expect(moments.length).toBeGreaterThan(1);
   const context = vi
     .spyOn(HTMLCanvasElement.prototype, "getContext")
@@ -140,6 +140,10 @@ it("WebGL olmadan aynı saha ve animasyonlarla 3D oynatır, kamera ve sonraki an
     expect.any(Function),
   );
   expect(view.render.mock.calls[0]![0].movement.frames).toBe(frames);
+  expect(view.render.mock.calls[0]![0].walkout).toBe(0);
+  expect(view.render.mock.calls[0]![0].live.lineups).toBe(lineups);
+  fireEvent.click(screen.getByRole("button", { name: "Girişi geç" }));
+  await waitFor(() => expect(view.render.mock.calls.at(-1)?.[0].walkout).toBeUndefined());
   fireEvent.click(screen.getByRole("button", { name: "Kale arkası" }));
   await waitFor(() => expect(view.render.mock.calls.at(-1)?.[0].mode).toBe("behindGoal"));
   fireEvent.click(screen.getByRole("button", { name: "Sonraki an" }));
