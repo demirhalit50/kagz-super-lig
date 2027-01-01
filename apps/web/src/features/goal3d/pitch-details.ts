@@ -13,6 +13,7 @@ export function contactShadows() {
       );
     }
   const map = new THREE.DataTexture(data, size, size);
+  map.minFilter = THREE.LinearFilter;
   map.magFilter = THREE.LinearFilter;
   map.needsUpdate = true;
   const material = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false });
@@ -57,9 +58,13 @@ export function contactShadows() {
     matrix.set(c * width, 0, s * depth, x, 0, 1, 0, 0.012, -s * width, 0, c * depth, z, 0, 0, 0, 1);
     mesh.setMatrixAt(slot, matrix);
     strength.setX(slot, dark);
+  }
+  function commit(count: number) {
+    mesh.count = count;
+    mesh.instanceMatrix.needsUpdate = true;
     strength.needsUpdate = true;
   }
-  return { mesh, put };
+  return { mesh, put, commit };
 }
 
 /** `opening`: karşı kenarda kulübelerin önündeki pano açıklığının yarısı (m). */

@@ -117,9 +117,9 @@ export function playerLook(id: string, position?: string) {
     asymmetry: random() * 2 - 1,
   };
   const look = { ...base, ...faceLook(base, random), girth: 1 };
-  look.jaw *= 1.26;
+  look.jaw *= 1.16;
   look.noseWidth *= 1.18;
-  look.chin *= 1.18;
+  look.chin *= 1.1;
   look.browWeight = 1 + (look.browWeight - 1) * 1.35;
   look.cheek *= 1.12;
   look.bridge *= 1.14;
@@ -137,8 +137,8 @@ export function playerLook(id: string, position?: string) {
   look.arms = Math.min(0.1, look.arms * 0.66 - 0.035 + shape.shoulders * 0.36 + type.arms);
   look.neck = 1.01 + 0.58 * (look.neck - 0.99) + 0.22 * shape.shoulders + 0.9 * (type.girth - 1);
   look.build = 0.98 + 0.52 * (look.build - 0.995) + 0.46 * shape.waist;
-  look.shoulders = Math.max(-0.1, Math.min(0.15, look.shoulders * 1.28));
-  look.waist = Math.max(-0.12, Math.min(0.12, look.waist * 1.16 - 0.018));
+  look.shoulders = Math.max(-0.1, Math.min(0.15, look.shoulders * 1.18));
+  look.waist = Math.max(-0.12, Math.min(0.12, look.waist * 1.1 - 0.014));
   look.arms = Math.max(-0.2, Math.min(0.1, look.arms * 1.14 + 0.02));
   return look;
 }
@@ -381,7 +381,11 @@ vec3 outfit(vec3 p){
        vec3 latex=mix(vec3(.84,.87,.93),uBoot,.75*pad);
        return mix(latex,uPrimary,strap)*(.84+.16*smoothstep(.751,.81,x));
     }
-    if(uTape>0.5&&p.x>.698&&p.x<.743)return vec3(.85,.86,.89);
+    if(uTape>0.5&&p.x>.698&&p.x<.743){
+      float wrap=smoothstep(.0,.004,min(p.x-.698,.743-p.x));
+      float overlap=smoothstep(.0,.002,abs(p.x-.721));
+      return vec3(.85,.86,.89)*(.74+.16*wrap+.10*overlap);
+    }
     return uSkin;
   }
   // Koltuk altından bele inen nefes alan yan paneller. Örgüyü uzakta söndür.
@@ -771,7 +775,7 @@ export function dressPlayer(
           .replace(
             "#include <roughnessmap_fragment>",
             // Ten hafif yağlı parlar.
-            "#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.43,skinPart);",
+            "#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.54,skinPart);",
           )
           .replace(
             "#include <lights_physical_fragment>",
@@ -863,8 +867,8 @@ export function dressPlayer(
     profile.uHair.value.set(look.hair);
     profile.uSkin.value.set(look.skin);
     profile.uIris.value.set(look.iris);
+    boots.setPlayer(look.seed);
     profile.uBoot.value.copy(boots.primary);
-    boots.pattern.value = Math.floor(look.seed) % 4;
     profile.uFeatures.value.set(look.noseWidth, look.eyeSpacing, look.eyeSlope, look.chin);
     profile.uDetail.value.set(look.browHeight, look.browWeight, look.lips);
     profile.uTape.value = Number(look.tape);

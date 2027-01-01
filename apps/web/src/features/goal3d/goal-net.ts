@@ -308,7 +308,8 @@ function woven(material: THREE.Material, far: number, vertex = "") {
         float veil=smoothstep(.12,.75,max(cell.x,cell.y));
         weave.a=min(1.,weave.a*mix(1.,${far.toFixed(2)},veil));
         // Gerilen ip parlar: şişen cep önden bakınca da seçilir.
-        weave.a=min(1.,weave.a*(1.+1.9*vRope));
+        float tension=clamp(vRope/.6,0.,1.);
+        weave.a=min(1.,weave.a*(1.+mix(1.14,.36,veil)*tension));
         diffuseColor.rgb*=mix(weave.rgb,vec3(1.),max(smoothstep(.02,.42,vRope),veil*.6));
         diffuseColor.a*=max(weave.a,step(.95,vRope));`,
       );
@@ -476,7 +477,7 @@ export function createNet(sign: number, low: boolean) {
     transparent: true,
     depthWrite: false,
   });
-  woven(material, 2.8);
+  woven(material, 2.35);
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = "net";
   // Top ve oyuncu temas gölgelerinden sonra çizilir.
