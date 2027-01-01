@@ -74,6 +74,8 @@ describe("maç ekranında spiker anlatımı", () => {
         />
       </QueryClientProvider>,
     );
+    expect(screen.getByRole("tab", { name: "Yayın" })).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(screen.getByRole("tab", { name: "Anlatım" }));
     expect(screen.getByText("Ve maç bitti! Test spikeri konuştu.")).toBeTruthy();
     const group = screen.getByRole("radiogroup", { name: "Anlatım türü" });
     fireEvent.click(within(group).getByRole("radio", { name: "Kısa anlatım" }));

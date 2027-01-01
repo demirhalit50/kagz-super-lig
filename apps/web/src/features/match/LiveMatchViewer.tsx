@@ -19,6 +19,7 @@ import {
   speedControlView,
   type LiveStore,
 } from "./live-store";
+import type { CoachPanels } from "./BroadcastDesk";
 import { MatchStage } from "./MatchStage";
 import { lineupNames } from "./report";
 import { ShootoutScene } from "./Shootout";
@@ -40,6 +41,7 @@ interface Props {
   homeClubId?: string;
   awayClubId?: string;
   /** Geniş ekranda kontrol satırında duran işlem düğmeleri (taktik, iddia, mikrofon). */
+  coach?: CoachPanels;
   actions?: ReactNode;
 }
 
@@ -56,6 +58,7 @@ export function LiveMatchViewer({
   awayName,
   homeClubId,
   awayClubId,
+  coach,
   actions,
 }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -103,6 +106,7 @@ export function LiveMatchViewer({
         <MatchOpening extended data={opening} onFinish={() => setIntroDone(true)} />
       )}
       <MatchStage
+        coach={coach}
         events={store.events}
         lineups={lineups}
         frames={store.frames}

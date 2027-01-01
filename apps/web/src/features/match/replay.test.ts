@@ -154,6 +154,14 @@ describe("computeLiveStats", () => {
     expect(s.shots).toEqual({ home: 0, away: 1 });
   });
 
+  it("kornerleri yalnızca izlenen ana kadar sayar", () => {
+    const kicks = [
+      ev({ seq: 0, t: 30, type: "corner", side: "away" }),
+      ev({ seq: 1, t: 40, type: "corner", side: "home" }),
+    ];
+    expect(computeLiveStats(kicks, 30).corners).toEqual({ home: 0, away: 1 });
+    expect(computeLiveStats(kicks, 40).corners).toEqual({ home: 1, away: 1 });
+  });
   it("ofsaytı ofsayta düşen takıma t anından sonra sayar", () => {
     expect(computeLiveStats(events, 85).offsides).toEqual({ home: 0, away: 0 });
     expect(computeLiveStats(events, 95).offsides).toEqual({ home: 1, away: 0 });

@@ -44,6 +44,7 @@ import { MatchSoundButton } from "@/features/audio/MatchSoundButton";
 import { formatMinute } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { describeEvent } from "./commentary";
+import { BroadcastDesk, type CoachPanels } from "./BroadcastDesk";
 import { MatchPitch3D } from "./MatchPitch3D";
 import { crowdTension } from "./crowd-tension";
 import { ConditionPanel } from "./ConditionPanel";
@@ -144,6 +145,7 @@ export interface MatchStageProps {
   shapeSide?: Side;
   /** Tekrarda kullanıcı zaman çubuğuyla atladıkça değişir: aradaki olaylar seslendirilmez. */
   seekKey?: number;
+  coach?: CoachPanels;
   /** Ek panel sekmesi (canlı maçta "Skorlar": diğer maçlar ve canlı puan durumu). */
   extraPanel?: { label: string; content: ReactNode };
 }
@@ -180,6 +182,7 @@ export function MatchStage({
   fixtureId,
   awayClubId,
   shapeSide,
+  coach,
   extraPanel,
   seekKey,
 }: MatchStageProps) {
@@ -521,9 +524,10 @@ export function MatchStage({
   );
   const panelBody = (
     <div
-      role="tabpanel"
+      key={panel}
+      role={layout.mode === "tall" ? undefined : "tabpanel"}
       id={`panel-${panel}`}
-      aria-labelledby={`tab-${panel}`}
+      aria-labelledby={layout.mode === "tall" ? undefined : `tab-${panel}`}
       className="max-h-80 min-h-0 overflow-y-auto match-wide:max-h-none match-wide:flex-1"
     >
       {panel === "feed" && aiCommentary && (
@@ -586,6 +590,10 @@ export function MatchStage({
 
       {panel === "stats" && (
         <div className="grid gap-3 p-3 text-xs">
+          <div className="flex justify-between gap-2 font-bold">
+            <span className="truncate text-home">{homeName}</span>
+            <span className="truncate text-away">{awayName}</span>
+          </div>
           <StatBar
             label="Topa sahip olma"
             home={live.possession.home}
@@ -595,11 +603,18 @@ export function MatchStage({
           <StatBar label="xG" home={live.xg.home} away={live.xg.away} />
           <StatBar label="Şut" home={live.shots.home} away={live.shots.away} />
           <StatBar label="Ofsayt" home={live.offsides.home} away={live.offsides.away} />
+          <StatBar label="Korner" home={live.corners.home} away={live.corners.away} />
           <PressureChart
             slices={pressure}
             totalSlices={Math.max(fullPressure.length, FULL_MATCH_SLICES)}
             max={pressureMax}
           />
+          {feed[0] && (
+            <p className="rounded-lg bg-surface-2 p-3 leading-relaxed">
+              <b className="mr-2 text-teal-300">{formatMatchMinute(feed[0].e)}</b>
+              {feed[0].text}
+            </p>
+          )}
         </div>
       )}
 
@@ -647,19 +662,20 @@ export function MatchStage({
   if (layout.mode === "tall") {
     return (
       <div ref={rootRef} className="@container h-full">
-        <div className="flex flex-col gap-3 match-wide:grid match-wide:h-full match-wide:grid-cols-[minmax(0,1fr)_clamp(220px,26%,320px)] match-wide:gap-3">
-          <div className="flex min-h-0 flex-col gap-2">
-            {pitchArea}
-            <div className="flex items-start justify-between gap-2">
-              {controls}
-              {switchView}
-            </div>
-          </div>
-          <div className="flex min-h-0 flex-col rounded-lg border border-border bg-surface">
-            {tabList}
-            {panelBody}
-          </div>
-        </div>
+        <BroadcastDesk
+          pitch={pitchArea}
+          tools={switchView}
+          controls={controls}
+          coach={coach}
+          analysis={panelBody}
+          panel={panel}
+          items={tabs.map(({ id, label }) => ({
+            id,
+            label,
+            icon: PANEL_ICONS[id],
+            select: () => setPanel(id),
+          }))}
+        />
       </div>
     );
   }

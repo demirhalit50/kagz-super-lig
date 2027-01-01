@@ -275,15 +275,17 @@ export interface LiveStats {
   possession: Record<Side, number>;
   xg: Record<Side, number>;
   shots: Record<Side, number>;
+  corners: Record<Side, number>;
   /** Ofsayta düşen takıma göre (maç raporundaki `MatchStats.offsides` gibi). */
   offsides: Record<Side, number>;
 }
 
-/** Olay listesinden t anına kadarki skor, topa sahip olma, xG, şut ve ofsayt sayısı. */
+/** Olay listesinden t anına kadarki skor, topa sahip olma, xG, şut, korner ve ofsayt sayısı. */
 export function computeLiveStats(events: MatchEvent[], t: number): LiveStats {
   const score = { home: 0, away: 0 };
   const xg = { home: 0, away: 0 };
   const shots = { home: 0, away: 0 };
+  const corners = { home: 0, away: 0 };
   const offsides = { home: 0, away: 0 };
   const time = { home: 0, away: 0 };
   let lastSide: Side | null = null;
@@ -302,6 +304,7 @@ export function computeLiveStats(events: MatchEvent[], t: number): LiveStats {
       shots[e.side]++;
       xg[e.side] += e.xg ?? 0;
     }
+    if (e.type === "corner" && e.side) corners[e.side]++;
     if (e.type === "offside" && e.side) offsides[e.side]++;
   }
   if (lastSide) time[lastSide] += Math.max(0, t - lastT);
@@ -312,6 +315,7 @@ export function computeLiveStats(events: MatchEvent[], t: number): LiveStats {
     possession: { home, away: 100 - home },
     xg: { home: Math.round(xg.home * 100) / 100, away: Math.round(xg.away * 100) / 100 },
     shots,
+    corners,
     offsides,
   };
 }

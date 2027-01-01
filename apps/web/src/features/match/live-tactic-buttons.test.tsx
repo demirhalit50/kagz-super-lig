@@ -55,33 +55,35 @@ function renderAt(path: string) {
 describe("maç ekranında canlı taktik ve iddia düğmeleri (mock)", () => {
   it("canlı maçta düğmeler hem telefon sütununda hem geniş ekran kontrol satırında, yazılı", async () => {
     const { container } = renderAt(`/matches/${LIVE_FIXTURE_ID}`);
-    const tactic = await screen.findAllByRole("button", { name: "Canlı taktik" });
-    expect(tactic).toHaveLength(2);
-    for (const b of tactic) expect(b).toHaveTextContent("Taktik");
-    expect(tactic.some((b) => b.closest(".landscape-stage-back"))).toBe(true);
-    expect(tactic.some((b) => b.closest(".landscape-stage-wide"))).toBe(true);
+    const phoneTactic = await screen.findByRole("button", { name: "Canlı taktik" });
+    expect(phoneTactic).toHaveTextContent("Taktik");
+    expect(phoneTactic.closest(".landscape-stage-back")).not.toBeNull();
+    const tactic = await screen.findByRole("tab", { name: "Taktik" });
+    expect(tactic.closest("[data-broadcast-desk]")).not.toBeNull();
 
     const bet = screen.getAllByRole("button", { name: "Canlı iddia" });
     expect(bet).toHaveLength(2);
     for (const b of bet) expect(b).toHaveTextContent("İddia");
     expect(container.querySelector(".landscape-stage-wide")).not.toBeNull();
 
-    // Oyuncu değişikliği: geniş ekranda sahnenin solunda saha ve yedekler, telefonda sütunda düğme.
-    const bench = await screen.findByRole("button", { name: "Yedek kulübesi" });
-    expect(bench).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByRole("complementary", { name: "Oyuncu değişikliği" })).toBeNull();
+    const bench = screen.getByRole("tab", { name: "Değişiklik" });
+    expect(bench).toHaveAttribute("aria-selected", "false");
+    fireEvent.click(tactic);
+    const tactics = screen.getByRole("complementary", { name: "Taktik" });
+    expect(
+      await within(tactics).findByRole("region", { name: "Oyuncu değişikliği" }),
+    ).toBeInTheDocument();
     fireEvent.click(bench);
-    expect(bench).toHaveAttribute("aria-expanded", "true");
-    const side = await screen.findByRole("complementary", { name: "Oyuncu değişikliği" });
-    expect(side).toHaveClass("landscape-stage-wide");
+    expect(screen.queryByRole("complementary", { name: "Taktik" })).toBeNull();
+    expect(bench).toHaveAttribute("aria-selected", "true");
+    const side = screen.getByRole("complementary", { name: "Değişiklik" });
     expect(await within(side).findByRole("region", { name: "Sahadakiler" })).toBeInTheDocument();
     expect(within(side).getByRole("region", { name: "Yedekler" })).toBeInTheDocument();
-    fireEvent.click(bench);
-    expect(side).not.toBeVisible();
-    const subButtons = await screen.findAllByRole("button", { name: "Oyuncu değişikliği" });
-    expect(subButtons).toHaveLength(2);
-    expect(subButtons.some((b) => b.closest(".landscape-stage-wide"))).toBe(true);
-    const subButton = subButtons.find((b) => b.closest(".landscape-stage-back"))!;
+    fireEvent.keyDown(bench, { key: "Escape" });
+    expect(side).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Yayın" })).toHaveFocus();
+    const subButton = screen.getByRole("button", { name: "Oyuncu değişikliği" });
+    expect(subButton.closest(".landscape-stage-back")).not.toBeNull();
     fireEvent.click(subButton);
     const drawer = screen.getByRole("dialog", { name: "Oyuncu değişikliği" });
     expect(within(drawer).getByRole("region", { name: "Sahadakiler" })).toBeInTheDocument();

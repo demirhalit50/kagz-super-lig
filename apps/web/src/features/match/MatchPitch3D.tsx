@@ -363,7 +363,7 @@ function PitchView({
   };
   const player = carrier && lineups?.[carrier.side][carrier.slot];
   return (
-    <div className="relative aspect-video w-full overflow-hidden rounded-lg bg-[#07131e] text-white match-wide:absolute match-wide:inset-0 match-wide:h-full">
+    <div className="@container/pitch relative aspect-video w-full overflow-hidden rounded-lg bg-[#07131e] text-white match-wide:absolute match-wide:inset-0 match-wide:h-full">
       <canvas
         key={cpu ? "cpu" : "webgl"}
         ref={canvas}
@@ -445,7 +445,7 @@ function PitchView({
                   aria-label="Kamera seç"
                   value={mode}
                   onChange={(e) => setMode(e.currentTarget.value as Angle)}
-                  className="min-h-9 max-w-36 rounded-lg bg-slate-950 px-1 text-xs font-semibold text-white sm:hidden"
+                  className="min-h-9 max-w-36 rounded-lg bg-slate-950 px-1 text-xs font-semibold text-white @[58rem]/pitch:hidden"
                 >
                   {(Object.keys(angles) as Angle[]).map((a) => (
                     <option key={a} value={a}>
@@ -459,7 +459,7 @@ function PitchView({
                     type="button"
                     aria-pressed={mode === a}
                     onClick={() => setMode(a)}
-                    className="hidden sm:block rounded-[9px] px-2.5 py-2 text-xs font-semibold text-slate-300 aria-pressed:bg-white aria-pressed:text-slate-950"
+                    className="hidden @[58rem]/pitch:block rounded-[9px] px-2.5 py-2 text-xs font-semibold text-slate-300 aria-pressed:bg-teal-200 aria-pressed:text-slate-950"
                   >
                     {angles[a]}
                   </button>
@@ -483,14 +483,19 @@ function PitchView({
           {ready && !again && player && carrier && !sentOff.has(player.playerId) && (
             <button
               type="button"
-              className="absolute bottom-2 left-2 max-w-[55%] truncate inline-flex items-center gap-2 rounded-lg border-l-4 bg-slate-950/85 px-2.5 py-1.5 text-xs font-bold shadow-md"
+              className="absolute bottom-2 left-2 max-w-[55%] @[44rem]/pitch:max-w-[36%] truncate inline-flex items-center gap-2 rounded-lg border-l-4 bg-slate-950/85 px-2.5 py-1.5 text-xs font-bold shadow-md"
               style={{ borderColor: kits[carrier.side].primary }}
               onClick={() => selectPlayer(carrier)}
             >
               <span className="font-display text-sm tabular-nums text-teal-200">
                 {player.shirtNumber}
               </span>
-              <span className="truncate">{player.name}</span>
+              <span className="min-w-0 text-left">
+                <span className="hidden truncate text-[10px] font-medium text-teal-200 @[44rem]/pitch:block">
+                  {carrier.side === "home" ? homeName : awayName}
+                </span>
+                <span className="block truncate">{player.name}</span>
+              </span>
             </button>
           )}
           {ready && !again && mode !== "wide" && (
@@ -502,7 +507,7 @@ function PitchView({
                   ? { transform: "rotate(180deg)" }
                   : undefined
               }
-              className="pointer-events-none absolute right-2 bottom-2 w-[21%] max-w-36 rounded-md border border-white/50 bg-slate-950/55"
+              className="pointer-events-none absolute right-2 @[44rem]/pitch:right-auto @[44rem]/pitch:left-1/2 @[44rem]/pitch:-translate-x-1/2 bottom-2 w-[21%] max-w-36 rounded-md border border-white/50 bg-slate-950/55"
             >
               <path
                 d="M525 0V680M0 140H165V540H0M1050 140H885V540H1050"
