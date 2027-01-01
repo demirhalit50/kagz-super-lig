@@ -90,6 +90,17 @@ export function glowTexture(): THREE.CanvasTexture {
   grad.addColorStop(1, "rgba(200,220,255,0)");
   g.fillStyle = grad;
   g.fillRect(0, 0, 128, 128);
+  // Projektör sırasının çevresinde zayıf yatay saçılma, tek doku ve aynı çizim sayısı.
+  g.save();
+  g.translate(64, 64);
+  g.scale(1, 0.16);
+  const streak = g.createRadialGradient(0, 0, 0, 0, 0, 64);
+  streak.addColorStop(0, "rgba(255,255,255,.94)");
+  streak.addColorStop(0.28, "rgba(193,224,255,.44)");
+  streak.addColorStop(1, "rgba(128,172,255,0)");
+  g.fillStyle = streak;
+  g.fillRect(-64, -64, 128, 128);
+  g.restore();
   return new THREE.CanvasTexture(c);
 }
 
@@ -254,22 +265,22 @@ export function applyAtmosphere(kind: Atmosphere, ctx: AtmosphereContext): Atmos
     if (sky) sky.visible = false;
     scene.fog = null;
     scene.environmentIntensity = 0.12;
-    hemi.color.set(0x34507e);
-    hemi.groundColor.set(0x0d1a0f);
-    hemi.intensity = 0.3;
-    rim.color.set(0xd8e6ff);
-    rim.intensity = 0.55;
+    hemi.color.set(0x6988af);
+    hemi.groundColor.set(0x394539);
+    hemi.intensity = 0.62;
+    rim.color.set(0xbad8ff);
+    rim.intensity = 1.15;
     // Projektör ışığı: beyaz, güçlü. Üç yönden daha; biri gölgeli, ikisi gölgesiz dolgu.
-    sun.color.set(0xf4f7ff);
-    sun.intensity = 2.55;
+    sun.color.set(0xfff1de);
+    sun.intensity = 2.9;
     sunOffset.set(-58, 62, 44);
     const fills: [number, number, number, number, boolean][] = [
-      [58, 62, -44, 1.55, true],
-      [58, 62, 44, 0.75, false],
-      [-58, 62, -44, 0.75, false],
+      [58, 62, -44, 1.35, true],
+      [58, 62, 44, 0.56, false],
+      [-58, 62, -44, 0.56, false],
     ];
     for (const [x, y, z, intensity, shadow] of fills) {
-      const l = new THREE.DirectionalLight(0xf4f7ff, intensity);
+      const l = new THREE.DirectionalLight(shadow ? 0xc1d9ff : 0xf4f7ff, intensity);
       l.userData.offset = new THREE.Vector3(x, y, z);
       if (shadow && ctx.shadows) {
         l.castShadow = ctx.secondShadow;
@@ -288,12 +299,12 @@ export function applyAtmosphere(kind: Atmosphere, ctx: AtmosphereContext): Atmos
     }
     // Hafif kademe: iki gölgesiz dolgu projektörü yerine aynı parlaklıkta tek gök ışığı. Her piksel
     // iki yönlü ışık daha az hesaplar, sahnenin aydınlığı değişmez.
-    soft = new THREE.HemisphereLight(0xf4f7ff, 0x3a4350, 0.92);
+    soft = new THREE.HemisphereLight(0xf4f7ff, 0x3a4350, 0.69);
     add(soft);
     fullLights(ctx.secondShadow);
     // Çim ışıkta daha canlı (dolgun gece görünümü).
     ground.color.setRGB(1.08, 1.12, 1.04);
-    dimStands(0.52, new THREE.Color(0.82, 0.9, 1.12), 9);
+    dimStands(0.44, new THREE.Color(0.78, 0.9, 1.12), 7);
     // Lamba hâleleri: her çatı şeridinde bir parlama, uzaktan bile ışığın kaynağı görünsün.
     const glow = glowTexture();
     textures.push(glow);
@@ -309,7 +320,7 @@ export function applyAtmosphere(kind: Atmosphere, ctx: AtmosphereContext): Atmos
       const s = new THREE.Sprite(halo);
       s.position.copy(spot);
       s.position.y -= 0.3;
-      s.scale.setScalar(11);
+      s.scale.set(17, 8.5, 1);
       add(s);
     }
     flashes = cameraFlashes(endGap, ctx.lowPower ? 140 : 320);

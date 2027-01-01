@@ -163,8 +163,10 @@ vec3 cornea(vec3 p){
  c=mix(vec3(.004),c,smoothstep(.0024-w*.5,.0027+w*.5,r));
  // Kapak ve kirpiğin göz küresine düşen gölgesi.
  c*=1.-.80*smoothstep(-.0016,.0056,p.y-EYE.y);
- c*=1.-.45*smoothstep(-.0026,-.0066,p.y-EYE.y);
- return c+vec3(.62)*oval(q-vec2(.0017,.0019),vec2(.0008));
+ c*=1.-.45*(1.-smoothstep(-.0066,-.0026,p.y-EYE.y));
+ // Üst tribün projektörünün kornea üzerindeki iki kısa yansıması.
+ float glint=oval(q-vec2(.0017,.0015),vec2(.0013,.00063))+.45*oval(q+vec2(.002,.0004),vec2(.00065));
+ return c+vec3(.9,.94,1.)*glint*(1.-smoothstep(.00065,.0025,w));
 }
 vec3 mouthInside(vec3 p){
  float x=abs(p.x),y=p.y;
@@ -297,7 +299,8 @@ vec3 portraitColor(){
 
  // Sakal: tıraş gölgesinden gür sakala. Yanakta seyrek, çenede sık.
  float wob=(soft(p*330.)-.5)*.006+(soft(p*1100.)-.5)*.003*close;
- float line=.019+.82*max(x-.019,0.)+.030*smoothstep(.051,.068,x);
+ float jawLine=.019+.82*max(x-.019,0.)+.030*smoothstep(.051,.068,x);
+ float line=jawLine+(.005+.006*uStructure.x)*smoothstep(.022,.051,x);
  float jawHair=(1.-smoothstep(line-.013,line+.004,y+wob))*smoothstep(.012,.040,z)*smoothstep(-.019,-.006,y);
  float lipHair=bell(y+wob*.35-(.0460-.24*x),.0050)*(1.-smoothstep(.021,.030,x))*(.62+.38*smoothstep(0.,.005,x));
  float soul=oval(vec2(x,y-.0205),vec2(.0075,.0050));
@@ -311,14 +314,19 @@ vec3 portraitColor(){
  float cheekPlane=oval(vec2(x-.047,y-.075),vec2(.026,.012))*front;
  c*=1.+.095*cheekPlane-.12*oval(vec2(x-.044,y-.055),vec2(.024,.014))*front;
  relief+=.0011*cheekPlane;
- float kil=soft(vec3((x+y*.25)*1500.,y*430.,z*900.));
+ // Çenede aşağı, bıyıkta dışa, favoride daha dik uzayan kıllar.
+ float flow=mix(.1,.56,(1.-smoothstep(.026,.066,x)))+.56*lipHair;
+ float kil=soft(vec3((x+y*flow)*1650.,y*325.,z*780.));
+ float clump=soft(vec3(p.x*310.,y*172.,z*210.));
+ float whisker=smoothstep(.28,.76,kil+.32*(clump-.5));
  float amount=uBeard<.5?.10:uBeard<1.5?.34:uBeard<2.5?.93:uBeard<3.5?.85:uBeard>4.5?.97:.78;
  float grown=smoothstep(.5,.9,amount);
- float cov=mask*mix(amount,clamp(amount*(.62+.76*kil),0.,1.),close);
+ float cov=mask*mix(amount,clamp(amount*(.58+.84*whisker),0.,1.),close);
  // Kısa sakalda kıl dibi deriden mavi-gri görünür.
  vec3 beardInk=mix(uSkin*vec3(.40,.42,.46)+uHair*.25,uHair*(.52+.34*kil)+uSkin*.03,grown);
- c=mix(c,beardInk,clamp(cov,0.,.96));
- relief+=mask*grown*kil*.0011*close;
+ beardInk*=.82+.36*clump;
+ c=mix(c,beardInk,clamp(cov,0.,.97));
+ relief+=mask*grown*whisker*.00065*close;
  relief+=(pore*.00008+(soft(p*820.)-.5)*.00009)*close*(1.-lip);
  return c;
 }

@@ -181,6 +181,28 @@ export function upperTier(
     start = STAND_ROWS * ROW_DEPTH;
   const dark = new THREE.MeshBasicMaterial({ color: 0x111d2c });
   const light = new THREE.MeshBasicMaterial({ color: 0xfffbe4, toneMapped: false });
+  // Projektör panelleri. Uzakta hücreler tek şeride karışır, ek geometri gerekmez.
+  light.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      "varying vec2 vPanelUv;\n" +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\nvPanelUv=uv;",
+      );
+    shader.fragmentShader =
+      "varying vec2 vPanelUv;\n" +
+      shader.fragmentShader.replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+      vec2 panel=vPanelUv*vec2(12.,2.);
+      vec2 px=fwidth(panel);
+      vec2 border=abs(fract(panel)-.5);
+      vec2 cell=1.-smoothstep(vec2(.32),vec2(.48),border);
+      float farPanel=smoothstep(.35,1.3,max(px.x,px.y));
+      vec3 lamp=mix(vec3(.0018,.0024,.004),vec3(.78,.90,1.),cell.x*cell.y);
+      diffuseColor.rgb*=mix(lamp,vec3(.62,.72,.88),farPanel);`,
+      );
+  };
   const mats = [home, away].map(
     (kit, i) =>
       new THREE.MeshBasicMaterial({
