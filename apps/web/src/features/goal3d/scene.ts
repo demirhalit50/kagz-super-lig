@@ -54,6 +54,7 @@ import { BENCH_OPENING, BENCH_X, benchSeats, dugouts } from "./bench";
 import { moodAt } from "./finale";
 import { shownPlayer } from "./swaps";
 import { touchline } from "./touchline";
+import { broadcastPan, contactSpread } from "./match-look";
 import { createTurf } from "./turf";
 import { turfMarks } from "./turf-marks";
 import { attackZoom, EDGE_SHOTS, shotAt, shotView, withMascots, type Shot } from "./director";
@@ -861,8 +862,7 @@ export function createGoalScene(
             rig.update(x, z, walkout, dt, gazePoint, snap, undefined, undefined, false);
             if (rig.group.visible) shadows.put(n++, x, z, 1, 0.76, rig.group.rotation.y);
           });
-        shadows.mesh.count = n;
-        shadows.mesh.instanceMatrix.needsUpdate = true;
+        shadows.commit(n);
         projected?.update();
         turf.update(camera, canvas.height, gazePoint, walkout);
         look.render();
@@ -1326,20 +1326,22 @@ export function createGoalScene(
             0.62,
           );
 
-          // Kramponun altındaki küçük gölge ayağın kalkmasıyla daralır.
+          // Kramponun altındaki küçük gölge ayak kalktıkça yayılıp solar.
           if (rig.shadowJoints && (x - bx) ** 2 + (z - bz) ** 2 < (opts.lowPower ? 100 : 1600)) {
             for (const joint of rig.shadowJoints) {
               joint.getWorldPosition(shadowPoint);
               const w = 1 - THREE.MathUtils.smoothstep(shadowPoint.y, 0.05, 0.23);
               if (w <= 0) continue;
+              const spread = contactSpread(w);
               turf.press(shadowPoint.x, shadowPoint.z, w);
               shadows.put(
                 shadowCount++,
                 shadowPoint.x,
                 shadowPoint.z,
-                0.32 * w,
-                0.5 * w,
+                0.32 * spread,
+                0.5 * spread,
                 rig.group.rotation.y,
+                (w * w) / (spread * spread),
               );
             }
           }
@@ -1454,8 +1456,7 @@ export function createGoalScene(
         impacts,
         canvas.height / (2 * Math.tan((camera.fov * Math.PI) / 360)),
       );
-      shadows.mesh.count = shadowCount;
-      shadows.mesh.instanceMatrix.needsUpdate = true;
+      shadows.commit(shadowCount);
       let sx = bx;
       let sz = bz;
       const focus = live && mode !== "shooter" && mode !== "player" ? live.carrier : opts.scorer;
@@ -1485,16 +1486,17 @@ export function createGoalScene(
         lead.y += (THREE.MathUtils.clamp(vz / dt, -18, 18) - lead.y) * ease;
       }
       previousBall.set(bx, bz);
+      const leadSpeed = lead.length();
       if (live && (mode === "broadcast" || mode === "close")) {
         const predict = mode === "close" ? 0.065 : 0.18;
         target.look.x += lead.x * predict;
         target.look.z += lead.y * predict;
         if (mode === "broadcast") {
-          const distance = broadcastDistance(lead.length(), Math.sqrt(nearest), ballHeight);
+          const distance = broadcastDistance(leadSpeed, Math.sqrt(nearest), ballHeight);
           target.pos.z = bz + (target.pos.z - bz) * distance;
           target.pos.y *= 0.9 + distance * 0.1;
           target.look.y += Math.min(1.8, ballHeight * 0.42);
-          target.pos.y += Math.min(2, lead.length() * 0.095);
+          target.pos.y += Math.min(2, leadSpeed * 0.095);
         }
       }
       if (mode === "broadcast") {
@@ -1640,7 +1642,8 @@ export function createGoalScene(
           moment,
         );
       camPos.lerp(target.pos, k);
-      const pan = live && !jump && !cameraCut && mode === "broadcast" ? 1 - Math.exp(-dt * 6.7) : k;
+      const pan =
+        live && !jump && !cameraCut && mode === "broadcast" ? broadcastPan(dt, leadSpeed) : k;
       // Yakın sıradaki bayraklar ve seyirciler görüşü kapatmasın. Diğer açılarda geri al.
       const nearPlane = mode === "stand" ? 6.5 : 0.1;
       if (camera.near !== nearPlane) {
