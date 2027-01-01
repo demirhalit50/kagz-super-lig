@@ -16,8 +16,22 @@ it("14 kulübün A takım ve PAF oyuncularına ayrı yüzler verir", () => {
 });
 
 it("kapasite dolduğunda önceki oyuncuların resmini tekrarlamaz", () => {
-  const rows = Array.from({ length: 577 }, (_, i) => ({ id: String(i), age: 25 }));
+  const rows = Array.from({ length: 865 }, (_, i) => ({ id: String(i), age: 25 }));
   const slots = assignPortraits(rows);
-  expect(new Set(slots.values()).size).toBe(576);
-  expect(slots.has("576")).toBe(false);
+  expect(new Set(slots.values()).size).toBe(864);
+  expect(slots.has("864")).toBe(false);
+});
+
+it("yeni transferler satıldığında ve kulüp değiştirdiğinde yüzlerini korur", () => {
+  const old = Array.from({ length: 516 }, (_, i) => ({ id: "p" + i, age: 21 }));
+  const pool = Array.from({ length: 288 }, (_, i) => ({
+    id: "lot" + i,
+    age: 17 + (i % 18),
+    fresh: true,
+  }));
+  const slots = assignPortraits([...old, ...pool]);
+  expect(new Set(slots.values()).size).toBe(804);
+  expect(pool.every((p) => slots.get(p.id)! >= 576)).toBe(true);
+  const sold = pool.map((p) => ({ ...p, clubId: "club-1" }));
+  expect(assignPortraits([...old, ...sold])).toEqual(slots);
 });

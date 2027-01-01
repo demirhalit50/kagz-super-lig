@@ -395,11 +395,14 @@ export function generateYouthIntake(rng: Rng, options: YouthIntakeOptions): Gene
     const maturity = readyChance > 0 && rng.chance(readyChance) ? rng.range(low, high) : undefined;
     out.push(generatePlayer(rng, { position, age, potential, maturity }));
   }
+  diversifyNames(out);
   return out;
 }
 
 /** Transfer havuzunun bileşimi (GAME_DESIGN › Transfer: açık artırma › Havuzun içeriği). */
 export interface AuctionPoolOptions {
+  /** Mevcut oyuncuların adlarını değiştirmeden daha az kullanılanlara öncelik ver. */
+  existingNames?: readonly PlayerName[];
   /** Havuzdaki oyuncu sayısı (`positions` verilirse onun uzunluğu kullanılır). */
   size: number;
   /**
@@ -585,7 +588,9 @@ export function generateAuctionPool(
     }
     pool.push(player);
   }
-  return shuffled(rng, pool);
+  const ordered = shuffled(rng, pool);
+  diversifyNames(ordered, options.existingNames);
+  return ordered;
 }
 
 /** Fisher–Yates karıştırma (girdiyi değiştirmez). */
@@ -880,4 +885,35 @@ export function generateBalancedSquads(
     [squads[i], squads[j]] = [squads[j]!, squads[i]!];
   }
   return squads;
+}
+
+type PlayerName = { firstName: string; lastName: string };
+
+// Oyun RNG'sinden ek sayı çekme. İsim seçimi güç ve mevki üretimini etkilememeli.
+function diversifyNames(batch: PlayerName[], existing: readonly PlayerName[] = []) {
+  if (!batch.length) return;
+  const seed = batch.map((p) => p.firstName + "/" + p.lastName).join("|");
+  const rng = new Rng("names:" + seed);
+  const full = new Set(existing.map((p) => p.firstName + " " + p.lastName));
+  function deck(names: string[], key: keyof PlayerName) {
+    const counts = new Map<string, number>();
+    for (const p of existing) counts.set(p[key], (counts.get(p[key]) ?? 0) + 1);
+    return shuffled(rng, names).sort((a, b) => (counts.get(a) ?? 0) - (counts.get(b) ?? 0));
+  }
+  const first = deck(FIRST_NAMES, "firstName");
+  const last = deck(LAST_NAMES, "lastName");
+  const used = new Set<string>();
+  for (const [i, player] of batch.entries()) {
+    if (used.size === last.length) used.clear();
+    const name = first[i % first.length]!;
+    const available = (s: string) => s !== name && !full.has(name + " " + s);
+    const surname =
+      last.find((s) => !used.has(s) && available(s)) ??
+      last.find(available) ??
+      last[i % last.length]!;
+    player.firstName = name;
+    player.lastName = surname;
+    used.add(surname);
+    full.add(name + " " + surname);
+  }
 }

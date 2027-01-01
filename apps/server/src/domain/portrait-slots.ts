@@ -15,12 +15,23 @@ function hash(id: string) {
 
 // Girdi oluşturulma zamanı ve kimlik sıralıdır. Kulüp, forma ve mevki hesaba katılmaz.
 // Sabit tercih sırası sayesinde bir oyuncunun ayrılması bütün listeyi kaydırmaz.
-export function assignPortraits(rows: readonly { id: string; age: number }[]) {
-  const pools = [cells(young), cells(prime), cells(veteran)];
+type PortraitPlayer = { id: string; age: number; fresh?: boolean };
+
+export function assignPortraits(rows: readonly PortraitPlayer[]) {
+  const pools = [
+    cells(young),
+    cells(prime),
+    cells(veteran),
+    cells([17, 18]),
+    cells([19, 20, 21, 22, 24]),
+    cells([23]),
+  ];
   const result = new Map<string, number>();
   const occupied = new Set<number>();
-  for (const { id, age } of rows) {
-    const order = age <= 21 ? [0, 1, 2] : age >= 32 ? [2, 1, 0] : [1, 0, 2];
+  for (const { id, age, fresh } of rows) {
+    const legacy = age <= 21 ? [0, 1, 2] : age >= 32 ? [2, 1, 0] : [1, 0, 2];
+    const recent = legacy.map((n) => n + 3);
+    const order = fresh ? [...recent, ...legacy] : [...legacy, ...recent];
     for (const index of order) {
       const pool = pools[index]!;
       const start = hash(id) % pool.length;
