@@ -48,7 +48,7 @@ export function expression(
     (0.12 + 0.12 * breath) * effort +
     0.11 * fatigue +
     0.14 * strain +
-    joy * (0.36 + 0.135 * Math.sin(progress * 16));
+    joy * (0.28 + 0.27 * (1 - smooth(progress, 0.28, 0.64)) + 0.1 * Math.sin(progress * 16 + seed));
   return {
     blink,
     // Dinlenirken kapak irisin üstünü örter; ağın kendi açıklığı şaşkın bakar.
@@ -300,11 +300,14 @@ vec3 portraitColor(){
  // Sakal: tıraş gölgesinden gür sakala. Yanakta seyrek, çenede sık.
  float wob=(soft(p*330.)-.5)*.006+(soft(p*1100.)-.5)*.003*close;
  float jawLine=.019+.82*max(x-.019,0.)+.030*smoothstep(.051,.068,x);
- float line=jawLine+(.005+.006*uStructure.x)*smoothstep(.022,.051,x);
+ float line=jawLine+.009*sin(4.*uStructure.w)+.006*smoothstep(1.5,2.,uBeard)*smoothstep(.015,.046,x)+(.005+.006*uStructure.x)*smoothstep(.022,.051,x);
  float jawHair=(1.-smoothstep(line-.013,line+.004,y+wob))*smoothstep(.012,.040,z)*smoothstep(-.019,-.006,y);
  float lipHair=bell(y+wob*.35-(.0460-.24*x),.0050)*(1.-smoothstep(.021,.030,x))*(.62+.38*smoothstep(0.,.005,x));
  float soul=oval(vec2(x,y-.0205),vec2(.0075,.0050));
- float full=max(jawHair*(1.-lip),max(lipHair*(1.-lip),soul));
+ // Bıyık ile çene arasındaki değişken genişlikte sakal köprüleri.
+ float joinWidth=.0035+.0018*sin(7.*uStructure.w);
+ float bridge=bell(x-.025+.20*(y-.026)+wob*.29,joinWidth)*smoothstep(.006,.018,y)*(1.-smoothstep(.034,.041,y))*front;
+ float full=max(max(jawHair,bridge)*(1.-lip),max(lipHair*(1.-lip),soul));
  float goatee=max(lipHair*(1.-lip),max(soul,jawHair*(1.-smoothstep(.018,.034,x))*(1.-lip)));
  float mask=uBeard>2.5&&uBeard<3.5?goatee:full;
  if(uBeard>4.5)mask=max(lipHair*(1.-lip),jawHair*.23);
@@ -323,8 +326,13 @@ vec3 portraitColor(){
  float grown=smoothstep(.5,.9,amount);
  float cov=mask*mix(amount,clamp(amount*(.58+.84*whisker),0.,1.),close);
  // Kısa sakalda kıl dibi deriden mavi-gri görünür.
- vec3 beardInk=mix(uSkin*vec3(.40,.42,.46)+uHair*.25,uHair*(.52+.34*kil)+uSkin*.03,grown);
- beardInk*=.82+.36*clump;
+ vec3 beardInk=mix(uSkin*vec3(.40,.42,.46)+uHair*.25,uHair*(.36+.28*kil)+uSkin*.016,grown);
+ // Çene boyunca yönlenen kısa teller ve favoride kademeli geçiş.
+ float strands=soft(vec3((x+y*flow*.71)*2060.,y*244.,z*490.));
+ float stubble=close*grown*(strands-.5);
+ cov=clamp(cov+mask*stubble*.36,0.,1.);
+ beardInk*=.70+.46*clump+.45*stubble;
+ beardInk+=vec3(.054,.047,.04)*smoothstep(.58,.91,strands)*grown*close;
  c=mix(c,beardInk,clamp(cov,0.,.97));
  relief+=mask*grown*whisker*.00065*close;
  relief+=(pore*.00008+(soft(p*820.)-.5)*.00009)*close*(1.-lip);

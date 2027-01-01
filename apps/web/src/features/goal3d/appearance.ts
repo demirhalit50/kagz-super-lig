@@ -384,8 +384,10 @@ vec3 outfit(vec3 p){
     }
     if(uTape>0.5&&p.x>.698&&p.x<.743){
       float wrap=smoothstep(.0,.004,min(p.x-.698,.743-p.x));
-      float overlap=smoothstep(.0,.002,abs(p.x-.721));
-      return vec3(.85,.86,.89)*(.74+.16*wrap+.10*overlap);
+      float edge=abs(p.x-.721);
+      float rib=cos(820.*p.x+80.*p.y)*(1.-smoothstep(.001,.005,fwidth(p.x)));
+      vec3 tape=mix(vec3(.86,.87,.89),uPrimary,1.-smoothstep(.001,.003,abs(edge-.013)));
+      return tape*(.74+.16*wrap+.065*rib);
     }
     return uSkin;
   }
@@ -406,7 +408,10 @@ vec3 outfit(vec3 p){
     float fine=1.-smoothstep(.0012,.0038,footprint);
     float weave=cos(955.*(p.x+.54*y))*cos(803.*(p.x-.54*y));
     float fold=clamp(90.*clothHeight(p),-1.,1.);
-    t.rgb*=meshLight*(1.+.035*weave*fine)*(1.+.105*fold);
+    float raglan=abs(x-.095-(1.534-y)*.61);
+    float stitch=1.-smoothstep(.001,.003,abs(raglan-.004));
+    t.rgb*=meshLight*(1.+.079*weave*fine)*(1.+.15*fold);
+    t.rgb*=1.-.22*stitch*fine*smoothstep(1.32,1.4,y);
     t.rgb*=1.-.16*ovalShade(vec2(x-.186,y-1.358),vec2(.03,.06));
     return mix(skin,t.rgb,smoothstep(.35,.65,t.a));
   }
@@ -418,11 +423,11 @@ vec3 outfit(vec3 p){
   float panel=smoothstep(-.001,.001,seam);
   float weave=cos(955.*(p.x+.54*y))*cos(803.*(p.x-.54*y));
   float chevron=cos(218.*(y+.47*x));
-  c*=1.+.055*weave*fine+.045*chevron*(1.-smoothstep(.002,.008,fwidth(y)));
+  c*=1.+.09*weave*fine+.045*chevron*(1.-smoothstep(.002,.008,fwidth(y)));
   float trim=x-.136-.036*smoothstep(1.07,1.36,y);
   float piping=band(trim,.003)*smoothstep(.99,1.04,y)*(1.-smoothstep(1.33,1.39,y));
   c=mix(c,uSecondary,piping*.68);
-  c*=meshLight*(1.+.10*clamp(90.*clothHeight(p),-1.,1.));
+  c*=meshLight*(1.+.15*clamp(90.*clothHeight(p),-1.,1.));
   c*=1.-.18*panel-.23*band(seam,.003);
   c=mix(c,uSecondary,.32*band(seam-.006,.0014)*smoothstep(1.35,1.44,y));
   c=mix(c,digits.rgb,digits.a);

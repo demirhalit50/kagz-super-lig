@@ -86,14 +86,14 @@ export function glowTexture(): THREE.CanvasTexture {
   grad.addColorStop(0, "rgba(255,255,250,1)");
   grad.addColorStop(0.08, "rgba(246,250,255,.9)");
   grad.addColorStop(0.22, "rgba(220,232,255,.22)");
-  grad.addColorStop(0.5, "rgba(210,226,255,.05)");
+  grad.addColorStop(0.5, "rgba(190,216,255,.105)");
   grad.addColorStop(1, "rgba(200,220,255,0)");
   g.fillStyle = grad;
   g.fillRect(0, 0, 128, 128);
   // Projektör sırasının çevresinde zayıf yatay saçılma, tek doku ve aynı çizim sayısı.
   g.save();
   g.translate(64, 64);
-  g.scale(1, 0.16);
+  g.scale(1, 0.1);
   const streak = g.createRadialGradient(0, 0, 0, 0, 0, 64);
   streak.addColorStop(0, "rgba(255,255,255,.94)");
   streak.addColorStop(0.28, "rgba(193,224,255,.44)");
@@ -269,13 +269,13 @@ export function applyAtmosphere(kind: Atmosphere, ctx: AtmosphereContext): Atmos
     hemi.groundColor.set(0x394539);
     hemi.intensity = 0.62;
     rim.color.set(0xbad8ff);
-    rim.intensity = 1.15;
+    rim.intensity = 1.54;
     // Projektör ışığı: beyaz, güçlü. Üç yönden daha; biri gölgeli, ikisi gölgesiz dolgu.
     sun.color.set(0xfff1de);
-    sun.intensity = 2.9;
-    sunOffset.set(-58, 62, 44);
+    sun.intensity = 3.14;
+    sunOffset.set(-58, 56, 44);
     const fills: [number, number, number, number, boolean][] = [
-      [58, 62, -44, 1.35, true],
+      [58, 56, -44, 1.55, true],
       [58, 62, 44, 0.56, false],
       [-58, 62, -44, 0.56, false],
     ];
@@ -320,7 +320,7 @@ export function applyAtmosphere(kind: Atmosphere, ctx: AtmosphereContext): Atmos
       const s = new THREE.Sprite(halo);
       s.position.copy(spot);
       s.position.y -= 0.3;
-      s.scale.set(17, 8.5, 1);
+      s.scale.set(22, 12, 1);
       add(s);
     }
     flashes = cameraFlashes(endGap, ctx.lowPower ? 140 : 320);
@@ -340,7 +340,16 @@ export function applyAtmosphere(kind: Atmosphere, ctx: AtmosphereContext): Atmos
 
   return {
     update(time, focus) {
-      for (const l of lights) l.position.copy(focus).add(l.userData.offset as THREE.Vector3);
+      // Ana gölge kamerası topu izlerken projektörlerin yönü
+      // kamera kesmeleriyle değil, sahanın aydınlatılan bölgesiyle değişir.
+      if (kind.night && ctx.shadows) {
+        const centre = sun.target.position;
+        sun.position.copy(sunOffset).addScaledVector(centre, 0.65);
+        for (const l of lights)
+          l.position.copy(l.userData.offset as THREE.Vector3).addScaledVector(centre, 0.65);
+      } else {
+        for (const l of lights) l.position.copy(focus).add(l.userData.offset as THREE.Vector3);
+      }
       if (rainFx) {
         rainFx.material.uniforms.uTime!.value = time;
         rainFx.mesh.position.set(focus.x, 0, focus.z);

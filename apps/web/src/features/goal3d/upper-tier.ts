@@ -366,9 +366,12 @@ export function supporterFlags(home: Kit, away: Kit, endGap = END_GAP) {
         `
       #include <begin_vertex>
       float wave=sin(cloth.z+cloth.x*3.1-uTime*4.3)*.78+.36*sin(cloth.z*.6+cloth.x*1.76-uTime*2.55);
-      transformed.xz+=vec2(cloth.y,1.-cloth.y)*cloth.x*.135*wave;
+      float gust=.5+.5*sin(uTime*1.32+cloth.z*.31);
+      float ripple=sin(9.*cloth.x-6.7*uTime+cloth.z)*cloth.x;
+      wave=wave*(.91+.36*gust)+ripple*.21;
+      transformed.xz+=vec2(cloth.y,1.-cloth.y)*cloth.x*.198*wave;
       transformed.y+=cloth.x*(wave*.109-.061+.084*sin(uTime*2.+cloth.z));
-      vColor.rgb*=.86+.14*wave;
+      vColor.rgb*=.87+.15*wave+.075*ripple;
     `,
       );
   };

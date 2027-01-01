@@ -160,12 +160,17 @@ export function cheerPose(cheer: Cheer, s: number, seed: number): CheerPose {
       }
       case "fists": {
         // Yumruklar sıkılı, göğüs önde: haykırır.
-        const shake = 0.1 * wave(s, 2.6 * pace);
+        // Göğüste sıkılan yumruklardan tribüne uzanan kollara geçiş.
+        const open = ramp(0.78, 1.57, s * pace) * (1 - ramp(3.16, 4.42, s * pace));
+        const shake = 0.1 * wave(s, 2.6 * pace) * (1 - open);
         return {
           ...still,
-          ...both([0.72, -0.5 + shake, 0.42], [0.12, 0.86 + shake, 0.5]),
-          neck: [-0.34, 0.12 * wave(s, 0.35, seed)],
-          spine: [-0.2, 0],
+          ...both(
+            [0.72 + 0.2 * open, -0.5 + shake + open, 0.42 - 0.25 * open],
+            [0.12 + 0.7 * open, 0.86 + shake - 0.32 * open, 0.5 - 0.36 * open],
+          ),
+          neck: [-0.34 + 0.24 * open, (0.12 + 0.24 * open) * wave(s, 0.35, seed)],
+          spine: [-0.2 + 0.14 * open, 0.22 * open * wave(s, 0.35, seed)],
           crouch: 0.22 + 0.12 * wave(s, 1.3 * pace),
         };
       }
@@ -256,9 +261,13 @@ export function cheerPose(cheer: Cheer, s: number, seed: number): CheerPose {
       }
       case "clap": {
         const open = 0.5 - 0.5 * wave(s, 1.9 * pace);
+        const raise = ramp(0.42, 1.32, s * pace) * (1 - ramp(3.3, 4.5, s * pace));
         return {
           ...still,
-          ...both([0.36 + 0.1 * open, 0.72, 0.5], [-0.36 + 0.42 * open, 0.84, 0.34]),
+          ...both(
+            [0.36 + 0.1 * open, -0.25 + 0.97 * raise, 0.88 - 0.38 * raise],
+            [-0.36 + 0.42 * open, 0.84, 0.53 - 0.19 * raise],
+          ),
           neck: [-0.24, 0.15 * wave(s, 0.3, seed)],
           spine: [-0.06, 0],
           crouch: 0.06,

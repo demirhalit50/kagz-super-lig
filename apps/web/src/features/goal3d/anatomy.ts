@@ -88,7 +88,11 @@ vec3 sculpt(vec3 p){
    // Deltoid ve dirsek arasında kolun en kalın yeri, bileğe doğru incelme.
    float biceps=smoothstep(.265,.345,x)*(1.-smoothstep(.35,.43,x));
    float triceps=smoothstep(.28,.36,x)*(1.-smoothstep(.365,.441,x));
-   muscle+=.108*biceps-.16*wrist+.041*forearm;
+   // Omuz başından dirseğe doğru incelen kol, ön kolda asimetrik kas hattı.
+   float deltoid=smoothstep(.18,.237,x)*(1.-smoothstep(.24,.32,x));
+   muscle+=.095*deltoid+.125*biceps-.19*wrist+.072*forearm;
+   p.y+=.008*deltoid*smoothstep(1.45,1.51,y);
+   p.z+=.004*forearm*smoothstep(-.07,.015,p.z);
    p.z-=.009*triceps*(1.-smoothstep(-.09,-.045,p.z));
    p.y+=.006*biceps*smoothstep(1.43,1.5,y);
    p.z+=.005*biceps;
@@ -106,7 +110,7 @@ vec3 sculpt(vec3 p){
  p.y+=.005*smoothstep(1.48,1.54,y)*smoothstep(.065,.104,x)*(1.-smoothstep(.108,.212,x));
  // Göğüs ve kanat sırtı: paket model süper kahraman kalıbında, futbolcu daha ince.
  float chest=(1.-smoothstep(.2,.26,x))*smoothstep(1.16,1.26,y)*(1.-smoothstep(1.40,1.47,y));
- p.x*=1.-.026*chest;
+ p.x*=1.-.019*chest-.028*trunk*smoothstep(1.,1.1,y)*(1.-smoothstep(1.12,1.29,y));
  p.z-=max(p.z-.01,0.)*.085*chest;
  // Etek belin altına iner, kumaş kaburgadan kalçaya düz dökülür.
  p.y-=shirtDrop(y);

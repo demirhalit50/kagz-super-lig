@@ -114,10 +114,10 @@ function headMix(tone: 0 | 1 | 2, age: number, random: () => number): [string, n
   // saç çizgisi ve ten dokusu eski oyuncununkiyle aynı kalır.
   const frame = (lead - 0.83) / 0.15;
   const contour: Record<string, number> = {
-    jawWide: 0.4 * frame,
+    jawWide: 0.53 * frame,
     headWide: 0.25 * frame,
-    chinLong: -0.18 * frame,
-    cheekbone: -0.19 * frame,
+    chinLong: -0.27 * frame,
+    cheekbone: -0.29 * frame,
     brow: 0.14 + 0.14 * frame,
   };
   for (const [name, reach] of Object.entries(AXES)) {

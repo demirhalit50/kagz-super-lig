@@ -78,7 +78,12 @@ export function bootFinish(slot: number, plain?: number) {
       float stitch=abs(y-33.-.14*x-4.*sin(.053*x));
       float close=1.-smoothstep(1.,6.,edge);
       float heel=1.-smoothstep(-96.,-68.,x);
-      c=mix(c,uTrim,.38*heel);
+      // Topuk takviyesi, dikiş kanalı ve ön ayakta tutuş kaburgaları.
+      float toe=smoothstep(30.,78.,x)*(1.-smoothstep(115.,142.,x));
+      float ridges=smoothstep(.15,.87,cos(.53*x+.016*(y-26.)*(y-26.)));
+      c=mix(c,uTrim,.49*heel);
+      c=mix(c,uTrim,.52*toe*close*ridges);
+      c*=1.-.32*close*(1.-smoothstep(1.,3.,abs(y-26.+.05*x)));
       return c*(1.+close*(.07*sin(.64*a)-.24*(1.-smoothstep(.5,2.3,stitch))));
     }
     ` +

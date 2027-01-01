@@ -86,9 +86,9 @@ export function applyHaircut(
   const lift = 0.011 * vary(3.1);
   uniforms.uCut.value.set(
     hairline,
-    cut.fade[0] + lift,
-    cut.fade[1] + lift * 0.6,
-    cut.top * (1 + 0.29 * vary(7.7)),
+    cut.fade[0] + lift + 0.005,
+    cut.fade[1] + lift * 0.6 + 0.002,
+    cut.top * (1.1 + 0.33 * vary(7.7)),
   );
   uniforms.uComb.value.set(cut.side * (1 + 0.25 * vary(5.3)), cut.texture, seed, cut.front);
   // Ayrığın hangi yandan başlayacağı oyuncuya göre değişir.
@@ -271,7 +271,10 @@ export function shellMaterial(profile: Record<string, THREE.IUniform>) {
     float fibre=mix(.5,tel,close);
     float sheen=smoothstep(.48,.91,.56*lump+.44*fibre)*depth;
     diffuseColor.rgb=uHair*(.24+1.08*depth)*(.54+.54*lump+.50*fibre);
-    diffuseColor.rgb+=vec3(.028,.024,.021)*sheen;
+    float comb=soft(vec3(1460.*p.x+380.*p.z,185.*p.y,290.*p.z));
+    float glint=mix(.5,comb,close)*smoothstep(.18,.92,depth);
+    diffuseColor.rgb*=.79+.38*fibre;
+    diffuseColor.rgb+=vec3(.056,.052,.048)*sheen*(.52+1.55*glint);
     // Tutamın ışığı türevden değil gürültüden: katmanlar arasında türev kopar, siyah saç kumlanır.
     vec3 bend=(vec3(soft(tuft),soft(tuft+17.),soft(tuft+41.))-.5)*smoothstep(.001,.010,len);
     `,

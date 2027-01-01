@@ -200,7 +200,11 @@ export function turfWear(x: number, z: number): number {
   const line = flank * bell(az - (HALF_W + 1.25), 0.42) * smooth(-1, 4, Math.abs(x));
   const corner = 0.4 * bell(Math.hypot(gx - 0.2, HALF_W - az), 1.2);
   const middle = 0.16 * bell(z, 15) * bell(x, 42);
-  return Math.min(1, mouth + plants + spot + centre + line + corner + middle);
+  // Altıpas önü ve penaltı çevresindeki dönüşlerde krampon izleri.
+  const arc =
+    gx < 18 && az < 13 ? 0.24 * bell(Math.hypot(gx - 6, az * 0.72) - 5.6, 1.1) * bell(az, 8) : 0;
+  const shuffle = gx < 8 ? 0.26 * bell(gx - 2.2 - 0.29 * Math.cos(z * 2), 0.5) * bell(az, 4.5) : 0;
+  return Math.min(1, mouth + plants + spot + centre + line + corner + middle + arc + shuffle);
 }
 
 /** Saha haritası: R ton (koyu gür → açık), G yıpranma, B kuru yama. */
@@ -315,7 +319,7 @@ const RULES = /* glsl */ `
     c*=vec3(1.+1.25*mow,1.+mow,1.+.5*mow);
     c=mix(c,vec3(.122,.186,.042),field.b*.24);
     // Yıpranan çim önce sararır ve seyrelir; toprağı zemin tane tane açar (groundColour).
-    return mix(c,vec3(.150,.168,.062),smoothstep(.16,.85,field.g)*.36);
+    return mix(c,vec3(.150,.168,.062),smoothstep(.16,.85,field.g)*.52);
   }
 `;
 
@@ -383,6 +387,9 @@ export function createTurf(
 
   let blades: ReturnType<typeof turfBlades> | undefined;
   const feet = Array.from({ length: FEET }, () => new THREE.Vector3());
+  // Boş kalan temas yuvalarında eski izleri kısa süre tut. GPU döngüsü aynı boyda.
+  const previous = feet.map(() => new THREE.Vector3());
+  let lastTime = -Infinity;
   let pressed = 0;
   return {
     ground,
@@ -394,7 +401,26 @@ export function createTurf(
       if (pressed < FEET) feet[pressed++]!.set(x, z, weight);
     },
     update(camera, pixelHeight, focus, time) {
+      const elapsed = time - lastTime;
+      lastTime = time;
+      if (elapsed >= 0 && elapsed < 0.65) {
+        const fade = Math.exp(-elapsed * 5);
+        for (const mark of previous) {
+          if (pressed === FEET) break;
+          if (mark.z * fade < 0.06) continue;
+          let covered = false;
+          for (let i = 0; i < pressed; i++) {
+            const f = feet[i]!;
+            if ((f.x - mark.x) ** 2 + (f.y - mark.y) ** 2 < 0.009) {
+              covered = true;
+              break;
+            }
+          }
+          if (!covered) feet[pressed++]!.set(mark.x, mark.y, mark.z * fade);
+        }
+      }
       for (let i = pressed; i < FEET; i++) feet[i]!.z = 0;
+      for (let i = 0; i < FEET; i++) previous[i]!.copy(feet[i]!);
       pressed = 0;
       const near = nearGround(camera, pixelHeight);
       if (!near) {
@@ -735,9 +761,9 @@ const BLADE_VERTEX = /* glsl */ `
   // Basan ayak yaprağı yatırır ve dışa iter.
   for(int i=0;i<${FEET};i++){
     vec2 off=root-uFeet[i].xy;
-    float push=uFeet[i].z*(1.-smoothstep(.04,.15,length(off)));
-    lean+=normalize(off+vec2(1e-4))*push*1.1;
-    tall*=1.-.35*push;
+    float push=uFeet[i].z*(1.-smoothstep(.045,.169,length(off)));
+    lean+=normalize(off+vec2(1e-4))*push*1.55;
+    tall*=1.-.64*push;
   }
   vLeaf=normalize(vec3(side.y*(traits.x-.5)*1.1+lean.x*.25,1.,-side.x*(traits.x-.5)*1.1+lean.y*.25));
   vec3 transformed=vec3(root.x,${TURF_LEVEL.toFixed(2)},root.y);
