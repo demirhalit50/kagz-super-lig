@@ -278,7 +278,7 @@ vec3 jerseyNormal(vec3 n, vec3 viewPos, vec3 p){
  float det=dot(dx,a);
  vec3 grad=sign(det)*(a*dFdx(h)+b*dFdy(h))/max(abs(det),1.e-9);
  float fade=1.-smoothstep(.006,.024,fwidth(p.y));
- return normalize(n-.64*fade*grad);
+ return normalize(n-.91*fade*grad);
 }
 // Kenardakilerin kıyafeti. 1: takım elbise, 2: eşofman, 3: eşofman üstüne antrenman yeleği.
 vec3 attire(vec3 p){
@@ -396,7 +396,7 @@ vec3 outfit(vec3 p){
   float footprint=max(fwidth(p.x),fwidth(y));
   float stitchFade=1.-smoothstep(.001,.004,footprint);
   float vents=cos(781.*(y+.53*x))*cos(781.*(y-.53*x));
-  float meshLight=1.-flank*(.17+.14*vents*stitchFade);
+  float meshLight=1.-flank*(.23+.16*vents*stitchFade);
   if(uCloth>.5){
     vec4 t=jersey(p);
     vec3 skin=uSkin*(.78+.22*smoothstep(1.44,1.5,y));
@@ -406,7 +406,7 @@ vec3 outfit(vec3 p){
     float fine=1.-smoothstep(.0012,.0038,footprint);
     float weave=cos(955.*(p.x+.54*y))*cos(803.*(p.x-.54*y));
     float fold=clamp(90.*clothHeight(p),-1.,1.);
-    t.rgb*=meshLight*(1.+.035*weave*fine)*(1.+.105*fold);
+    t.rgb*=meshLight*(1.+.035*weave*fine)*(1.+.17*fold);
     t.rgb*=1.-.16*ovalShade(vec2(x-.186,y-1.358),vec2(.03,.06));
     return mix(skin,t.rgb,smoothstep(.35,.65,t.a));
   }
@@ -422,7 +422,7 @@ vec3 outfit(vec3 p){
   float trim=x-.136-.036*smoothstep(1.07,1.36,y);
   float piping=band(trim,.003)*smoothstep(.99,1.04,y)*(1.-smoothstep(1.33,1.39,y));
   c=mix(c,uSecondary,piping*.68);
-  c*=meshLight*(1.+.10*clamp(90.*clothHeight(p),-1.,1.));
+  c*=meshLight*(1.+.16*clamp(90.*clothHeight(p),-1.,1.));
   c*=1.-.18*panel-.23*band(seam,.003);
   c=mix(c,uSecondary,.32*band(seam-.006,.0014)*smoothstep(1.35,1.44,y));
   c=mix(c,digits.rgb,digits.a);
@@ -470,7 +470,7 @@ vec3 outfit(vec3 p){
   c*=1.-.11*ovalShade(vec2(x-.095,y-1.277-.13*x),vec2(.083,.03));
   c*=1.+.04*(grain(floor(p.xy*630.))-.5)*(1.-smoothstep(.001,.004,fwidth(y)));
   // Bel kıvrımları renkte yumuşak: güçlü hâli karında çizgili desen gibi duruyordu.
-  return c*(.97+.1*fold+.035*cos(145.*x)*smoothstep(.04,.12,x));
+  return c*(.97+.145*fold+.035*cos(145.*x)*smoothstep(.04,.12,x));
 }
 // Ten mi kumaş mı (outfit ile aynı sınırlar): kumaş parlaması ve tenin ışığı buna göre.
 vec3 shirtPrint(vec3 c,vec3 p){

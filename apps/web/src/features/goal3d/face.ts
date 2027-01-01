@@ -78,7 +78,7 @@ export function setSkinAtlas(texture: THREE.Texture | null) {
   if (!texture) return;
   texture.colorSpace = THREE.NoColorSpace;
   texture.flipY = false;
-  texture.anisotropy = 4;
+  texture.anisotropy = 8;
   texture.needsUpdate = true;
   skinAtlas.value = texture;
   skinReady.value = 1;
@@ -139,7 +139,8 @@ vec2 wrapHead(vec3 p){
  return clamp(vec2(atan(p.x,p.z-.012)/4.0143+.5,(.205-p.y)/.25),.012,.988);
 }
 vec3 skinTile(float n,vec2 q){
- return texture2D(uSkinMap,(q+vec2(mod(n,4.),floor(n/4.)))/vec2(4.,2.)).rgb;
+ vec2 tile=clamp(q,vec2(.008),vec2(.992));
+ return texture2D(uSkinMap,(tile+vec2(mod(n,4.),floor(n/4.)))/vec2(4.,2.),-.35).rgb;
 }
 float lipMask=0.,seamShade=0.,relief=0.,softLight=0.;
 float oval(vec2 p,vec2 radius){

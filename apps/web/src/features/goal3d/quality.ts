@@ -31,7 +31,7 @@ export const LEVELS: readonly Quality[] = [
     shadowSize: 4096,
     secondShadow: true,
     maxScale: 2,
-    maxPixels: 3_200_000,
+    maxPixels: 4_194_304,
     detailDistance: 20,
   },
   // Tümleşik ekran kartı, yeni telefon
@@ -42,7 +42,7 @@ export const LEVELS: readonly Quality[] = [
     shadowSize: 2048,
     secondShadow: false,
     maxScale: 1.5,
-    maxPixels: 1_300_000,
+    maxPixels: 2_304_000,
     detailDistance: 14,
   },
   {
@@ -52,7 +52,7 @@ export const LEVELS: readonly Quality[] = [
     shadowSize: 1536,
     secondShadow: false,
     maxScale: 1.25,
-    maxPixels: 800_000,
+    maxPixels: 1_600_000,
     detailDistance: 11,
   },
   {
@@ -62,7 +62,7 @@ export const LEVELS: readonly Quality[] = [
     shadowSize: 1024,
     secondShadow: false,
     maxScale: 1,
-    maxPixels: 520_000,
+    maxPixels: 1_036_800,
     detailDistance: 8,
   },
 ];
@@ -72,7 +72,7 @@ export const LOWEST = LEVELS.length - 1;
 /** Çizim katı: kademenin üst sınırı ve piksel bütçesi, ama tuvalin yarısının altına inmez. */
 export function replayScale(width: number, height: number, dpr: number, q: Quality): number {
   const px = Math.max(1, width * height);
-  const best = Math.min(Math.max(1, dpr), q.maxScale, Math.sqrt(q.maxPixels / px));
+  const best = Math.min(Math.max(1.75, dpr), q.maxScale, Math.sqrt(q.maxPixels / px));
   return Math.round(Math.max(0.5, best) * 100) / 100;
 }
 

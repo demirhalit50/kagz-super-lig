@@ -128,18 +128,19 @@ function tifo(kit: Kit, name: string, sign: number, endGap: number) {
         float wave = sin(cellX * 0.35 - uTime * 6.0 + cellY * 0.2);
         float lane=abs(vUv.x-.5)*2.;
         float crest=smoothstep(.48,.98,cos(14.*lane-uTime*2.8+vUv.y*2.));
-        c.rgb *= 1.0 + uWave * (.32*wave+.6*crest);
-        c.rgb+=uWave*crest*vec3(.13,.11,.065);
+        // Beyaz kartlarda da doku ve gölgeler seçilsin.
+        c.rgb *= .88 + uWave * (.20*wave+.32*crest);
+        c.rgb+=uWave*crest*vec3(.075,.062,.04);
         gl_FragColor = vec4(c.rgb, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
   });
-  // Ön sıradan arka sıraya, seyircinin kafası hizasında (kartı başının üstünde tutar).
+  // Kartlar tribün eğimini izler. Sıçrayan seyirciye baş üstünde pay bırak.
   const inner = HALF_L + endGap + 0.4;
   const outer = HALF_L + endGap + STAND_ROWS * ROW_DEPTH - 0.4;
-  const low = ROW_RISE + 1.62,
-    high = STAND_ROWS * ROW_RISE + 1.98;
+  const low = ROW_RISE + 2.28,
+    high = STAND_ROWS * ROW_RISE + 2.34;
   const width = 62;
   const geo = new THREE.BufferGeometry();
   const x0 = sign * inner,

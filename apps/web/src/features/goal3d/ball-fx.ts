@@ -35,9 +35,9 @@ function shadowMesh() {
         void main(){
           float h=uGround.y;
           bool castShadow=position.y>.5;
-          float r=castShadow?(.23+.055*h)*uSize:(.155+.35*h)*uSize;
+          float r=castShadow?(.225+.077*h)*uSize:(.181+.33*h)*uSize;
           vec2 off=castShadow?vec2(.97,-.67)*h:vec2(0.);
-          vDark=castShadow?.80/(1.+.14*h):.86*exp(-h*7.);
+          vDark=castShadow?.84/(1.+.31*h):.94*exp(-h*8.);
           vAt=position.xz;
           vec3 w=vec3(uGround.x+off.x+position.x*r,castShadow?.013:.015,uGround.z+off.y+position.z*r);
           gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);

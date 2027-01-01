@@ -1,11 +1,27 @@
-/** Pencere boyutu değişmedikçe aynı piksel bütçesi. CSS çözünürlüğünün altına inme. */
+/** WebGL'de normal başlangıç 1440p üstü. 4K için önce kararlı kare süresi bekle. */
 export function fieldScale(width: number, height: number, dpr: number, low: boolean, step = 0) {
-  const floor = Math.min(dpr, 1);
   const px = Math.max(1, width * height);
-  const best = low
-    ? Math.min(dpr, 2, Math.sqrt(1300000 / px))
-    : Math.min(Math.max(1.5, dpr), 2, Math.sqrt(3200000 / px));
-  return Math.max(floor, Math.round(best * 0.8 ** step * 100) / 100);
+  const budget = low ? 2_073_600 : step < 0 ? 8_294_400 : 4_665_600;
+  const limit = low ? Math.min(2, Math.max(1.25, dpr)) : 2;
+  const best = Math.min(limit, Math.sqrt(budget / px));
+  return Math.max(1, Math.floor(best * 0.8 ** Math.max(0, step) * 100) / 100);
+}
+
+/** CPU'da tam kare kopyanın maliyeti piksel sayısıyla artar. */
+export function softwareScale(width: number, height: number, dpr: number, step: number) {
+  const budget = step === 0 ? 2_073_600 : step === 1 ? 1_440_000 : 921_600;
+  return Math.min(2, Math.max(1.5, dpr), Math.sqrt(budget / Math.max(1, width * height)));
+}
+
+/** 24 cm başın çizim tamponundaki yüksekliği. Dar görüş açısında ayrıntıyı koru. */
+export function faceDetailDistance(
+  height: number,
+  projectionY: number,
+  base: number,
+  low: boolean,
+) {
+  const distance = (height * 0.12 * projectionY) / (low ? 24 : 18);
+  return Math.max(base, Math.min(low ? 26 : 44, distance));
 }
 
 /** Yalnızca çizim sıklığına bakar. Maç saatinden bağımsızdır. */
@@ -25,7 +41,7 @@ export class ResolutionPace {
     this.last = this.frames = this.elapsed = this.healthy = this.wait = 0;
   }
 
-  sample(now: number, low: boolean, maxStep: number) {
+  sample(now: number, low: boolean, maxStep: number, minStep = 0) {
     const dt = now - this.last;
     if (!this.last || dt <= 0 || dt > 1500) {
       this.reset();
@@ -48,7 +64,7 @@ export class ResolutionPace {
         this.recoveryWindows = Math.min(30, this.recoveryWindows * 2);
       this.step++;
       this.promoted = false;
-    } else if (this.step && this.healthy >= this.recoveryWindows) {
+    } else if (this.step > minStep && this.healthy >= this.recoveryWindows) {
       this.step--;
       this.promoted = true;
     } else {

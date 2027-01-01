@@ -404,7 +404,7 @@ export function goalMesh(x: number, low = false) {
     map: (paint ??= paintTexture()),
     roughness: 0.3,
     // Yayında direk çimden ve tribünden net ayrılsın: alttan ve arkadan da çim ışığı alır.
-    emissive: 0x2e3234,
+    emissive: 0x202629,
   });
   // Boyanın kirli ve çizilmiş kısımları temiz yüzey gibi parlamaz.
   material.onBeforeCompile = (shader) => {
@@ -412,6 +412,13 @@ export function goalMesh(x: number, low = false) {
       "#include <roughnessmap_fragment>",
       `#include <roughnessmap_fragment>
       roughnessFactor+=.38*(1.-smoothstep(.45,.94,diffuseColor.g));`,
+    );
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <opaque_fragment>",
+      `vec3 postNormal=(vec4(normal,0.)*viewMatrix).xyz;
+      float postKey=dot(postNormal,vec3(-.594,.686,.420));
+      outgoingLight*=mix(.67,1.10,smoothstep(-.65,.64,postKey));
+      #include <opaque_fragment>`,
     );
   };
   const frame = new THREE.Mesh(frameGeometry(low), material);
@@ -439,7 +446,7 @@ export function goalMesh(x: number, low = false) {
     const dark = new THREE.MeshBasicMaterial({
       color: 0x03110a,
       transparent: true,
-      opacity: 0.3,
+      opacity: 0.36,
       depthWrite: false,
     });
     dark.onBeforeCompile = (shader) => {

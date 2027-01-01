@@ -93,8 +93,16 @@ function rimLight(mat: THREE.MeshStandardMaterial) {
       "#include <opaque_fragment>",
       `
       float facing=clamp(dot(normal,normalize(vViewPosition)),0.,1.);
-      float rim=pow(1.-facing,3.2);
-      outgoingLight+=vec3(1.,.97,.9)*rim*(.096+.23*dot(outgoingLight,vec3(.33)));
+      // Ana ışık omuz ve dizlerde kalır. Forma altındaki dolgu, ışığa
+      // bakmayan yüzlerde azalır. Dünya uzayı kamera dönerken sabittir.
+      vec3 surfaceUp=(vec4(normal,0.)*viewMatrix).xyz;
+      float keyFacing=dot(surfaceUp,vec3(-.594,.686,.420));
+      float litSide=smoothstep(-.56,.80,keyFacing);
+      float underside=1.-smoothstep(-.74,.09,surfaceUp.y);
+      float sculpt=mix(.74,1.085,litSide)*(1.-.18*underside);
+      outgoingLight*=mix(1.,sculpt,.77+.23*uNight);
+      float rim=pow(1.-facing,3.2)*smoothstep(-.60,.55,surfaceUp.y-.32*keyFacing);
+      outgoingLight+=vec3(.88,.95,1.)*rim*(.115+.26*dot(outgoingLight,vec3(.33)));
       #include <opaque_fragment>
     `,
     );
@@ -110,7 +118,7 @@ function rimLight(mat: THREE.MeshStandardMaterial) {
 export function projectedShadows(
   groups: THREE.Group[],
   directions: [number, number][] = [[0.97, -0.67]],
-  opacity = 0.29,
+  opacity = 0.33,
 ) {
   const bones = [
     "pelvis",
@@ -160,7 +168,7 @@ export function projectedShadows(
      void main(){
        float fall=length(vec2(max(0.,abs(vPoint.x)-.56)*2.27,vPoint.y));
        // Çimin kendi koyu yeşili: gölge haritasından gelen gölgeyle aynı renk dursun.
-       gl_FragColor=vec4(.020,.050,.018,${opacity.toFixed(3)}*(1.-smoothstep(.27,1.,fall)));
+       gl_FragColor=vec4(.020,.050,.018,${opacity.toFixed(3)}*(1.-smoothstep(.33,1.,fall)));
      }`,
     }),
     groups.length * spans.length * directions.length,

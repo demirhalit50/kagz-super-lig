@@ -9,7 +9,7 @@ export function contactShadows() {
       const d = (((i + 0.5) / size) * 2 - 1) ** 2 + (((j + 0.5) / size) * 2 - 1) ** 2;
       data[(j * size + i) * 4 + 3] = Math.round(
         // Göbek koyu, kenar yumuşak: ayağın altındaki çim ışık almaz.
-        205 * Math.max(0, 1 - d) ** 1.7,
+        224 * Math.max(0, 1 - d) ** 1.85,
       );
     }
   const map = new THREE.DataTexture(data, size, size);
@@ -35,7 +35,7 @@ export function contactShadows() {
   const mesh = new THREE.InstancedMesh(
     new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
     material,
-    22 * 3 + 2 * 2 + 4 + 2 + 11 + 2,
+    22 * 3 + 2 * 2 + 4 + 2 + 11 + 2 + 4, // İki kalenin dört direği.
   );
   mesh.frustumCulled = false;
   const strength = new THREE.InstancedBufferAttribute(

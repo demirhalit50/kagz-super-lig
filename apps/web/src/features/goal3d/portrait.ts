@@ -21,7 +21,7 @@ export function clonePlayer(group: THREE.Group) {
 // Kamerayı başa göre kurarak koşu ve kaleci uçuşunda da portreyi dik tut.
 export function renderPortrait(renderer: THREE.WebGLRenderer, group: THREE.Group) {
   const canvas = document.createElement("canvas");
-  const size = 240;
+  const size = 512;
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext("2d");
   if (!ctx) return;

@@ -203,8 +203,8 @@ export function rasterizer() {
       const nx = ay * dz2 - by * dz1,
         ny = bx * dz1 - ax * dz2;
       const light =
-        0.74 +
-        (0.36 * (0.65 * ny + 0.35 * nx - area * 0.55)) / Math.sqrt(nx * nx + ny * ny + area * area);
+        0.7 +
+        (0.46 * (0.65 * ny + 0.35 * nx - area * 0.55)) / Math.sqrt(nx * nx + ny * ny + area * area);
       const shade =
         0xff000000 |
         Math.min(255, (rgb >> 16) * light) |

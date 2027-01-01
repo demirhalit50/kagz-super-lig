@@ -45,8 +45,11 @@ const PAINT = `
   // Kıvrımın bir yanında kalın şerit, içinde ince parlak çizgi.
   float band=taper*(.018+.32*(1.-smoothstep(-.4,.62,seam.y)));
   float d=seam.x;
-  float inside=1.-smoothstep(band-px,band+px,d);
-  float line=smoothstep(-px,px,d-band-.028)*(1.-smoothstep(-px,px,d-band-.028-.034*taper));
+  // Şeridin ekrandaki eğimini izle. Uzakta ince renklerin titreşmesini önle.
+  float aa=clamp(.65*fwidth(d-band),px*.38,px);
+  aa=mix(aa,px,smoothstep(.04,.13,px));
+  float inside=1.-smoothstep(band-aa,band+aa,d);
+  float line=smoothstep(-aa,aa,d-band-.028)*(1.-smoothstep(-aa,aa,d-band-.028-.034*taper));
   vec3 navy=vec3(.012,.030,.105);
   vec3 tone=seam.z<.5?navy:seam.z<1.5?vec3(.80,.045,.055):vec3(.0,.30,.46);
   vec3 trim=seam.z<.5?vec3(.0,.56,.66):seam.z<1.5?navy:vec3(.95,.52,.03);
@@ -55,8 +58,10 @@ const PAINT = `
   skin=mix(skin,trim,line);
   float groove=1.-smoothstep(.007,.016+px,d);
   skin*=1.-.62*groove*(1.-smoothstep(.02,.12,px));
-  // Hızlı dönen topta desen göze karışır.
-  skin=mix(skin,vec3(.80,.83,.87),uSpin*.27);
+  // Küçük görüntüde hızlı dönen dar şeritler titreşmesin.
+  // Yakında panel renklerini koru, uzakta beyaz yüzeyi belirginleştir.
+  float distant=smoothstep(.14,.48,px);
+  skin=mix(skin,vec3(.88,.91,.95),mix(.17,.38,distant)*uSpin+.20*distant);
   diffuseColor.rgb=skin;
 }
 `;
@@ -87,8 +92,8 @@ export function ballSkin() {
   const press = { value: new THREE.Vector3() };
   const material = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    roughness: 0.4,
-    emissive: 0x262c36,
+    roughness: 0.36,
+    emissive: 0x303640,
     envMapIntensity: 0.9,
   });
   material.customProgramCacheKey = () => "ball-skin";
@@ -116,7 +121,15 @@ export function ballSkin() {
         "#include <roughnessmap_fragment>",
         "float roughnessFactor=mix(roughness,.24,uBallWet);",
       )
-      .replace("#include <normal_fragment_maps>", RELIEF.replace("ballNormal", "normalMatrix"));
+      .replace("#include <normal_fragment_maps>", RELIEF.replace("ballNormal", "normalMatrix"))
+      .replace(
+        "#include <opaque_fragment>",
+        `// Çime bakan alt yarım küre daha az dolgu alır. Uzakta top beyaz kalır.
+        float vertical=(vec4(normal,0.)*viewMatrix).y;
+        float nearby=1.-smoothstep(.18,.48,length(fwidth(vBall)));
+        outgoingLight*=mix(1.,mix(.52,1.08,smoothstep(-.85,.65,vertical)),nearby);
+        #include <opaque_fragment>`,
+      );
   };
   return { material, spin, press };
 }

@@ -329,23 +329,48 @@ function meshTexture(width: number, anisotropy: number) {
   for (let j = -1; j <= 3; j++)
     for (let i = -1; i <= 2; i++)
       centers.push([(i + (j % 2 ? 0.5 : 0)) * TILE_W, (j * TILE_H) / 2]);
+  // Merkezler tüm doku boyunca sabit. Piksel başına dizi oluşturma veya sıralama.
+  const count = centers.length;
+  const xs = centers.map(([x]) => x);
+  const ys = centers.map(([, y]) => y);
+  const inv = new Float64Array(count * count);
+  for (let a = 0; a < count; a++)
+    for (let b = 0; b < a; b++)
+      inv[a * count + b] = inv[b * count + a] = 0.5 / Math.hypot(xs[a]! - xs[b]!, ys[a]! - ys[b]!);
   const rope = 0.0042,
     soft = TILE_W / width;
   for (let j = 0; j < height; j++)
     for (let i = 0; i < width; i++) {
       const x = ((i + 0.5) / width) * TILE_W,
         y = ((j + 0.5) / height) * TILE_H;
-      const near = centers
-        .map(([cx, cy]) => ({ cx, cy, d: (x - cx) ** 2 + (y - cy) ** 2 }))
-        .sort((a, b) => a.d - b.d);
-      // İki hücreye eşit uzaklık ip, üç hücreye eşit uzaklık düğümdür.
-      const edge = (n: number) => {
-        const a = near[0]!,
-          b = near[n]!;
-        return (b.d - a.d) / (2 * Math.hypot(b.cx - a.cx, b.cy - a.cy));
-      };
-      const line = edge(1),
-        knot = Math.hypot(line, edge(2)) * 0.62;
+      let d0 = Infinity,
+        d1 = Infinity,
+        d2 = Infinity;
+      let i0 = 0,
+        i1 = 0,
+        i2 = 0;
+      for (let a = 0; a < count; a++) {
+        const d = (x - xs[a]!) ** 2 + (y - ys[a]!) ** 2;
+        if (d >= d2) continue;
+        if (d >= d1) {
+          d2 = d;
+          i2 = a;
+          continue;
+        }
+        d2 = d1;
+        i2 = i1;
+        if (d >= d0) {
+          d1 = d;
+          i1 = a;
+        } else {
+          d1 = d0;
+          i1 = i0;
+          d0 = d;
+          i0 = a;
+        }
+      }
+      const line = (d1 - d0) * inv[i0 * count + i1]!;
+      const knot = Math.hypot(line, (d2 - d0) * inv[i0 * count + i2]!) * 0.62;
       const cover = Math.min(line / rope, knot / (rope * 1.25));
       const twist = 0.9 + 0.1 * Math.sin(((x * 0.7 + y) / 0.0085) * Math.PI * 2);
       const round = Math.sqrt(Math.max(0, 1 - Math.min(1, cover) ** 2));
@@ -543,20 +568,21 @@ const textures: { fine?: THREE.DataTexture; plain?: THREE.DataTexture } = {};
 /** `sign`: kalenin sahadaki ucu (−1 sol). `low`: telefon; seyrek örgü ve küçük doku. */
 export function createNet(sign: number, low: boolean) {
   const map = low
-    ? (textures.plain ??= meshTexture(128, 4))
-    : (textures.fine ??= meshTexture(288, 12));
+    ? (textures.plain ??= meshTexture(256, 8))
+    : (textures.fine ??= meshTexture(512, 16));
   const { geometry, rest } = netGeometry(!low);
   const material = new THREE.MeshStandardMaterial({
     color: 0xf4f7f8,
     map,
     roughness: 0.9,
     // İnce ip her yönden ışık alır; yüzey ışığa ters dönünce kararmaz.
-    emissive: 0x727c84,
+    emissive: 0x636d76,
     side: THREE.DoubleSide,
     transparent: true,
     depthWrite: false,
   });
-  woven(material, 2.35);
+  // Uzaktan üst üste binen iki ağ katmanı topu perdelemesin.
+  woven(material, 1.86);
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = "net";
   // Top ve oyuncu temas gölgelerinden sonra çizilir.

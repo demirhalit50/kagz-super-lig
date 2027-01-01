@@ -34,7 +34,11 @@ function pitch(night: boolean, wet: boolean, { field, tuft }: Turf["maps"]) {
       const f = (row + (i >> 2)) * 4;
       const t = (tile + ((((i * 512) / 96) | 0) & 511)) * 4;
       const wear = field[f + 1]! / 255;
-      const tone = (field[f]! - 128) * 0.11 + (tuft[t]! - 128) * 0.16 + (tuft[t + 1]! - 128) * 0.05;
+      const tone =
+        (field[f]! - 128) * 0.075 +
+        (tuft[t]! - 128) * 0.155 +
+        (tuft[t + 1]! - 128) * 0.069 -
+        (tuft[t + 2]! - 128) * 0.041;
       const distance = night
         ? Math.min(1, Math.max(0, ((x / 52.5) ** 2 + across - 0.32) / 1.33))
         : 0;
@@ -42,9 +46,9 @@ function pitch(night: boolean, wet: boolean, { field, tuft }: Turf["maps"]) {
         (d < 0 || Math.abs(z) > 34 ? 0.72 : 1) *
         (night ? 1.005 - 0.16 * distance * distance * (3 - 2 * distance) : 1) *
         (wet ? 0.88 : 1);
-      data[k] = (52 + 13 * lane + band * 3 + tone + wear * 38 + field[f + 2]! * 0.06) * light;
-      data[k + 1] = (132 + 17 * lane + band * 4 + tone - wear * 6) * light;
-      data[k + 2] = (61 + 3 * lane + tone * 0.55 - wear * 9) * light;
+      data[k] = (43 + 12 * lane + band * 2 + tone + wear * 32 + field[f + 2]! * 0.038) * light;
+      data[k + 1] = (125 + 14 * lane + band * 3 + tone - wear * 5) * light;
+      data[k + 2] = (55 + 3 * lane + tone * 0.5 - wear * 7) * light;
       data[k + 3] = 255;
     }
   }
@@ -82,7 +86,10 @@ function pitch(night: boolean, wet: boolean, { field, tuft }: Turf["maps"]) {
   const far = surface(512, 384);
   far.imageSmoothingQuality = "high";
   far.drawImage(g.canvas, 0, 0, 512, 384);
-  return { near, far: pixels(far) };
+  const mid = surface(1024, 768);
+  mid.imageSmoothingQuality = "high";
+  mid.drawImage(g.canvas, 0, 0, 1024, 768);
+  return { near, mid: pixels(mid), far: pixels(far) };
 }
 function terrace(color: string, second: string) {
   const g = surface(1024, 512);
@@ -149,9 +156,24 @@ function terrace(color: string, second: string) {
   return pixels(far);
 }
 function blend(a: number, b: number, k: number) {
-  const rb = (((a & 0xff00ff) * (256 - k) + (b & 0xff00ff) * k) >>> 8) & 0xff00ff;
-  const green = (((a & 0xff00) * (256 - k) + (b & 0xff00) * k) >>> 8) & 0xff00;
-  return 0xff000000 | rb | green;
+  // Paketli renklerde farkı tek çarpımla uygula. Kanalların sekiz bitlik payı taşmayı önler.
+  const rb = a & 0xff00ff;
+  const green = a & 0xff00;
+  return (
+    0xff000000 |
+    ((rb + (Math.imul((b & 0xff00ff) - rb, k) >> 8)) & 0xff00ff) |
+    ((green + (Math.imul((b & 0xff00) - green, k) >> 8)) & 0xff00)
+  );
+}
+function bilinear(map: Uint32Array, width: number, fx: number, fy: number) {
+  const ix = fx | 0,
+    iy = fy | 0,
+    at = iy * width + ix;
+  const a = ((fx - ix) * 256) | 0,
+    b = ((fy - iy) * 256) | 0;
+  const row1 = blend(map[at]!, map[at + 1]!, a);
+  const row2 = blend(map[at + width]!, map[at + width + 1]!, a);
+  return blend(row1, row2, b);
 }
 export function stadiumSurface(opts: SceneOptions, maps: Turf["maps"]) {
   const grass = pitch(!!opts.atmosphere?.night, !!opts.atmosphere?.rain, maps);
@@ -170,24 +192,35 @@ export function stadiumSurface(opts: SceneOptions, maps: Turf["maps"]) {
         rz = left * dz + m[6] * up - m[10];
       const ry = m[5] * up - m[9];
       const t = ry < 0 ? -y / ry : Infinity;
+      // Aynı tarama satırında zemin derinliği sabit.
+      const footprint = (t * t) / (y * focal);
+      const scale = footprint > 0.44 ? 4 : footprint > 0.19 ? 8 : 16;
+      const width = scale * 128;
+      const map = scale === 4 ? grass.far : scale === 8 ? grass.mid : grass.near;
+      // Satırın tamamı çimse aynı ışın/sınır hesabını her pikselde yapma.
+      const gx0 = x + t * rx,
+        gz0 = z + t * rz;
+      if (
+        Math.abs(gx0) < 62 &&
+        Math.abs(gz0) < 39 &&
+        Math.abs(gx0 + t * dx * (w - 1)) < 62 &&
+        Math.abs(gz0 + t * dz * (w - 1)) < 39
+      ) {
+        const sx = t * dx * scale,
+          sy = t * dz * scale;
+        let fx = (64 + gx0) * scale - 0.5,
+          fy = (48 + gz0) * scale - 0.5;
+        for (const end = k + w; k < end; k++, fx += sx, fy += sy)
+          out[k] = bilinear(map, width, fx, fy);
+        continue;
+      }
       for (let i = 0; i < w; i++, k++, rx += dx, rz += dz) {
         const gx = x + t * rx,
           gz = z + t * rz;
         if (Math.abs(gx) < 62 && Math.abs(gz) < 39) {
-          const far = t * t > y * focal * 0.24;
-          const width = far ? 512 : 2048,
-            scale = far ? 4 : 16;
-          const map = far ? grass.far : grass.near;
           const fx = (64 + gx) * scale - 0.5,
             fy = (48 + gz) * scale - 0.5;
-          const ix = fx | 0,
-            iy = fy | 0,
-            at = iy * width + ix;
-          const a = ((fx - ix) * 256) | 0,
-            b = ((fy - iy) * 256) | 0;
-          const row1 = blend(map[at]!, map[at + 1]!, a);
-          const row2 = blend(map[at + width]!, map[at + width + 1]!, a);
-          out[k] = blend(row1, row2, b);
+          out[k] = bilinear(map, width, fx, fy);
         } else {
           const end = ((rx < 0 ? -62 : 62) - x) / rx,
             side = ((rz < 0 ? -39 : 39) - z) / rz;

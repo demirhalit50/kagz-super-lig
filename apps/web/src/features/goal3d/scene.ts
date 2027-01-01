@@ -11,7 +11,7 @@ import { backOff, ontoPost } from "./off-frame";
 import { tipToCorner } from "./placement";
 import { setActs, setBall } from "./set-play";
 import { playingCarrier, signals } from "./intent";
-import { fieldScale, ResolutionPace } from "./resolution";
+import { faceDetailDistance, fieldScale, ResolutionPace } from "./resolution";
 import { daylight, kitDaylight, projectedShadows } from "./daylight";
 import { setWetTurf, type Loft } from "./cross-kinds";
 import { contactClock, type DrivenShot } from "./strike";
@@ -23,6 +23,7 @@ import { apart, lyingFoul, ROOM } from "./apart";
 import { replayView, type ReplayCamera } from "./replays";
 import { stride } from "./stride";
 import { ballInNet, frameKnock, goalMesh, netImpact, overRoof, type Knock } from "./goal";
+import { POST_Z } from "./goal-net";
 import { contactShadows, perimeter } from "./pitch-details";
 import { BALL_R, createBall } from "./ball";
 import { createBallFx } from "./ball-fx";
@@ -413,7 +414,7 @@ export function createGoalScene(
             [0.62, 0.47],
             [-0.62, 0.47],
           ],
-          0.24,
+          0.265,
         )
       : projectedShadows(bodies)
     : opts.atmosphere?.night
@@ -423,7 +424,7 @@ export function createGoalScene(
             [-0.94, -0.71],
             [0.94, 0.71],
           ],
-          0.27,
+          0.295,
         )
       : null;
   if (projected) scene.add(projected.mesh);
@@ -536,6 +537,7 @@ export function createGoalScene(
   const shotDirection = new THREE.Vector3();
   const pace = new ResolutionPace();
   const low = !!opts.lowPower;
+  let minStep = 0;
   let maxStep = 0;
   function scale(step: number) {
     return fieldScale(size.width, size.height, window.devicePixelRatio || 1, low, step);
@@ -545,7 +547,8 @@ export function createGoalScene(
       pace.reset();
       return;
     }
-    if (!renderer || !maxStep || !pace.sample(performance.now(), low, maxStep)) return;
+    if (!renderer || minStep === maxStep || !pace.sample(performance.now(), low, maxStep, minStep))
+      return;
     // Canlı yayın doğrudan tuvale çizilir. İki kez tampon ayırma.
     renderer.setDrawingBufferSize(size.width, size.height, scale(pace.step));
   }
@@ -1317,14 +1320,16 @@ export function createGoalScene(
           const flat = hip ? 1 - THREE.MathUtils.smoothstep(hip.y, 0.32, 0.8) : 0;
           const px = hip?.x ?? rig.group.position.x + dx * cos + dz * sin,
             pz = hip?.z ?? rig.group.position.z - dx * sin + dz * cos;
+          // Sıçrayan kalecinin temas gölgesi silinir, yere yattığında genişler.
+          const lift = THREE.MathUtils.smoothstep(hip ? hip.y - 1 : (foot?.y ?? 0), 0.13, 0.65);
           shadows.put(
             shadowCount++,
             px,
             pz,
-            (1.0 + flat * 0.79) * (1 - 0.6 * THREE.MathUtils.smoothstep(foot?.y ?? 0, 0.13, 0.65)),
-            0.76,
+            (1.06 + flat * 0.8) * (1 + 0.16 * lift),
+            0.79 + 0.08 * lift,
             rig.group.rotation.y,
-            0.62,
+            (0.66 + 0.15 * flat) * (1 - 0.85 * lift),
           );
 
           // Kramponun altındaki küçük gölge ayak kalktıkça yayılıp solar.
@@ -1339,8 +1344,8 @@ export function createGoalScene(
                 shadowCount++,
                 shadowPoint.x,
                 shadowPoint.z,
-                0.32 * spread,
-                0.5 * spread,
+                0.35 * spread,
+                0.54 * spread,
                 rig.group.rotation.y,
                 (w * w) / (spread * spread),
               );
@@ -1465,6 +1470,11 @@ export function createGoalScene(
         impacts,
         canvas.height / (2 * Math.tan((camera.fov * Math.PI) / 360)),
       );
+      // Mevcut gölge grubu kullanılır. Ek çizim çağrısı yok.
+      for (const x of [-PITCH_L / 2, PITCH_L / 2]) {
+        shadows.put(shadowCount++, x, -POST_Z, 0.59, 0.54, 0, 0.91);
+        shadows.put(shadowCount++, x, POST_Z, 0.59, 0.54, 0, 0.91);
+      }
       shadows.commit(shadowCount);
       let sx = bx;
       let sz = bz;
@@ -1766,8 +1776,13 @@ export function createGoalScene(
         frustum.setFromProjectionMatrix(
           projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
         );
-        // Telefonda ayrıntılı baş ve krampon yalnızca yakın planlarda çizilir.
-        const far = live ? (low ? 12 : 18) : quality().detailDistance;
+        const base = live ? (low ? 12 : 18) : quality().detailDistance;
+        const far = faceDetailDistance(
+          canvas.height,
+          camera.projectionMatrix.elements[5]!,
+          base,
+          low || (!opts.continuous && level >= 2),
+        );
         for (const side of ["home", "away"] as const) {
           for (const { group, setDistant } of teams[side]) {
             if (!group.visible) continue;
@@ -1808,9 +1823,10 @@ export function createGoalScene(
       size.height = height;
       if (renderer && opts.continuous) {
         pace.reset();
+        minStep = scale(-1) > scale(0) ? -1 : 0;
         maxStep = 0;
         while (maxStep < 4 && scale(maxStep + 1) < scale(maxStep)) maxStep++;
-        pace.step = Math.min(maxStep, pace.step);
+        pace.step = Math.max(minStep, Math.min(maxStep, pace.step));
         renderer.setDrawingBufferSize(width, height, scale(pace.step));
       } else if (renderer) {
         const ratio = scaleNow();

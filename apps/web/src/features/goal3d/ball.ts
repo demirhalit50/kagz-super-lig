@@ -8,7 +8,7 @@ export const BALL_R = 0.11;
 
 export function createBall() {
   const skin = ballSkin();
-  const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(BALL_R, 6), skin.material);
+  const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(BALL_R, 9), skin.material);
   // Yakında ışık topu yuvarlak gösterir; uzakta birkaç piksele düşen top parlak kalır.
   mesh.onBeforeRender = (_renderer, _scene, camera) => {
     const far = THREE.MathUtils.smoothstep(camera.position.distanceTo(mesh.position), 12, 48);
