@@ -33,6 +33,7 @@ import {
 import { applyEncounters, planEncounters, type Encounter } from "./encounter";
 import { applySpills, type Spill } from "./spill";
 import { keeperShift } from "./keeper-angle";
+import { applyClaims, planClaims, type Claim } from "./claim";
 import { applyWeaves, planWeaves, type Weaves } from "./weave";
 import { applyReaches, planReaches, type Reach } from "./reach";
 import { applyShades, planOnside, type Shade } from "./onside";
@@ -119,6 +120,8 @@ export interface Track {
   /** Topa dokunması gereken oyuncunun eksik koşuları (reach.ts). */
   reaches: Reach[];
   bare?: number[];
+  /** Kalecinin yumrukladığı ortalar (claim.ts). */
+  claims?: Claim[];
   /** Sürerken yön değiştirme ve omuz mücadelesi (weave.ts). */
   weaves?: Weaves;
 }
@@ -476,10 +479,18 @@ export function trackOf(frames: PositionFrame[], interval: number): Track {
           (e) => e.type === "shot" && e.side !== side && e.t < to + 0.5 && e.t + 2.2 > from,
         ));
     clearGoals(track.holds, events, at);
+    track.claims = planClaims(events, track.legs, at, (n - 1) * interval, busy);
     track.weaves = planWeaves(track, interval, at, busy);
     // Her şey yerleştikten sonra topun başında kimse kalmayan anlar tamamlanır.
-    planReaches(track.legs, track.reaches, at, (n - 1) * interval, busy, (t) =>
-      track.throws.some((s) => t > s.dead && t < s.land - 0.05),
+    planReaches(
+      track.legs,
+      track.reaches,
+      at,
+      (n - 1) * interval,
+      busy,
+      (t) =>
+        track.throws.some((s) => t > s.dead && t < s.land - 0.05) ||
+        !!track.claims?.some((c) => t > c.kick + 0.05 && t < c.met + 0.02),
     );
   }
   return track;
@@ -1015,6 +1026,7 @@ export function playFrame(frames: PositionFrame[], t: number, interval = 0.5): P
   const finished = track.finale && clock > track.finale.t;
   applyEncounters(ongoing(track.encounters, t), out, t);
   if (track.weaves) applyWeaves(track.weaves, out, t);
+  if (track.claims?.length) applyClaims(track.claims, out, t);
   applyShades(track.shades, out, t);
   // Önceki mücadelenin toparlanma adımı yeni faul temasını yerinden oynatmasın.
   if (!finished) applyHolds(holds, out, clock, f);

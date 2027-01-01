@@ -3,6 +3,7 @@ import { mirrorFrame } from "../match/replay";
 import type { AirStep } from "./aerial";
 import type { Hold } from "./staging";
 import { cornerActs, cornerBall, type CornerScene } from "./corner-scene";
+import { claimActs, claimBall, type Claim } from "./claim";
 import { throwActs, throwBall, type ThrowScene } from "./throw-in";
 
 /**
@@ -10,7 +11,8 @@ import { throwActs, throwBall, type ThrowScene } from "./throw-in";
  * anki duruşu ve topun yeri. Yerler desimetre kayıttan, çıktı metre dünyadan (y yukarı); devre
  * değişiminde saha 180° döner. Yalnızca görüntüdür, kayıt ve olay değişmez.
  */
-export type SetActKind = "throw" | "place" | "call" | "mark" | "chest" | "claim" | "leap" | "wait";
+export type SetActKind =
+  "throw" | "place" | "call" | "mark" | "chest" | "claim" | "punch" | "leap" | "wait";
 
 export interface SetAct {
   kind: SetActKind;
@@ -47,6 +49,7 @@ export interface SetBall {
 export interface SetPlays {
   corners: CornerScene[];
   throws: ThrowScene[];
+  claims?: Claim[];
 }
 
 export const clamp = (v: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
@@ -79,7 +82,7 @@ const recorded = (f: PositionFrame, swapped: boolean) => (swapped ? mirrorFrame(
 
 /** O an duran top sahnesinde olan oyuncuların duruşu (anahtar: ev 0–10, deplasman 11–21). */
 export function setActs(
-  { corners, throws }: SetPlays,
+  { corners, throws, claims }: SetPlays,
   f: PositionFrame,
   t: number,
   swapped: boolean,
@@ -87,12 +90,13 @@ export function setActs(
   const c = corners.find((s) => t > s.from && t < s.land + 1.6);
   if (c) return cornerActs(c, recorded(f, swapped), t, swapped);
   const s = throws.find((s) => t > s.start && t < s.end + 0.2);
-  return s && throwActs(s, recorded(f, swapped), t, swapped);
+  if (s) return throwActs(s, recorded(f, swapped), t, swapped);
+  return claims?.length ? claimActs(claims, recorded(f, swapped), t, swapped) : undefined;
 }
 
 /** Topun duran top sahnesindeki yeri; sahne yoksa `undefined`. `met`: kafayla buluştuğu an. */
 export function setBall(
-  { corners, throws }: SetPlays,
+  { corners, throws, claims }: SetPlays,
   f: PositionFrame,
   t: number,
   swapped: boolean,
@@ -101,7 +105,8 @@ export function setBall(
   const c = corners.find((s) => t > s.from && t < s.land + 1.6);
   if (c) return cornerBall(c, recorded(f, swapped), t, swapped, met);
   const s = throws.find((s) => t > s.dead - 0.7 && t < s.land + 0.7);
-  return s && throwBall(s, recorded(f, swapped), t, swapped, met);
+  if (s) return throwBall(s, recorded(f, swapped), t, swapped, met);
+  return claims?.length ? claimBall(claims, recorded(f, swapped), t, swapped) : undefined;
 }
 
 /** Topun yerçekimiyle çizdiği yay: iki uç yüksekliği ve uçuş süresinden. */

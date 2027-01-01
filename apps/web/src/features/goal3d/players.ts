@@ -1034,6 +1034,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         (act?.kind === "throwIn" ||
           act?.kind === "receive" ||
           set.kind === "claim" ||
+          set.kind === "punch" ||
           set.kind === "chest")
       )
         act = undefined;
