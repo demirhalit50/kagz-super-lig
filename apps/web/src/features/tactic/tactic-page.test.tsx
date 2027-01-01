@@ -124,6 +124,8 @@ describe("taktik ekranı", () => {
   it("iki saha oyuncusunun altıgenini kadroyu değiştirmeden karşılaştırır", async () => {
     renderPage();
     await screen.findByText(/Henüz kayıtlı taktiğin yok/);
+    fireEvent.click(screen.getByRole("button", { name: /Kaydet/ }));
+    await screen.findByText("Taktik kayıtlı.");
     const slots = screen.getAllByRole("button", { name: /yuvası:/ });
     const radar = () => screen.getByRole("img", { name: /^Özellik altıgeni/ });
     fireEvent.click(slots[2]!);
@@ -138,7 +140,8 @@ describe("taktik ekranı", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("region", { name: "Oyuncu karşılaştırması" })).toBeNull();
     expect(screen.queryByText("Kaydedilmemiş değişiklik var.")).toBeNull();
-    fireEvent.click(slots[0]!);
+    expect(screen.getByRole("button", { name: /Kaydet/ })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: /^KL yuvası:/ }));
     expect(radar().getAttribute("aria-label")).toContain("Refleks");
   });
 
