@@ -77,11 +77,14 @@ describe("şut sahnesi", () => {
       events.flatMap((e, i) => {
         const shot = events[i - 1];
         if (e.type !== type || shot?.type !== "shot" || !shot.side) return [];
-        const hold = track.holds.find((h) => !h.slot && Math.abs(h.start - e.t) < 3);
+        const hold = track.holds.find(
+          (h) =>
+            !h.slot && h.side === other(shot.side!) && Math.abs(h.from - e.t) < 3 && h.until > e.t,
+        );
         if (!hold) return [];
         const right = shot.side === "home";
         const side = other(shot.side);
-        for (let t = hold.start + 0.02; t < hold.until; t += 0.02) {
+        for (let t = hold.from + 0.02; t < hold.until; t += 0.02) {
           const f = view(frames, t, 0.5)!;
           const x = f[side][0]! + (right ? -5 : 5);
           if (right ? f.ball[0] >= x : f.ball[0] <= x)
@@ -118,7 +121,8 @@ describe("şut sahnesi", () => {
       for (const h of track.holds.filter((v) => !v.slot)) {
         const a = playFrame(frames, h.from + 0.05, 0.5)![h.side];
         const b = playFrame(frames, h.until - 0.05, 0.5)![h.side];
-        expect(Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!)).toBeLessThan(5);
+        // Uzun süren şutta uzanmadan önce birkaç yan adım atar, sonra yeri değişmez.
+        expect(Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!)).toBeLessThan(h.glide ? 20 : 5);
       }
   });
 });

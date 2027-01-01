@@ -208,6 +208,46 @@ export function setPlayPose(
       }
       return;
     }
+    if (kind === "punch") {
+      // Koşudan tek ayakla yükselir; yumruklar önce göğüste toplanır, topa doğru açılır.
+      const fly = Math.max(0, 1 - (p.phase / 0.3) ** 2);
+      bend("thigh_l", w, -0.15 - 1.15 * fly);
+      bend("calf_l", w, 0.3 + 1.25 * fly);
+      bend("thigh_r", w, 0.1 * fly);
+      bend("calf_r", w, 0.25 - 0.05 * fly);
+      spine(w, 0.1 - 0.22 * fly + 0.4 * ramp(0, 0.22, p.phase));
+      body.position.y += 0.44 * fly * w;
+      root.updateWorldMatrix(true, true);
+      const out = ramp(-0.2, -0.01, p.phase);
+      const yaw = body.parent?.rotation.y ?? 0;
+      for (const i of [0, 1]) {
+        const s = i === 0 ? 1 : -1;
+        const { shoulder } = arms[i]!;
+        if (!shoulder) continue;
+        shoulder.getWorldPosition(center);
+        // Toplanmış yumruk: çenenin önünde.
+        center.x += 0.24 * Math.sin(yaw) - s * 0.08 * Math.cos(yaw);
+        center.z += 0.24 * Math.cos(yaw) + s * 0.08 * Math.sin(yaw);
+        center.y += 0.08;
+        grip.set(p.x + s * 0.07 * Math.cos(yaw), p.y - 0.14, p.z - s * 0.07 * Math.sin(yaw));
+        grip.x -= 0.1 * Math.sin(yaw);
+        grip.z -= 0.1 * Math.cos(yaw);
+        // Tek yumrukta öteki kol dengede, göğsün önünde kalır.
+        grip.lerp(center, p.side && i === 1 ? 1 : 1 - out);
+        outward.set(s * 0.8 * Math.cos(yaw), -0.6, -s * 0.8 * Math.sin(yaw));
+        reach(i, grip, outward, w);
+        // Parmaklar avuca kapanır: eldiven yumruk olur.
+        const end = i === 0 ? "_l" : "_r";
+        for (const digit of ["index", "middle", "ring", "pinky"]) {
+          bend(digit + "_01" + end, w, 1.3);
+          bend(digit + "_02" + end, w, 1.65);
+          bend(digit + "_03" + end, w, 0.9);
+        }
+        bend("thumb_02" + end, w, 0.5);
+        bend("thumb_03" + end, w, 0.6);
+      }
+      return;
+    }
     if (kind === "claim") {
       // Kaleci tek dizini kaldırarak sıçrar, topu en yüksekte alıp göğsüne çeker.
       const hop = 0.34 * Math.max(0, 1 - (p.phase / 0.27) ** 2);

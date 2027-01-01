@@ -20,6 +20,7 @@ import * as THREE from "three";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { leapStep, type SetAct } from "./set-play";
+import { keeperSet } from "./keeper-set";
 import { diveClock, landing, lastDive, riseProgress, walkBack } from "./keeper-rise";
 import { driveHeight, drivePosition } from "./strike";
 import { footballPose, strideLength } from "./football-pose";
@@ -1033,6 +1034,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         (act?.kind === "throwIn" ||
           act?.kind === "receive" ||
           set.kind === "claim" ||
+          set.kind === "punch" ||
           set.kind === "chest")
       )
         act = undefined;
@@ -1426,6 +1428,8 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
               t >= a.read.trackAt &&
               t < a.t,
           );
+          const brace = speed < 3.4 ? keeperSet(o.actions, o.side, t) : undefined;
+          if (brace) football.braceKeeper(brace);
           if (shot?.read) {
             const weight = smooth(Math.max(shot.read.trackAt, shot.t - 0.34), shot.t, t);
             football.trackShot(shot.read, shot.reach?.side ?? 0, weight);

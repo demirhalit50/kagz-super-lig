@@ -23,6 +23,7 @@ import { legProgress, loftCurve, loftHeight, planLofts, type Loft } from "./cros
 import {
   applyHolds,
   foulScenes,
+  clearGoals,
   shotScenes,
   type FoulScene,
   type Grip,
@@ -31,6 +32,8 @@ import {
 } from "./staging";
 import { applyEncounters, planEncounters, type Encounter } from "./encounter";
 import { applySpills, type Spill } from "./spill";
+import { keeperShift } from "./keeper-angle";
+import { applyClaims, planClaims, type Claim } from "./claim";
 import { applyWeaves, planWeaves, type Weaves } from "./weave";
 import { applyReaches, planReaches, type Reach } from "./reach";
 import { applyShades, planOnside, type Shade } from "./onside";
@@ -116,6 +119,9 @@ export interface Track {
   spills: Spill[];
   /** Topa dokunması gereken oyuncunun eksik koşuları (reach.ts). */
   reaches: Reach[];
+  bare?: number[];
+  /** Kalecinin yumrukladığı ortalar (claim.ts). */
+  claims?: Claim[];
   /** Sürerken yön değiştirme ve omuz mücadelesi (weave.ts). */
   weaves?: Weaves;
 }
@@ -376,9 +382,12 @@ export function trackOf(frames: PositionFrame[], interval: number): Track {
   planLofts(track.legs, frames, interval, events);
   const { holds, fouls } = foulScenes(frames, interval, events, lineups);
   track.fouls = fouls;
-  const shots = shotScenes(frames, interval, events, track.legs, track.lunges);
+  const shots = shotScenes(frames, interval, events, track.legs, track.lunges, (t) =>
+    keeperFree(track, t),
+  );
   track.grips = shots.grips;
   track.spills = shots.spills;
+  track.bare = shots.bare;
   // Kalecinin yerine savunmacının vurduğu uzun topun kavisi yeni çıkış yerinden başlar.
   const cleared = track.legs.filter((l) => shots.spills.some((s) => s.clear && l.a.t === s.clear));
   for (const leg of cleared) {
@@ -469,10 +478,19 @@ export function trackOf(frames: PositionFrame[], interval: number): Track {
         events.some(
           (e) => e.type === "shot" && e.side !== side && e.t < to + 0.5 && e.t + 2.2 > from,
         ));
+    clearGoals(track.holds, events, at);
+    track.claims = planClaims(events, track.legs, at, (n - 1) * interval, busy);
     track.weaves = planWeaves(track, interval, at, busy);
     // Her şey yerleştikten sonra topun başında kimse kalmayan anlar tamamlanır.
-    planReaches(track.legs, track.reaches, at, (n - 1) * interval, busy, (t) =>
-      track.throws.some((s) => t > s.dead && t < s.land - 0.05),
+    planReaches(
+      track.legs,
+      track.reaches,
+      at,
+      (n - 1) * interval,
+      busy,
+      (t) =>
+        track.throws.some((s) => t > s.dead && t < s.land - 0.05) ||
+        !!track.claims?.some((c) => t > c.kick + 0.05 && t < c.met + 0.02),
     );
   }
   return track;
@@ -954,6 +972,13 @@ export function playFrame(frames: PositionFrame[], t: number, interval = 0.5): P
   const piece = track.setPieces.find((p) => t > p.from && t < p.kick + 0.9);
   const out: PlayFrame = { ...f, t };
   liven(track, frames, out, i, t, interval, piece);
+  const free = keeperFree(track, t);
+  if (free)
+    for (const side of SIDES) {
+      const [dx, dy] = keeperShift(frames, interval, side, t);
+      out[side][0] = out[side][0]! + free * dx;
+      out[side][1] = out[side][1]! + free * dy;
+    }
   const index = track.legOf[i]!;
   let leg: Leg | undefined = track.legs[index];
   // Temas anı kayıt aralığının içindeyse önceki ya da sonraki uçuşa geç.
@@ -1001,6 +1026,7 @@ export function playFrame(frames: PositionFrame[], t: number, interval = 0.5): P
   const finished = track.finale && clock > track.finale.t;
   applyEncounters(ongoing(track.encounters, t), out, t);
   if (track.weaves) applyWeaves(track.weaves, out, t);
+  if (track.claims?.length) applyClaims(track.claims, out, t);
   applyShades(track.shades, out, t);
   // Önceki mücadelenin toparlanma adımı yeni faul temasını yerinden oynatmasın.
   if (!finished) applyHolds(holds, out, clock, f);
@@ -1017,6 +1043,24 @@ export function playFrame(frames: PositionFrame[], t: number, interval = 0.5): P
   if (!finished) applyReaches(track.reaches, out, t);
   if (finished) applyHolds(holds, out, clock, f);
   return out;
+}
+
+/** Duran topta ve kornerde kalecinin yerini o sahne belirler; önce ve sonra yumuşak geçilir. */
+function keeperFree(track: Pick<Track, "setPieces" | "bare">, t: number) {
+  let free = 1;
+  for (const hit of track.bare ?? [])
+    if (t > hit - 3 && t < hit + 4)
+      free = Math.min(
+        free,
+        Math.max(1 - smooth(hit - 3, hit - 1.5, t), smooth(hit + 2, hit + 4, t)),
+      );
+  for (const p of track.setPieces) {
+    if (p.from - 2 > t) break;
+    const until = p.kick + (p.corner ? 4 : 1.4);
+    if (t > until + 2) continue;
+    free = Math.min(free, Math.max(1 - smooth(p.from - 2, p.from, t), smooth(until, until + 2, t)));
+  }
+  return free;
 }
 
 /**

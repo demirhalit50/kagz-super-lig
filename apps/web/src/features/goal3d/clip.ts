@@ -11,6 +11,7 @@ import {
   stepOffset,
   type SideStep,
 } from "./placement";
+import { missDive } from "./miss-dive";
 import { fullDive, riseTime } from "./keeper-rise";
 import { inOffFrame, type FramePart } from "./off-frame";
 import type { PassPlan } from "./pass-kinds";
@@ -1818,6 +1819,33 @@ export function alignActions(
     )
       aligned.push(dive);
   }
+  // Yakından auta giden, kafayla atılan ve direğe çarpan toplar (miss-dive.ts).
+  actions.forEach((raw, i) => {
+    if (!raw.target?.miss && !raw.delivery?.miss) return;
+    const kick = aligned[i]!;
+    if (raw.target?.block) return;
+    const side = kick.side === "home" ? "away" : "home";
+    const path = kick.drive;
+    const release = path?.release ?? kick.air?.release ?? kick.t + ACTION_LEAD[kick.kind];
+    const dive = missDive(side, {
+      release,
+      ball: (t) => {
+        if (path && t <= path.end) {
+          const [x, z] = drivePosition(path, t, 1);
+          return { x, y: driveHeight(path, t) + 0.11, z };
+        }
+        const f = at(t);
+        const [x, z] = toWorld(...f.ball);
+        return { x, y: (f.ballHeight ?? 0) / 10 + 0.11, z };
+      },
+      keeper: (t) => toWorld(...spot(at(t), { ...kick, side, slot: 0 })),
+    });
+    if (
+      dive &&
+      !aligned.some((a) => a.slot === 0 && a.side === side && Math.abs(a.t - dive.t) < 0.8)
+    )
+      aligned.push(dive);
+  });
   const last = frames[frames.length - 1]!.t;
   for (const a of aligned) {
     if (a.slot !== 0 || !a.saveOrigin || a.reboundShot !== undefined || !a.reach) continue;
