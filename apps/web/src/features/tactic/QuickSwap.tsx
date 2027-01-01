@@ -14,8 +14,8 @@ const gainText = (g: number) => (g > 0 ? `+${g}` : g < 0 ? `−${-g}` : "±0");
 /**
  * Hızlı değişiklik (kullanıcı isteği, 2026-12-08: "daha elverişli"). İlk 11'den biri seçilince
  * "Yerine kim?": yedek ve kadro dışı oyuncular, o yuvaya en uygun olandan başlayarak. Yedek ya da
- * kadro dışı biri seçilince "Kimin yerine?": girebileceği ilk 11 yuvaları. Tek dokunuşla yer
- * değiştirir. Fark: yuvadaki güç (MY − mevki cezası) ne kadar değişir.
+ * kadro dışı biri seçilince "Kimin yerine?": girebileceği ilk 11 yuvaları. Dolu bir yuvada
+ * karşılaştırmayı açar. Fark: yuvadaki güç (MY − mevki cezası) ne kadar değişir.
  */
 export function QuickSwap({
   mode,
@@ -108,7 +108,7 @@ function CandidateRow({
     <button
       type="button"
       onClick={() => onChoose(o.spot)}
-      aria-label={`${p.firstName} ${p.lastName} (${where}, ${POSITION_LABELS[p.position]}, güç ${p.currentAbility}${o.penalty ? `, mevki cezası ${o.penalty}` : ""}) girsin, fark ${gainText(o.gain)}`}
+      aria-label={`${p.firstName} ${p.lastName} (${where}, ${POSITION_LABELS[p.position]}, güç ${p.currentAbility}${o.penalty ? `, mevki cezası ${o.penalty}` : ""}) karşılaştır, fark ${gainText(o.gain)}`}
       className={cn(
         "flex min-h-12 w-full items-center gap-2 rounded-md border border-border bg-surface px-2 py-1 text-left hover:bg-surface-2",
         !isAvailable(p) && "opacity-70",
@@ -139,7 +139,7 @@ function SlotRow({ option: o, onChoose }: { option: SwapOption; onChoose: (spot:
     <button
       type="button"
       onClick={() => onChoose(o.spot)}
-      aria-label={`${POSITION_LABELS[o.slotPosition]}: ${c ? `${c.firstName} ${c.lastName} (güç ${c.currentAbility})` : "boş yuva"} yerine girsin${o.penalty ? `, mevki cezası ${o.penalty}` : ""}, fark ${gainText(o.gain)}`}
+      aria-label={`${POSITION_LABELS[o.slotPosition]}: ${c ? `${c.firstName} ${c.lastName} (güç ${c.currentAbility})` : "boş yuva"}${c ? " karşılaştır" : " yerleştir"}${o.penalty ? `, mevki cezası ${o.penalty}` : ""}, fark ${gainText(o.gain)}`}
       className="flex min-h-12 w-full items-center gap-2 rounded-md border border-border bg-surface px-2 py-1 text-left hover:bg-surface-2"
     >
       <span className="w-9 shrink-0 font-display text-xs font-bold text-muted">

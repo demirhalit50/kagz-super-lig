@@ -29,7 +29,7 @@ import {
   type LineupDraft,
   type Spot,
 } from "./lineup-editor";
-import { PlayerInfo } from "./PlayerCompare";
+import { PlayerComparison, PlayerInfo } from "./PlayerCompare";
 import { PitchView, PlayerFace, type Dnd } from "./PitchView";
 import { QuickSwap } from "./QuickSwap";
 
@@ -43,7 +43,7 @@ const PANEL_GAP = 12;
  * İlk 11 ve yedek düzenleyici (kullanıcı isteği, 2026-12-08: daha elverişli ve pürüzsüz).
  *
  * - Oyuncuya dokununca bilgisi ve hızlı değişiklik listesi açılır: ilk 11'den biri için
- *   "Yerine kim?", yedek ya da kadro dışı biri için "Kimin yerine?"; tek dokunuşla yer değiştirir.
+ *   "Yerine kim?", yedek ya da kadro dışı biri için "Kimin yerine?"; aday seçimi karşılaştırmayı açar.
  *   Telefonda ve tablette panel alttan açılır, seçilen oyuncu panelin üstünde kalacak şekilde sayfa
  *   kayar; geniş ekranda (1024 px ve üstü) panel sahanın yanındadır.
  * - İkinci bir oyuncuya dokununca ikisi karşılaştırılır, "Yer değiştir" ile yer değiştirirler
@@ -69,6 +69,7 @@ export function LineupEditor({
   belowPitch?: ReactNode;
 }) {
   const [selected, setSelected] = useState<Spot | null>(null);
+  const [compared, setCompared] = useState<Spot | null>(null);
   const [note, setNote] = useState<SwapNote | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -86,6 +87,7 @@ export function LineupEditor({
     return id ? byId.get(id) : undefined;
   };
   const clear = () => {
+    setCompared(null);
     setSelected(null);
   };
   // Alt panel lg'ye kadar alttan açılır: aşağı çekince seçim kapanır.
@@ -107,23 +109,28 @@ export function LineupEditor({
   const pick = (spot: Spot) => {
     if (!selected) return setSelected(spot);
     if (sameSpot(selected, spot)) return clear();
-    // Kolay taktik (2026-12-21): ikinci dokunuşta doğrudan yer değişir; ara karşılaştırma yok,
-    // yanlışlıkta "Geri al" var. Sahada güç farkı seçerken görünür.
-    apply(selected, spot);
-  };
-  const swapTo = (spot: Spot) => {
-    if (!selected) return;
-    apply(selected, spot);
+    if (!playerAt(selected) || !playerAt(spot)) return apply(selected, spot);
+    setCompared(compared && sameSpot(compared, spot) ? null : spot);
   };
   const touch = useTouchDrag(apply);
 
   const first = selected ? playerAt(selected) : undefined;
+  const second = compared ? playerAt(compared) : undefined;
+
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!panel) return;
+    panel.scrollTop = 0;
+    if (getComputedStyle(panel).position === "sticky" && panel.getBoundingClientRect().top < 0) {
+      panel.scrollIntoView?.({ block: "start" });
+    }
+  }, [first?.id, second?.id]);
 
   useEffect(() => {
     if (!selected) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      setSelected(null);
+      clear();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -133,7 +140,9 @@ export function LineupEditor({
   // etkilenmez; geniş ekranda panel sabit değildir, hiçbir şey kaymaz.)
   useEffect(() => {
     const panel = panelRef.current;
-    const picked = rootRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    const picked = rootRef.current?.querySelector<HTMLElement>(
+      'button[draggable="true"][aria-pressed="true"]',
+    );
     if (!selected || !panel || !picked) return;
     if (getComputedStyle(panel).position !== "fixed") return;
     const over = picked.getBoundingClientRect().bottom + PANEL_GAP - panel.offsetTop;
@@ -159,7 +168,8 @@ export function LineupEditor({
     onPointerDown: playerAt(spot) ? (e) => touch.start(e, spot, playerAt(spot)!) : undefined,
   });
 
-  const isSel = (spot: Spot) => !!selected && sameSpot(selected, spot);
+  const isSel = (spot: Spot) =>
+    (!!selected && sameSpot(selected, spot)) || (!!compared && sameSpot(compared, spot));
   const selectedName = first ? `${first.firstName} ${first.lastName}` : "Boş yer";
 
   const quick =
@@ -203,7 +213,21 @@ export function LineupEditor({
             >
               <span className="h-1 w-10 rounded-full bg-border" />
             </div>
-            {
+            {second && compared && selected ? (
+              <PlayerComparison
+                a={first}
+                b={second}
+                statusA={status?.[first.id]}
+                statusB={status?.[second.id]}
+                onClose={clear}
+                onBack={() => setCompared(null)}
+                onSwap={
+                  selected.kind === "reserve" && compared.kind === "reserve"
+                    ? undefined
+                    : () => apply(selected, compared)
+                }
+              />
+            ) : (
               <PlayerInfo
                 player={first}
                 status={status?.[first.id]}
@@ -217,7 +241,7 @@ export function LineupEditor({
                     mode={quick.mode}
                     options={quick.options}
                     status={status}
-                    onChoose={swapTo}
+                    onChoose={pick}
                   />
                 )}
                 {selected?.kind === "bench" && (
@@ -233,22 +257,24 @@ export function LineupEditor({
                   </button>
                 )}
               </PlayerInfo>
-            }
+            )}
           </div>
         ) : (
           <p className="hidden rounded-lg border border-dashed border-border p-3 text-xs text-muted lg:block">
-            Oyuncuya dokununca bilgisi ve yerine girebilecek oyuncular burada görünür.
+            Bir oyuncu seçerek özellik altıgenini aç. İkinci oyuncuyu seçerek kıyasla.
           </p>
         )}
       </div>
 
       {/* İpucu sahanın altında: telefonda saha ilk ekranda, sekmelerin hemen altında başlar. */}
       <p className="min-h-5 text-xs text-muted" aria-live="polite">
-        {selected
-          ? first
-            ? `${selectedName} seçildi: yerine geçecek oyuncuya dokun.`
-            : "Boş yer seçildi. Oraya koymak istediğin oyuncuya dokun."
-          : "Değiştirmek için önce bir oyuncuya, sonra yerine geçecek oyuncuya dokun."}
+        {second
+          ? `${selectedName} ile ${second.firstName} ${second.lastName} karşılaştırılıyor.`
+          : selected
+            ? first
+              ? `${selectedName} seçildi. Kıyaslamak için başka bir oyuncuya dokun.`
+              : "Boş yer seçildi. Oraya koymak istediğin oyuncuya dokun."
+            : "Karşılaştırmak için iki oyuncu seç. Hızlı değişiklik için sürükle ve bırak."}
       </p>
 
       <SwapToast

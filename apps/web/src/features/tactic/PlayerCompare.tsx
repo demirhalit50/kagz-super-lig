@@ -58,6 +58,12 @@ export function PlayerInfo({
           <X />
         </Button>
       </div>
+      {attributesCollapsed && (
+        <>
+          <AttributeRadar player={player} className="max-w-64" />
+          <p className="text-center text-xs text-muted">Kıyaslamak için ikinci oyuncuyu seç.</p>
+        </>
+      )}
       {children}
       {attributesCollapsed ? (
         <details className="group">
@@ -80,13 +86,15 @@ export function PlayerComparison({
   statusA,
   statusB,
   onSwap,
+  onBack,
   onClose,
 }: {
   a: PlayerPublic;
   b: PlayerPublic;
   statusA?: PlayerCondition;
   statusB?: PlayerCondition;
-  onSwap: () => void;
+  onSwap?: () => void;
+  onBack?: () => void;
   onClose: () => void;
 }) {
   const rows: { label: string; a: number; b: number }[] = [
@@ -101,22 +109,41 @@ export function PlayerComparison({
       aria-label="Oyuncu karşılaştırması"
       className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-3"
     >
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold">Oyuncu karşılaştırması</h3>
+        <Button variant="ghost" size="icon" aria-label="Kapat" onClick={onClose}>
+          <X />
+        </Button>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <PlayerHead player={a} />
+        <PlayerHead player={b} dashed />
+      </div>
+      <AttributeRadar player={a} compare={b} className="max-w-64" />
+      <div className="flex gap-2">
+        {onBack && (
+          <Button variant="ghost" onClick={onBack} className="flex-1">
+            Başka seç
+          </Button>
+        )}
+        {onSwap && (
+          <Button onClick={onSwap} className="flex-1">
+            <ArrowLeftRight /> Yer değiştir
+          </Button>
+        )}
+      </div>
       <table className="w-full text-xs">
         <thead>
-          <tr className="border-b border-border">
-            <th className="py-1 text-left align-top font-normal">
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Kapat"
-                onClick={onClose}
-                className="-mt-2 -ml-2"
-              >
-                <X />
-              </Button>
+          <tr>
+            <th scope="col" className="text-left text-muted">
+              Özellik
             </th>
-            <PlayerHead player={a} />
-            <PlayerHead player={b} />
+            <th scope="col" className="text-right text-home">
+              {a.lastName}
+            </th>
+            <th scope="col" className="text-right text-away">
+              {b.lastName}
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -128,30 +155,27 @@ export function PlayerComparison({
           ))}
         </tbody>
       </table>
-      <AttributeRadar player={a} compare={b} />
-      <p className="flex justify-center gap-4 text-xs text-muted">
-        <span className="flex items-center gap-1.5">
-          <span className="size-2.5 rounded-full bg-home" aria-hidden />
-          {a.lastName}
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="size-2.5 rounded-full bg-away" aria-hidden />
-          {b.lastName}
-        </span>
-      </p>
-      <Button onClick={onSwap} className="w-full">
-        <ArrowLeftRight /> Yer değiştir
-      </Button>
     </section>
   );
 }
 
-function PlayerHead({ player }: { player: PlayerPublic }) {
+function PlayerHead({ player, dashed = false }: { player: PlayerPublic; dashed?: boolean }) {
   return (
-    <th className="max-w-20 py-1 pl-2 text-right font-semibold">
-      <span className="block truncate text-sm">{player.lastName}</span>
-      <span className="block font-normal text-muted">{POSITION_LABELS[player.position]}</span>
-    </th>
+    <div className="min-w-0 rounded-md bg-background p-2 text-xs">
+      <div className={cn("font-semibold break-words", dashed ? "text-away" : "text-home")}>
+        <span
+          aria-hidden
+          className={cn(
+            "mr-1 inline-block w-4 border-t-2 border-current align-middle",
+            dashed && "border-dashed",
+          )}
+        />
+        {fullName(player)}
+      </div>
+      <div className="mt-1 text-muted">
+        {POSITION_LABELS[player.position]} · MY {player.currentAbility}
+      </div>
+    </div>
   );
 }
 
