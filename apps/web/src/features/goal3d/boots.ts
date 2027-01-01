@@ -90,13 +90,11 @@ export function bootFinish(slot: number, plain?: number) {
         part<1.5 ? upper() : part<2.5 ? mix(uTrim,vec3(.94),.5) : (uCut<2.?uTrim:uAccent);
     `,
       );
-    if (plain === undefined) {
-      shader.fragmentShader = shader.fragmentShader.replace(
-        "#include <roughnessmap_fragment>",
-        `#include <roughnessmap_fragment>
-        roughnessFactor=vPanel.z<.5?.64:vPanel.z<1.5?.43:vPanel.z<2.5?.82:.36;`,
-      );
-    }
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <roughnessmap_fragment>",
+      `#include <roughnessmap_fragment>
+      roughnessFactor=vPanel.z<.5?.64:vPanel.z<1.5?.43:vPanel.z<2.5?.82:.36;`,
+    );
   };
   return { material, primary, pattern, setPlayer };
 }

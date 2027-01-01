@@ -391,7 +391,9 @@ vec3 outfit(vec3 p){
   // Koltuk altından bele inen nefes alan yan paneller. Örgüyü uzakta söndür.
   float flank= smoothstep(.117,.16,x)*(1.-smoothstep(.18,.217,x))*
     smoothstep(.99,1.06,y)*(1.-smoothstep(1.33,1.42,y));
-  float stitchFade=1.-smoothstep(.001,.004,fwidth(y));
+  // Eğik çekimde yatay iplikler de pikselden daha dar kalabilir.
+  float footprint=max(fwidth(p.x),fwidth(y));
+  float stitchFade=1.-smoothstep(.001,.004,footprint);
   float vents=cos(781.*(y+.53*x))*cos(781.*(y-.53*x));
   float meshLight=1.-flank*(.17+.14*vents*stitchFade);
   if(uCloth>.5){
@@ -400,7 +402,7 @@ vec3 outfit(vec3 p){
     vec4 digits=numberMask(p);
     t.rgb=mix(t.rgb,digits.rgb,digits.a);
     // Örgü dokusu ve kıvrım: tasarımın rengine dokunmadan yalnızca ışığı.
-    float fine=1.-smoothstep(.0012,.0038,fwidth(y));
+    float fine=1.-smoothstep(.0012,.0038,footprint);
     float weave=cos(955.*(p.x+.54*y))*cos(803.*(p.x-.54*y));
     float fold=clamp(90.*clothHeight(p),-1.,1.);
     t.rgb*=meshLight*(1.+.035*weave*fine)*(1.+.105*fold);
@@ -410,7 +412,7 @@ vec3 outfit(vec3 p){
   vec3 c=kitColor(p);
   vec4 digits=numberMask(p);
   // Omuzdan koltuk altına uzanan raglan dikiş. Örgü uzakta kaybolur.
-  float fine=1.-smoothstep(.0012,.0038,fwidth(y));
+  float fine=1.-smoothstep(.0012,.0038,footprint);
   float seam=x-.095-(1.534-y)*.61;
   float panel=smoothstep(-.001,.001,seam);
   float weave=cos(955.*(p.x+.54*y))*cos(803.*(p.x-.54*y));
