@@ -89,9 +89,11 @@ export function setActs(
 ): Map<number, SetAct> | undefined {
   const c = corners.find((s) => t > s.from && t < s.land + 1.6);
   if (c) return cornerActs(c, recorded(f, swapped), t, swapped);
+  // Taçtan hemen sonra gelen ortada kalecinin yumruğu, biten taç sahnesinden önce gelir.
+  const claim = claims?.length ? claimActs(claims, recorded(f, swapped), t, swapped) : undefined;
+  if (claim) return claim;
   const s = throws.find((s) => t > s.start && t < s.end + 0.2);
-  if (s) return throwActs(s, recorded(f, swapped), t, swapped);
-  return claims?.length ? claimActs(claims, recorded(f, swapped), t, swapped) : undefined;
+  return s ? throwActs(s, recorded(f, swapped), t, swapped) : undefined;
 }
 
 /** Topun duran top sahnesindeki yeri; sahne yoksa `undefined`. `met`: kafayla buluştuğu an. */
