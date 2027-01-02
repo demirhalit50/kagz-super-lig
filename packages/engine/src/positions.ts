@@ -59,6 +59,8 @@ export interface Keyframe {
    * çıkar.
    */
   stray?: boolean;
+  /** Net pozisyon: topu alan kaleciyle baş başadır, savunmacı arkasından yetişir (görsel). */
+  clear?: boolean;
   /** Ofsayta düşen koşucuya giden pas: pas çıkarken koşucu çizginin ilerisindedir (görsel). */
   offside?: boolean;
   phase: BallPhase;

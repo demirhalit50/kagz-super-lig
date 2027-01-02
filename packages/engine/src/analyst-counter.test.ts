@@ -73,8 +73,9 @@ describe("analist karşı taktik çarpanı", () => {
   });
 
   it("dar savunana geniş oyunda işler", () => {
-    const off = measure("ac:genis", { width: 5 }, { width: 1 }, 0, 300);
-    const on = measure("ac:genis", { width: 5 }, { width: 1 }, 1, 300);
+    // 300 maç çiftinde fark eşiğin hemen altında kalabiliyordu (motor 0.67.0: +0,24 / eşik +0,247).
+    const off = measure("ac:genis", { width: 5 }, { width: 1 }, 0, 1000);
+    const on = measure("ac:genis", { width: 5 }, { width: 1 }, 1, 1000);
     expect(on.gd).toBeGreaterThan(off.gd + 0.05);
     expect(on.ppg - off.ppg).toBeLessThan(0.3);
   });

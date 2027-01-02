@@ -84,7 +84,7 @@ export const MODEL = {
     /** İyi karar veren oyuncu uzaktan daha az şut çeker (ceza sahası dışı). */
     longShotDecisions: 0.06,
     /** Pozisyon kalitesi (0 normal, 1 iyi, 2 net) şut ağırlığını çarpar. */
-    shotQuality: [1, 2.5, 6] as readonly number[],
+    shotQuality: [1, 3, 18] as readonly number[],
   },
 
   /** Kısa pasın yönü. */
@@ -267,7 +267,12 @@ export const MODEL = {
    */
   shot: {
     /** Ayak şutu taban xG: ceza sahası içi pozisyon kalitesine göre (0, 1, 2). */
-    boxXg: [0.087, 0.147, 0.26] as readonly number[],
+    boxXg: [0.07, 0.1, 0.42] as readonly number[],
+    /**
+     * Net pozisyon: ceza sahasına giren pasın (ve hattın arkasına tutan uzun topun) alıcıyı kaleciyle
+     * baş başa bırakma olasılığı; pasörün vizyonu ve savunmanın pozisyon alması değiştirir.
+     */
+    clear: { chance: 0.13, vision: 0.03, positioning: 0.03 },
     /** Son bandın kanat koridoru (dar açı): ceza sahası xG'sinin bu kadarı. */
     wideBoxFactor: 0.5,
     /** Ceza sahası dışı ayak şutu taban xG, bant 0–3; [orta koridor, kanat koridoru]. */
@@ -302,9 +307,11 @@ export const MODEL = {
      * boşa giden atak azaldı, 2,75 gol: 0,98 → 0,93 (4000 maçta 2,65 gol, %25,2 beraberlik).
      * Ceza sahasının ortasında daha çok şut çekilince (0.51.0) 2,86 gol, %22,6 beraberlik:
      * 0,93 → 0,85 (4000 maçta 2,64 gol, %23,6 beraberlik; #482 dahil).
+     * Net pozisyon eklenince (0.67.0; `clear`) sıradan ceza sahası şutunun xG'si düştü:
+     * 0,85 → 0,79 (4000 maçta 2,59 gol, %24,7 beraberlik).
      * Penaltı ve seri penaltı etkilenmez.
      */
-    openPlayOdds: 0.85,
+    openPlayOdds: 0.79,
     skill: 0.07,
     pressure: 0.03,
     block: { box: 0.16, outside: 0.26, positioning: 0.04 },

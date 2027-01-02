@@ -130,7 +130,8 @@ const BALL_MARGIN = 2;
 const OUT_REST = 2;
 /** Duran toptan pas (serbest vuruş, taç, aut): alacak arkadaş topun gideceği yere önceden geçer. */
 const SET_DELIVERY: ReadonlySet<BallPhase> = new Set(["freeKick", "throwIn", "goalKick"]);
-/** Ölü topta oyuncular sıradaki duran topa en fazla bu kadar önceden dizilmeye başlar (s). */
+/** Kendi ceza sahasında topa çıkan savunmacının yeri (m; `depth` saha boyu oranı; görsel). */
+const BOX_GUARD = { depth: 0.18, gap: 1.8, chase: 1.5 } as const;
 /** Ofsayt aranmayan duran toplar. */
 const ONSIDE_FREE: ReadonlySet<BallPhase> = new Set([
   "throwIn",
@@ -139,6 +140,7 @@ const ONSIDE_FREE: ReadonlySet<BallPhase> = new Set([
   "goalKick",
   "kickoff",
 ]);
+/** Ölü topta oyuncular sıradaki duran topa en fazla bu kadar önceden dizilmeye başlar (s). */
 const SET_LOOKAHEAD = 30;
 /**
  * Golden sonra santraya dizilme daha geç başlar: gol sevinci 30–50 sn sürer, top en az ~10 sn
@@ -968,6 +970,7 @@ export function* movementSteps(
         // Alıcı çizginin ilerisindeyse (bayrak kalkacaksa gerisindeyse) pas kısa süre bekler.
         if (
           stepping &&
+          !input.lab &&
           k.phase === "open" &&
           !ONSIDE_FREE.has(phase) &&
           holder >= 0 &&
@@ -2773,6 +2776,19 @@ export function* movementSteps(
           const advance = holder >= 0 ? (home ? -1 : 1) * vx[holder]! : 0;
           rx = rbx - (closeLane ? 0.018 + clamp(advance, 0, 7) * 0.004 : input.lab ? 0.022 : 0.012);
           ry = input.lab ? rby + clamp((0.5 - rby) * 0.24, -0.038, 0.038) : rby;
+          // Kendi ceza sahasında: topla kalenin ortası arasına girer. Net pozisyonda yetişemez,
+          // topun arkasından kovalar.
+          if (!input.lab && ph === "open" && rbx < BOX_GUARD.depth) {
+            if (keyframes[kIdx - 1]?.clear) rx = rbx + BOX_GUARD.chase / L;
+            else {
+              const gx = rbx * L;
+              const gy = (rby - 0.5) * W;
+              const k = Math.min(BOX_GUARD.gap, 0.6 * len(gx, gy)) / Math.max(len(gx, gy), 1e-6);
+              rx = rbx - (gx * k) / L;
+              ry = rby - (gy * k) / W;
+            }
+            rush[idx] = 1;
+          }
         } else if (idx === press2) {
           // İkinci presçi dikine çıkış yolunu gölgeler, birinciyle aynı çizgiye yüklenmez.
           rx = rbx - (input.lab ? 0.067 + 0.015 * Math.abs(2 * rby - 1) : 0.04);
@@ -2859,7 +2875,13 @@ export function* movementSteps(
       }
     }
     held.fill(0);
-    if (stepping && !brawl && !ONSIDE_FREE.has(ph) && (ph === "open" || ph === "freeKick"))
+    if (
+      stepping &&
+      !input.lab &&
+      !brawl &&
+      !ONSIDE_FREE.has(ph) &&
+      (ph === "open" || ph === "freeKick")
+    )
       holdOnside(now, ps);
     // Ölü topta bekleyenler yerinde hafifçe kıpırdanır (`WANDER_*`): önceden golden, fauldan,
     // karttan ve sakatlıktan sonra yerine varan oyuncu 30–60 sn hiç kıpırdamıyordu.

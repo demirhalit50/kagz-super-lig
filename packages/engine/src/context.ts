@@ -334,6 +334,7 @@ export function keyframe(
     ...(kick && opts.block ? { block: opts.block } : {}),
     ...(kick && opts.stray ? { stray: true } : {}),
     ...(kick && opts.offside ? { offside: true } : {}),
+    ...(c.quality === 2 && !opts.place && opts.holder === undefined ? { clear: true } : {}),
     phase: opts.phase ?? "open",
   });
 }
