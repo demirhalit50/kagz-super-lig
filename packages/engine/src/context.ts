@@ -309,6 +309,8 @@ export function keyframe(
     block?: Keyframe["block"];
     /** Kaçan pas (bkz. `Keyframe.stray`). */
     stray?: boolean;
+    /** Ofsayta düşen koşucuya giden pas (bkz. `Keyframe.offside`). */
+    offside?: boolean;
   } = {},
 ): void {
   let xy = point;
@@ -331,6 +333,7 @@ export function keyframe(
     ...(kick && opts.via ? { via: opts.via } : {}),
     ...(kick && opts.block ? { block: opts.block } : {}),
     ...(kick && opts.stray ? { stray: true } : {}),
+    ...(kick && opts.offside ? { offside: true } : {}),
     phase: opts.phase ?? "open",
   });
 }

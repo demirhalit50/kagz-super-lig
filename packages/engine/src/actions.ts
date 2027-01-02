@@ -540,7 +540,11 @@ function offside(
     arrive(c);
   }
   c.stats.offsides[c.pos]++;
-  emit(c, "offside", c.pos, runner ?? pickReceiver(A, to, c.rng, c.holder));
+  const caught = runner ?? pickReceiver(A, to, c.rng, c.holder);
+  // Top koşucuya gider, bayrak o topa koşarken kalkar (görsel).
+  if (runner === undefined && caught !== c.holder)
+    keyframe(c, undefined, { holder: caught, offside: true });
+  emit(c, "offside", c.pos, caught);
   const taker = pickInterceptor(D, mirrorZone(to), c.rng, mirrorZone(from));
   turnover(c, taker, mirrorZone(to), { phase: "freeKick", place: true, dead: true });
   // Duran toptan kontra çıkmaz.

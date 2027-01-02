@@ -1,3 +1,4 @@
+import { noteKick } from "./kick-log";
 import { diagonalTarget, receptionX } from "./finish-plan";
 import { coverInstead, supportPoint, guardRunner } from "./unit-shape";
 import { meetingPoint } from "./meeting";
@@ -130,6 +131,14 @@ const OUT_REST = 2;
 /** Duran toptan pas (serbest vuruş, taç, aut): alacak arkadaş topun gideceği yere önceden geçer. */
 const SET_DELIVERY: ReadonlySet<BallPhase> = new Set(["freeKick", "throwIn", "goalKick"]);
 /** Ölü topta oyuncular sıradaki duran topa en fazla bu kadar önceden dizilmeye başlar (s). */
+/** Ofsayt aranmayan duran toplar. */
+const ONSIDE_FREE: ReadonlySet<BallPhase> = new Set([
+  "throwIn",
+  "longThrow",
+  "corner",
+  "goalKick",
+  "kickoff",
+]);
 const SET_LOOKAHEAD = 30;
 /**
  * Golden sonra santraya dizilme daha geç başlar: gol sevinci 30–50 sn sürer, top en az ~10 sn
@@ -322,6 +331,14 @@ const OVERLAP_LINE_Y = 0.45;
  */
 const DEEP_RUN_X = { from: 0.4, to: 0.8 } as const;
 const DEEP_RUN_CYCLE = 6;
+/**
+ * Ofsayt çizgisi (GAME_DESIGN › Ofsayt; yalnızca görsel): hücumcu pas çıkana dek çizginin `gap` m
+ * gerisinde durur; bayrak kalkacak koşucu `caught` m ilerisine çıkar. Öne
+ * çıkan hattın `rise` sn sonraki yeri gözetilir. Pasa `track` sn kala, koşucunun
+ * uçuşta yetişemeyeceği kadar derine atılacak pası savunmanın en yakın oyuncusu geriye koşup
+ * izler (çizgi onunla iner). Alıcı hâlâ ilerideyse pas en çok `wait` sn bekler.
+ */
+const ONSIDE = { gap: 0.8, caught: 2, rise: 0.6, track: 5, wait: 1.5 } as const;
 const DEEP_RUN_SHARE = 0.35;
 const DEEP_RUN_ACTIVE = 0.5;
 const DEEP_RUN_SHIFT = 0.13;
@@ -383,6 +400,8 @@ export interface MovementInput {
   /** Şutun ilk fizik noktasını oyuncularla birlikte, uçuş başlamadan kaydet. */
   releases?: Map<number, PositionFrame>;
   inspect?: (seq: number, frame: PositionFrame) => void;
+  /** Bayrak kalkacak pasın ayaktan çıktığı an (vuruş anına göre; olayın anlık görüntüsü olur). */
+  flagged?: Map<number, PositionFrame>;
   keyframes: readonly Keyframe[];
   teams: Record<Side, TeamState>;
   insChanges: readonly { t: number; side: Side; ins: TeamInstructions }[];
@@ -688,6 +707,28 @@ export function* movementSteps(
   };
 
   /**
+   * Ofsayt çizgisi: hücum yönünde, orta çizgiden metre olarak (rakibin sondan ikinci oyuncusu, top
+   * ya da orta çizgi; en ilerideki).
+   */
+  const offsideLine = (attackingHome: boolean, ballX: number, now: number): number => {
+    const first = attackingHome ? 11 : 0;
+    let deepest = -Infinity;
+    let second = -Infinity;
+    for (let j = first; j < first + 11; j++) {
+      if (now >= offAt[j]!) continue;
+      const x = attackingHome ? px[j]! : L - px[j]!;
+      if (x > deepest) {
+        second = deepest;
+        deepest = x;
+      } else if (x > second) second = x;
+    }
+    return Math.max(second, attackingHome ? ballX : L - ballX, L / 2);
+  };
+
+  /** Oyuncunun hücum yönündeki derinliği (m). */
+  const ahead = (idx: number) => (idx < 11 ? px[idx]! : L - px[idx]!);
+
+  /**
    * Uçuş biter: top varış noktasında; alıcı yoksa ya da uzaktaysa aynı yönde yuvarlanır. Direğe
    * çarpan top oradan seker; `hold` verilirse sekme o anda başlar (top o örnekte direkte görünür).
    */
@@ -923,6 +964,25 @@ export function* movementSteps(
               break;
             }
           }
+        }
+        // Alıcı çizginin ilerisindeyse (bayrak kalkacaksa gerisindeyse) pas kısa süre bekler.
+        if (
+          stepping &&
+          k.phase === "open" &&
+          !ONSIDE_FREE.has(phase) &&
+          holder >= 0 &&
+          target >= 0 &&
+          target !== holder &&
+          holder < 11 === target < 11 &&
+          k.speed < BALL_SPEED.shot &&
+          (k.offside
+            ? // Bayraktan önce çıkmalı.
+              now + dt <= k.t - 0.5
+            : now < start + ONSIDE.wait &&
+              now + dt <= k.t - len(k.x / 10 - bx, k.y / 10 - by) / (MAX_STRETCH * k.speed))
+        ) {
+          const over = ahead(target) - offsideLine(target < 11, bx, now);
+          if (k.offside ? over < 1 : over > 0) break;
         }
         // Yayına ham taktik gitmez.
         // Basış saatini ikinci pasla eşleştirirken normal pasın hızını ve
@@ -1244,6 +1304,17 @@ export function* movementSteps(
           holder < 11 === target < 11 &&
           kspeed < BALL_SPEED.shot
         ) {
+          if (stepping && !ONSIDE_FREE.has(phase)) {
+            noteKick(() => ({
+              t: t0,
+              side: k.side,
+              receiver: target % 11,
+              over: ahead(target) - offsideLine(target < 11, bx, now),
+              offside: k.offside === true,
+            }));
+          }
+          if (k.offside && k.kickAt !== undefined)
+            input.flagged?.set(k.kickAt, snapshot(k.kickAt, px, py, bx, by, bz));
           giveGo = holder;
           giveGoAt = t0;
           const n = keyframes[kIdx + 1];
@@ -2787,6 +2858,9 @@ export function* movementSteps(
         }
       }
     }
+    held.fill(0);
+    if (stepping && !brawl && !ONSIDE_FREE.has(ph) && (ph === "open" || ph === "freeKick"))
+      holdOnside(now, ps);
     // Ölü topta bekleyenler yerinde hafifçe kıpırdanır (`WANDER_*`): önceden golden, fauldan,
     // karttan ve sakatlıktan sonra yerine varan oyuncu 30–60 sn hiç kıpırdamıyordu.
     if (stepping && ph !== "open" && !brawl) {
@@ -2807,6 +2881,91 @@ export function* movementSteps(
         );
       }
     }
+  };
+
+  /** Çizgide bekletilen hücumcu: koşusunu çizgiyi aşmadan durabilecek hızla bitirir (`move`). */
+  const held = new Uint8Array(N);
+  /** Hücumcuları pas çıkana dek ofsayt çizgisinin gerisinde tutar (bkz. `ONSIDE`). */
+  const holdOnside = (now: number, side: Side) => {
+    const home = side === "home";
+    const base = home ? 0 : 11;
+    const toX = (forward: number) => clamp(home ? forward : L - forward, 0.5, L - 0.5);
+    const spot = flight && !flight.fetch ? flight.ex : bx;
+    // Öne çıkan hat: koşucu, çizginin birazdan olacağı yere göre durur.
+    let last = -1;
+    for (let j = 12 - base; j < 22 - base; j++)
+      if (now < offAt[j]! && (last < 0 || ahead(j) < ahead(last))) last = j;
+    const rise = last < 0 ? 0 : clamp(last < 11 ? vx[last]! : -vx[last]!, 0, 8) * ONSIDE.rise;
+    const now0 = offsideLine(home, spot, now);
+    const line = Math.max(now0 - rise, L / 2, home ? spot : L - spot);
+    /** Topsuz çizgi: son savunmacı ya da orta çizgi. */
+    const rest = offsideLine(home, home ? 0 : L, now);
+    // Sıradaki pas: alıcısı ve kalan süre.
+    const next = keyframes[kIdx];
+    const coming =
+      next && !next.place && next.speed !== undefined && next.speed < BALL_SPEED.shot
+        ? next
+        : undefined;
+    const mate = coming && coming.side === side ? holderIdx(coming.side, coming.holder) : -1;
+    for (let idx = base + 1; idx < base + 11; idx++) {
+      if (idx === holder || now >= offAt[idx]!) continue;
+      if (flight && !flight.fetch && idx === flight.receiver) continue;
+      const want = home ? tx[idx]! : L - tx[idx]!;
+      // Sonraki paslardan birini alacaksa çizgi, o pasın çıkacağı yere göredir (top geri gelebilir).
+      const run = idx === mate ? kIdx : runTo[idx]!;
+      const from = run > kIdx ? keyframes[run - 1]!.x / 10 : run === kIdx ? lastPointX : -1;
+      const limit = from < 0 ? line : Math.min(line, Math.max(rest, home ? from : L - from));
+      if (run >= 0 && keyframes[run]!.offside) {
+        tx[idx] = toX(Math.max(want, now0 + ONSIDE.caught));
+        rush[idx] = 1;
+        // Savunma çizgisi koşucunun gerisinde kalacak kadar öne çıkar.
+        const step = Math.max(ahead(idx) - ONSIDE.caught, L / 2 + 1);
+        for (let j = 12 - base; j < 22 - base; j++) {
+          if (now >= offAt[j]! || duelOf[j] || L - ahead(j) <= step) continue;
+          tx[j] = clamp(home ? step : L - step, 0.5, L - 0.5);
+          rush[j] = 1;
+        }
+        continue;
+      }
+      if (want > limit - ONSIDE.gap) {
+        tx[idx] = toX(limit - ONSIDE.gap);
+        held[idx] = 1;
+      }
+      // Çizginin ilerisinde kalan, pası alacaksa koşarak döner.
+      if (run >= 0 && ahead(idx) > limit - ONSIDE.gap) rush[idx] = 1;
+    }
+    // Top kazanılınca hemen ileri atılabilsin diye rakibin öndekileri de kendi çizgisini aşmaz.
+    const back = offsideLine(!home, bx, now) - ONSIDE.gap;
+    for (let idx = 11 - base + 1; idx < 22 - base; idx++) {
+      if (now >= offAt[idx]! || duelOf[idx]) continue;
+      const want = home ? L - tx[idx]! : tx[idx]!;
+      if (want > back) tx[idx] = clamp(home ? L - back : back, 0.5, L - 0.5);
+    }
+    // Derine atılacak pas: çizgi koşucuyla birlikte iner.
+    if (mate < 0 || coming!.offside || coming!.stray || flight || holder < 0) return;
+    const left = startOf(coming!, prevKeyT) - now;
+    if (left > ONSIDE.track) return;
+    const [ex, ey] = landingOf(kIdx);
+    const depth = home ? ex : L - ex;
+    const flightT = len(ex - bx, ey - by) / coming!.speed!;
+    const need = depth - REACH_MARGIN * reachIn(mate, flightT, home ? 1 : -1, 0);
+    const close = ahead(mate) + ONSIDE.gap;
+    const deep = Math.max(need, close > line && left < 2.5 ? close : 0);
+    if (deep <= line) return;
+    const rivals = home ? 11 : 0;
+    let best = -1;
+    let cost = Infinity;
+    for (let j = rivals + 1; j < rivals + 11; j++) {
+      if (now >= offAt[j]! || duelOf[j]) continue;
+      const d = len((ahead(j) - (L - deep)) * 1.2, py[j]! - ey);
+      if (d < cost) {
+        cost = d;
+        best = j;
+      }
+    }
+    if (best < 0) return;
+    tx[best] = clamp(home ? deep + ONSIDE.gap : L - deep - ONSIDE.gap, 0.5, L - 0.5);
+    rush[best] = 1;
   };
 
   const move = (now: number) => {
@@ -2900,12 +3059,13 @@ export function* movementSteps(
       }
       if (
         open &&
-        flight?.receiver === idx &&
-        !flight.fetch &&
-        !flight.apex &&
-        !flight.bounce &&
-        flight.t1 > now - dt &&
-        d2 > 0
+        d2 > 0 &&
+        (held[idx] === 1 ||
+          (flight?.receiver === idx &&
+            !flight.fetch &&
+            !flight.apex &&
+            !flight.bounce &&
+            flight.t1 > now - dt))
       ) {
         const brake = accel[idx]! * dt * 0.5;
         approach = Math.min(

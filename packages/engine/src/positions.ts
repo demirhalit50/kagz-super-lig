@@ -59,6 +59,8 @@ export interface Keyframe {
    * çıkar.
    */
   stray?: boolean;
+  /** Ofsayta düşen koşucuya giden pas: pas çıkarken koşucu çizginin ilerisindedir (görsel). */
+  offside?: boolean;
   phase: BallPhase;
 }
 
