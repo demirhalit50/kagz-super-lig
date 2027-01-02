@@ -90,20 +90,25 @@ describe("Çalım ve müdahalede buluşma", () => {
   });
 
   it("gerçek maçta çalımların ve müdahalelerin çoğu yan yana oynanır", () => {
-    const fixture = fixturesWithScores().find((f) => f.id === "fx-1")!;
-    const { events, lineups: squads } = matchDetail(fixture);
-    const { frames } = matchReplay(fixture);
-    describePlay(frames, events, squads, true);
-    const { encounters } = trackOf(frames, 0.5);
-    const duels = events.filter((e) => e.type === "dribble" || e.type === "tackle");
-    expect(encounters.length / duels.length).toBeGreaterThan(0.6);
-    const gaps = encounters.map(({ t, attacker: a, defender: d }) => {
-      const f = playFrame(frames, t)!;
-      return Math.hypot(
-        f[a.side][2 * a.slot]! - f[d.side][2 * d.slot]!,
-        f[a.side][2 * a.slot + 1]! - f[d.side][2 * d.slot + 1]!,
-      );
+    // Tek maçta oran ±0,05 oynar: dört maç birlikte ölçülür.
+    const fixtures = fixturesWithScores()
+      .filter((f) => f.status === "played")
+      .slice(0, 4);
+    let duels = 0;
+    const gaps = fixtures.flatMap((fixture) => {
+      const { events, lineups: squads } = matchDetail(fixture);
+      const { frames } = matchReplay(fixture);
+      describePlay(frames, events, squads, true);
+      duels += events.filter((e) => e.type === "dribble" || e.type === "tackle").length;
+      return trackOf(frames, 0.5).encounters.map(({ t, attacker: a, defender: d }) => {
+        const f = playFrame(frames, t)!;
+        return Math.hypot(
+          f[a.side][2 * a.slot]! - f[d.side][2 * d.slot]!,
+          f[a.side][2 * a.slot + 1]! - f[d.side][2 * d.slot + 1]!,
+        );
+      });
     });
+    expect(gaps.length / duels).toBeGreaterThan(0.6);
     expect(gaps.filter((g) => g < 14).length / gaps.length).toBeGreaterThan(0.85);
   });
 });

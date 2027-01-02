@@ -174,7 +174,9 @@ function run(
   const live = new LiveOrderQueue(orders);
 
   const releases = review ? new Map<number, PositionFrame>() : undefined;
+  const flagged = new Map<number, PositionFrame>();
   const input = {
+    flagged,
     ...(releases ? { releases } : {}),
     lab: !!review,
     ...(inspect ? { inspect } : {}),
@@ -336,6 +338,8 @@ function run(
       // Maç saatini değiştirmeden vuruş başlangıcını kullan.
       snapshot:
         (e.type === "shot" && e.shotKind === "foot" ? releases?.get(e.t) : undefined) ??
+        // Ofsayt çizgisi pasın ayaktan çıktığı ana göre çizilir.
+        (c.pending[seq + 1]?.type === "offside" ? flagged.get(e.t) : undefined) ??
         movement.snapshots[seq]!,
     };
   });

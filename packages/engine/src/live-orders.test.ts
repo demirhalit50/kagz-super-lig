@@ -172,13 +172,15 @@ describe("canlı taktik emirleri", () => {
       },
     };
     let scenarioChanges = 0;
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 24; i++) {
       const order: LiveTacticOrder = {
         side: "home",
         minute: 1,
         change: { instructions: { ...A.tactic.instructions, width: 5 } },
       };
       const live = simulateMatch(withScenarios, B, `live:scen:${i}`, ON, [order]);
+      // Emrin dakikasından önce gol olduysa senaryo emirden önce (santrada) devreye girebilir.
+      if (live.events.some((e) => e.type === "goal" && e.t < orderTime(1))) continue;
       expect(live.events.some((e) => e.type === "tacticChange" && e.side === "home")).toBe(false);
       const base = simulateMatch(withScenarios, B, `live:scen:${i}`, ON);
       scenarioChanges += base.events.filter(

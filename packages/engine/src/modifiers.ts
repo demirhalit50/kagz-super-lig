@@ -464,6 +464,18 @@ export function cornerSuccess(i: Omit<CrossInput, "band" | "crosser">): number {
 
 // --- Şut ---
 
+/**
+ * Ceza sahasında iyi pozisyonda topu alan oyuncunun kaleciyle baş başa kalma olasılığı (net
+ * pozisyon; `MODEL.shot.clear`): pasörün vizyonu artırır, savunmanın pozisyon alması azaltır.
+ */
+export function clearChance(vision: number, defPositioning: number): number {
+  const M = MODEL.shot.clear;
+  return applyOdds(
+    M.chance,
+    scale(dev(vision), M.vision) * scale(-dev(defPositioning), M.positioning),
+  );
+}
+
 /** Şut türü, bölge ve pozisyon kalitesine göre taban xG. */
 export function baseXg(kind: ShotKind, zone: Zone, quality: ChanceQuality): number {
   const S = MODEL.shot;

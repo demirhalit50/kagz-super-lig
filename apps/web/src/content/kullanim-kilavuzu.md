@@ -395,6 +395,7 @@ Ceza, taktik sahasında oyuncunun dairesinin köşesinde görünür.
 - **Gol:** Her golde yayın 2 saniye "GOL!" yazısıyla durur; altında golü atan, dakikası, asist ve yeni skor yazar.
 - **Olay anları:** Kart, penaltı, sakatlık, direkten dönen şut ve oyuncu değişikliğinde sahanın üstünde kısa bir şerit belirir (takım ve oyuncu); maç durmaz, şerit birkaç saniyede kalkar.
 - **Ofsayt:** Maçta ofsayt vardır (maç başına iki takım toplam 3–4). Arkaya atılan topta koşan oyuncun ofsayta düşerse rakip serbest vuruş kullanır. Rakibin savunma hattı ne kadar yüksekse o kadar sık ofsayta düşersin; rakibin **Ofsayt tuzağı** talimatı bunu ayrıca artırır. Sayısı izlerken istatistiklerde ve maç raporunda görünür.
+- **Net pozisyon:** Ceza sahasında kaleciyle baş başa kalan oyuncu çoğunlukla vurur ve gol ihtimali yüksektir (maç başına iki takım toplam yaklaşık 2). Vizyonu iyi pasörler daha çok net pozisyon hazırlar, pozisyon alması iyi savunma daha az verir.
 - **Uzatma dakikaları:** Devreler tam 45. ve 90. dakikada bitmez. Hakem gol, oyuncu değişikliği, kart, sakatlık ve penaltıda kaybedilen süreyi devrenin sonuna ekler: ilk yarıda ortalama 2, ikinci yarıda ortalama 5 dakika (en az 1; en çok 5 ve 10). Süre 45. ve 90. dakikada duyurulur; saat "45+2", "90+4" diye sayar ve bu sürede atılan gol de öyle yazılır. Duraklamada oyun durduğu için oyuncular fazladan yorulmaz. Kupadaki 2×15 dakikalık uzatmanın eklenen süresi yoktur.
 
 ### Canlı taktik değişikliği

@@ -549,8 +549,9 @@ describe("ayrıntılı talimatlar: maçta", () => {
   });
 
   it("son bölge: orta açan takım daha çok, ceza sahasına giren daha az orta yapar ve uzaktan şut çeker", () => {
-    // 160 maçta oranlar ±0,03 oynar (800 maçta: orta ×1,26 / ×0,87, uzaktan şut ×0,86).
-    const n = 160;
+    // 160 maçta oranlar ±0,03 oynar (800 maçta: orta ×1,26 / ×0,87, uzaktan şut ×0,86);
+    // 0.67.0'da uzaktan şut eşiğin hemen üstünde kalabildi (×0,957): örneklem 480 maç.
+    const n = 480;
     const crosses = (rs: MatchResult[]) =>
       count(rs, (e) => e.side === "home" && e.type === "cross") / n;
     // Ev sahibinin kanat bölgelerinden (ceza sahası dışı) şutları; çıktı bölgesi 5 merkezdir.

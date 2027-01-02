@@ -1,5 +1,6 @@
 import type { TeamInstructions } from "@kagz/shared";
 import { describe, expect, it } from "vitest";
+import { recordKicks } from "./kick-log";
 import { simulateMatch } from "./simulate";
 import { makeBalancedTeams } from "./test-helpers";
 import type { EngineTeam, MatchResult } from "./types";
@@ -82,6 +83,27 @@ describe("ofsayt", () => {
       return sum / n;
     };
     expect(caught(5)).toBeGreaterThan(caught(1) * 1.3);
+  });
+
+  it("karar konumla tutar: pas çıkarken alıcı ofsaytta değildir, bayrak kalkacaksa ofsayttadır", () => {
+    const n = 24;
+    let late = 0;
+    let flags = 0;
+    let caught = 0;
+    for (let i = 0; i < n; i++) {
+      const p = pairs[i]!;
+      const { kicks } = recordKicks(() => simulateMatch(p.home, p.away, `konum:${i}`));
+      for (const k of kicks) {
+        if (k.offside) {
+          flags++;
+          if (k.over > 0) caught++;
+        } else if (k.over > 1) late++;
+      }
+    }
+    // Önceki sürümde maç başına ~30 pas 1 m'den fazla ofsayttaki oyuncuya gidiyordu.
+    expect(late / n).toBeLessThan(1.5);
+    expect(flags).toBeGreaterThan(40);
+    expect(caught / flags).toBeGreaterThan(0.8);
   });
 
   it("aynı seed aynı ofsaytları verir", () => {

@@ -57,6 +57,7 @@ import {
   crossDelivery,
   crossSuccess,
   dribbleSuccess,
+  clearChance,
   foulChance,
   keeperClaim,
   keeperErrorChance,
@@ -540,7 +541,11 @@ function offside(
     arrive(c);
   }
   c.stats.offsides[c.pos]++;
-  emit(c, "offside", c.pos, runner ?? pickReceiver(A, to, c.rng, c.holder));
+  const caught = runner ?? pickReceiver(A, to, c.rng, c.holder);
+  // Top koşucuya gider, bayrak o topa koşarken kalkar (görsel).
+  if (runner === undefined && caught !== c.holder)
+    keyframe(c, undefined, { holder: caught, offside: true });
+  emit(c, "offside", c.pos, caught);
   const taker = pickInterceptor(D, mirrorZone(to), c.rng, mirrorZone(from));
   turnover(c, taker, mirrorZone(to), { phase: "freeKick", place: true, dead: true });
   // Duran toptan kontra çıkmaz.
@@ -564,6 +569,14 @@ function behindLineQuality(c: MatchContext, receiver: number, base: ChanceQualit
     ),
   );
   return c.rng.chance(p) ? 2 : base;
+}
+
+/** İyi pozisyondaki alıcı kaleciyle baş başa kalabilir (bkz. `clearChance`); `passer`: pası atan. */
+function openUp(c: MatchContext, passer: number): void {
+  if (c.quality !== 1 || !inBox(c.zone)) return;
+  const vision = attacking(c).attrs[passer]!.mental.vision;
+  const p = clearChance(vision, defending(c).defPositioning[zoneKey(OWN_BOX)]!);
+  if (c.rng.chance(p)) c.quality = 2;
 }
 
 /** Autta kaleci topu vuruştan en çok bu kadar önce yerine koyar (sn; yalnızca görsel). */
@@ -1029,6 +1042,7 @@ function pass(c: MatchContext, recycle = false): void {
       tempoBreak(c);
     }
     c.zone = to;
+    openUp(c, passerSlot);
     arrive(c);
     receiveUnderPressure(c);
     return;
@@ -1142,6 +1156,7 @@ function longBall(c: MatchContext): void {
         : pickReceiver(A, to, c.rng, c.holder);
     const receiver = c.lab ? timedReceiver(c, planned) : planned;
     if (reviewRun(c, receiver)) return offside(c, to, "longBall", duration, receiver);
+    const passer = c.holder;
     emit(c, "longBall", c.pos, c.holder, { target: receiver });
     advance(c, duration);
     c.holder = receiver;
@@ -1149,6 +1164,7 @@ function longBall(c: MatchContext): void {
     if (band === 4) c.quality = behindLineQuality(c, receiver, c.quality);
     if (trap === "through") c.quality = inBox(to) ? 2 : 1;
     c.zone = to;
+    openUp(c, passer);
     arrive(c);
     receiveUnderPressure(c, true);
     return;
